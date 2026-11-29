@@ -308,8 +308,8 @@ export function TaskEditor({
           <FormRow label="Category" info={FIELD_INFO.category}>
             <CategoryPills
               categories={categories}
-              value={fields.categoryId}
-              onPick={(categoryId) => set({ categoryId })}
+              value={fields.categoryUid}
+              onPick={(categoryUid) => set({ categoryUid })}
             />
           </FormRow>
 

@@ -12,7 +12,6 @@ import * as z from "zod/mini";
 import { parseWith, type Parsed } from "@/lib/validation/parse/parse";
 import {
   colorRule,
-  labelIdRule,
   labelNameRule,
   optionalIconRule,
   optionalTextRule,
@@ -34,7 +33,7 @@ export const createCategorySchema = z.object({
 
 export const editCategorySchema = z.object({
   groupUid: uidRule("Pick a group."),
-  id: labelIdRule,
+  uid: uidRule("Pick a label."),
   ...DETAILS,
 });
 

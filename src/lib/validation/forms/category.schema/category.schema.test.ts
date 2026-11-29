@@ -43,12 +43,12 @@ describe("parseEditCategory", () => {
   it("turns the posted id into the number the path takes", () => {
     const parsed = parseEditCategory({
       groupUid: "g1",
-      id: "7",
+      uid: "c-7",
       name: "Kitchen",
       color: "#43aa8b",
     });
 
-    expect(parsed.ok && parsed.values.id).toBe(7);
+    expect(parsed.ok && parsed.values.uid).toBe("c-7");
   });
 
   it("refuses a save naming no category", () => {

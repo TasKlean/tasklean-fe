@@ -4,8 +4,8 @@ import {
   codeRule,
   colorRule,
   emailRule,
-  labelIdRule,
   labelNameRule,
+  optionalCategoryRule,
   optionalIconRule,
   optionalTwoFactorCodeRule,
   passwordRule,
@@ -206,14 +206,14 @@ describe("optionalIconRule", () => {
   });
 });
 
-describe("labelIdRule", () => {
-  it("turns the hidden field's string into the number the path takes", () => {
-    const result = z.safeParse(labelIdRule, "7");
+describe("optionalCategoryRule", () => {
+  it("reads nothing at all as no category, which is how one is cleared", () => {
+    const result = z.safeParse(optionalCategoryRule, "");
 
-    expect(result.success && result.data).toBe(7);
+    expect(result.success && result.data).toBeUndefined();
   });
 
-  it.each(["", "7a", "-7", "abc"])("refuses %j", (value) => {
-    expect(check(labelIdRule, value)).toBe("Pick a label.");
+  it("refuses a value too long to be a uid", () => {
+    expect(check(optionalCategoryRule, "c".repeat(65))).toBe("Pick a category from the list.");
   });
 });

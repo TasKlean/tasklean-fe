@@ -177,7 +177,7 @@ export function TaskView({
           {tags.length > 0 ? (
             tags.map((tag) => (
               <LabelChip
-                key={tag.id ?? tag.name}
+                key={tag.uid ?? tag.name}
                 name={tag.name ?? ""}
                 color={tag.color}
                 kind="tag"

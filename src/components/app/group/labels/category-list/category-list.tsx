@@ -1,6 +1,6 @@
 /**
  * The categories a household files its tasks under. Narrowing happens here:
- * nothing in the response is required, so a row without an id or a name has
+ * nothing in the response is required, so a row without a uid or a name has
  * nothing to draw or act on and is left out.
  */
 
@@ -16,7 +16,7 @@ type CategoryListProps = {
   canManage: boolean;
 };
 
-type Row = { id: number } & CategoryValues;
+type Row = { uid: string } & CategoryValues;
 
 /**
  * Keeps the categories there is something to draw.
@@ -29,10 +29,10 @@ function rows(categories: Category[]): Row[] {
   const kept: Row[] = [];
 
   for (const category of categories) {
-    if (typeof category.id !== "number" || !category.name) continue;
+    if (!category.uid || !category.name) continue;
 
     kept.push({
-      id: category.id,
+      uid: category.uid,
       name: category.name,
       color: category.color ?? DEFAULT_SWATCH,
       icon: category.icon ?? "",
@@ -54,7 +54,7 @@ export function CategoryList({ groupUid, categories, canManage }: Readonly<Categ
     <ul className="flex flex-col">
       {kept.map((category) => (
         <CategoryRow
-          key={category.id}
+          key={category.uid}
           groupUid={groupUid}
           category={category}
           canManage={canManage}

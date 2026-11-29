@@ -21,7 +21,7 @@ import {
 export const editGroupSchema = z.object({
   name: groupNameRule,
   description: groupDescriptionRule,
-  photoUid: optionalUidRule,
+  photoUid: optionalUidRule("That picture cannot be used."),
 });
 
 // Lenient, so even a rejected submission echoes back into the fields.

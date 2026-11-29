@@ -33,14 +33,14 @@ describe("getTags", () => {
     server.use(
       http.get(`${BASE}/api/groups/g1/tags`, ({ request }) => {
         seen.url = request.url;
-        return envelope([{ id: 3, name: "Urgent" }]);
+        return envelope([{ uid: "t-3", name: "Urgent" }]);
       }),
     );
 
     const tags = await getTags("g1");
 
     expect(new URL(seen.url ?? "").search).toBe("");
-    expect(tags.map((tag) => tag.id)).toEqual([3]);
+    expect(tags.map((tag) => tag.uid)).toEqual(["t-3"]);
   });
 
   it("answers with an empty list when the envelope carried no array", async () => {
@@ -56,7 +56,7 @@ describe("createTag", () => {
     server.use(
       http.post(`${BASE}/api/tags`, async ({ request }) => {
         seen.body = await request.json();
-        return envelope({ id: 3 });
+        return envelope({ uid: "t-3" });
       }),
     );
 
@@ -70,14 +70,14 @@ describe("updateTag", () => {
   it("carries the name as well as the colour, which is what a member reposts", async () => {
     const seen: Seen = {};
     server.use(
-      http.put(`${BASE}/api/tags/3`, async ({ request }) => {
+      http.put(`${BASE}/api/tags/t-3`, async ({ request }) => {
         seen.method = request.method;
         seen.body = await request.json();
-        return envelope({ id: 3 });
+        return envelope({ uid: "t-3" });
       }),
     );
 
-    await updateTag(3, { name: "Urgent", color: "#f9c74f" });
+    await updateTag("t-3", { name: "Urgent", color: "#f9c74f" });
 
     expect(seen.method).toBe("PUT");
     expect(seen.body).toEqual({ name: "Urgent", color: "#f9c74f" });
@@ -85,16 +85,16 @@ describe("updateTag", () => {
 });
 
 describe("deleteTag", () => {
-  it("deletes by the same numeric id", async () => {
+  it("deletes by the same uid", async () => {
     const seen: Seen = {};
     server.use(
-      http.delete(`${BASE}/api/tags/3`, ({ request }) => {
+      http.delete(`${BASE}/api/tags/t-3`, ({ request }) => {
         seen.method = request.method;
         return envelope(null);
       }),
     );
 
-    await deleteTag(3);
+    await deleteTag("t-3");
 
     expect(seen.method).toBe("DELETE");
   });

@@ -38,14 +38,14 @@ describe("getCategories", () => {
     server.use(
       http.get(`${BASE}/api/groups/g1/categories`, ({ request }) => {
         seen.url = request.url;
-        return envelope([{ id: 7, name: "Kitchen" }]);
+        return envelope([{ uid: "c-7", name: "Kitchen" }]);
       }),
     );
 
     const categories = await getCategories("g1");
 
     expect(new URL(seen.url ?? "").search).toBe("");
-    expect(categories.map((category) => category.id)).toEqual([7]);
+    expect(categories.map((category) => category.uid)).toEqual(["c-7"]);
   });
 
   it("answers with an empty list when the envelope carried no array", async () => {
@@ -61,7 +61,7 @@ describe("createCategory", () => {
     server.use(
       http.post(`${BASE}/api/categories`, async ({ request }) => {
         seen.body = await request.json();
-        return envelope({ id: 7 });
+        return envelope({ uid: "c-7" });
       }),
     );
 
@@ -72,17 +72,17 @@ describe("createCategory", () => {
 });
 
 describe("updateCategory", () => {
-  it("addresses the category by a numeric id in the path", async () => {
+  it("addresses the category by its uid in the path", async () => {
     const seen: Seen = {};
     server.use(
-      http.put(`${BASE}/api/categories/7`, async ({ request }) => {
+      http.put(`${BASE}/api/categories/c-7`, async ({ request }) => {
         seen.method = request.method;
         seen.body = await request.json();
-        return envelope({ id: 7 });
+        return envelope({ uid: "c-7" });
       }),
     );
 
-    await updateCategory(7, { name: "Kitchen", color: "#43aa8b", icon: "bath" });
+    await updateCategory("c-7", { name: "Kitchen", color: "#43aa8b", icon: "bath" });
 
     expect(seen.method).toBe("PUT");
     expect(seen.body).toEqual({ name: "Kitchen", color: "#43aa8b", icon: "bath" });
@@ -90,16 +90,16 @@ describe("updateCategory", () => {
 });
 
 describe("deleteCategory", () => {
-  it("deletes by the same numeric id", async () => {
+  it("deletes by the same uid", async () => {
     const seen: Seen = {};
     server.use(
-      http.delete(`${BASE}/api/categories/7`, ({ request }) => {
+      http.delete(`${BASE}/api/categories/c-7`, ({ request }) => {
         seen.method = request.method;
         return envelope(null);
       }),
     );
 
-    await deleteCategory(7);
+    await deleteCategory("c-7");
 
     expect(seen.method).toBe("DELETE");
   });

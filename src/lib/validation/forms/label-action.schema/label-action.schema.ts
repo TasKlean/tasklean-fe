@@ -7,11 +7,11 @@
 
 import * as z from "zod/mini";
 import { parseWith, type Parsed } from "@/lib/validation/parse/parse";
-import { labelIdRule, uidRule } from "@/lib/validation/rules/rules";
+import { uidRule } from "@/lib/validation/rules/rules";
 
 export const labelActionSchema = z.object({
   groupUid: uidRule("Pick a group."),
-  id: labelIdRule,
+  uid: uidRule("Pick a label."),
 });
 
 export type LabelActionFields = z.infer<typeof labelActionSchema>;

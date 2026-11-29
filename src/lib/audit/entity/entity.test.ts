@@ -29,7 +29,7 @@ describe("groupEntityType", () => {
 });
 
 describe("nameKey", () => {
-  it("keeps a category and a tag apart, which number themselves separately", () => {
-    expect(nameKey("CATEGORY", "3")).not.toBe(nameKey("TAG", "3"));
+  it("keys a name by the kind as well as the ref, which are separate namespaces", () => {
+    expect(nameKey("CATEGORY", "x")).not.toBe(nameKey("TAG", "x"));
   });
 });

@@ -35,8 +35,8 @@ export type TaskQuery = {
   status: readonly TaskState[];
   who: TaskWho;
   // Numeric ids, which is how a label is addressed everywhere but its list.
-  categoryId: number | null;
-  tagId: number | null;
+  categoryUid: string | null;
+  tagUid: string | null;
   priority: readonly TaskPriorityToken[];
   overdue: boolean;
   sort: TaskSort;
@@ -84,7 +84,7 @@ export type WhoChoice = {
 
 /** A label a filter row names, which is all a control needs of one. */
 export type LabelChoice = {
-  id: number;
+  uid: string;
   name: string;
   // The label's own stored hex, which tints the pill it is named on.
   color?: string;

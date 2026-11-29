@@ -724,7 +724,8 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   the thing goes, and `KIND_NOUNS` is the one place each kind's noun is written, named ("the **Bins**
   task") or not ("a task"), so the two read as one sentence with a different subject. A task keeps the
   first group of its uid in brackets where nothing could name it, so the row still says which one.
-  **Nothing prints a numeric id**: a category or tag nobody could name reads as the kind alone.
+  A category or a tag nobody could name reads as the kind alone, its uid saying nothing a reader
+  could use.
   **A deleted thing is nameless by construction**, being in none of those lists, which is the cost of
   resolving a name here rather than the backend sending one.
 - **A name in a line is the way into the filter, and the actor and the subject are two of them.**
@@ -1369,7 +1370,7 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 ### Labels
 
 - **A category is the household's filing system; a tag is a member's label.** A task has one
-  category and up to five tags, a category is referenced by `categoryId` and a tag **by name**, and
+  category and up to five tags, a category is referenced by `categoryUid` and a tag **by name**, and
   a category cannot be deleted while tasks are filed under it where a tag can be deleted whenever.
 - **The permissions split per control, not per screen.** Both lists are everybody's. A category is
   wholly an admin's. A tag is added and recoloured by any member and renamed or removed only by an
@@ -1767,12 +1768,16 @@ backend bugs. Reasoning in [the bible](PROJECT_BIBLE.md).
 - **A 2xx that breaks the contract throws `TypeError`.** A success carrying no token pair, no secret
   or no recovery codes is a value that is not the type we require, not a failure the backend
   reported. `Error` is kept for configuration that is wrong before any request is made.
-- **`uid` vs `id` is not interchangeable.** `User`, `Group`, `Task` and `GroupMember` are addressed
-  by string `uid`; everything else by numeric `id`. Payloads are flat, so foreign keys are ids, never
-  nested objects, except that a membership carries its `user` nested.
-- **`assignedToId` / `createdById` / `groupMemberId` are GroupMember ids, a third namespace.** Name
-  them `memberId`, never `userId`. Still numeric on the task and completion endpoints; the membership
-  routes take the membership's own `uid`.
+- **`uid` vs `id` is not interchangeable.** `User`, `Group`, `Task`, `GroupMember`, `Category` and
+  `Tag` are addressed by string `uid`. **A task completion and a device are the last two still
+  addressed by a numeric `id`, and that is a backlog item rather than an exception**: both are due
+  the same treatment a category and a tag have had. Payloads are flat, so foreign keys are ids,
+  never nested objects, except that a membership carries its `user` nested.
+- **A membership id is a third namespace, whatever it is called.** A field pointing at a
+  `GroupMember` is named `memberId` or `memberUid`, never `userId`: `assignedToUid`,
+  `defaultAssigneeUid` and the trail's `?ref=` all carry a membership's uid rather than the
+  account's. The task and completion endpoints answer with the membership nested as a
+  `MemberSummary`, so nothing of ours reads a bare numeric one any more.
 - **A task carries two members, and only one of them moves.** `assignedTo` is the round in hand
   and `defaultAssignee` is whose task it is; a finished round, skipped or missed alike, puts
   `assignedTo` back to `defaultAssignee`, and a create with an owner and no assignee starts the
@@ -1805,7 +1810,7 @@ backend bugs. Reasoning in [the bible](PROJECT_BIBLE.md).
   `400`, not an empty list. **The group and membership routes are the exception**, carrying their
   scope in the path, as do a group's categories and tags (`GET /api/groups/{uid}/categories`,
   `/tags`), though tasks and audit logs still take `?groupId=`. **A write to a label carries no
-  group at all**: it addresses one by numeric id, and a create names the group in the body.
+  group at all**: it addresses one by its own uid, and a create names the group in the body.
 - **No pagination exists, and only the group list filters, sorts and searches.** `GET
   /api/groups/mine` takes `q`, a repeatable `role` and a `sort`, and refuses a value it does not know
   with a `400` rather than falling back, so a query is normalised before it is sent. Every other

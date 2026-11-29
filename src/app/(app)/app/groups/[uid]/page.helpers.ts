@@ -110,7 +110,7 @@ function labelChoices(tags: Tag[]): LabelChoice[] {
   const choices: LabelChoice[] = [];
 
   for (const tag of tags) {
-    if (tag.id && tag.name) choices.push({ id: tag.id, name: tag.name, color: tag.color });
+    if (tag.uid && tag.name) choices.push({ uid: tag.uid, name: tag.name, color: tag.color });
   }
 
   return choices;

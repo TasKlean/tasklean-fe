@@ -12,9 +12,9 @@ import type { Tag, TagCreateRequest, TagUpdateRequest } from "@/lib/labels/tags/
 
 const TAGS_PATH = "/api/tags";
 
-/** Builds the path to one tag, which is addressed by a numeric id. */
-function tagPath(id: number): string {
-  return `${TAGS_PATH}/${id}`;
+/** Builds the path to one tag. */
+function tagPath(uid: string): string {
+  return `${TAGS_PATH}/${encodeURIComponent(uid)}`;
 }
 
 /**
@@ -35,7 +35,7 @@ export async function getTags(groupUid: string): Promise<Tag[]> {
 /**
  * Creates a tag, or revives the deleted one already holding the name.
  *
- * @returns The tag, which keeps its original id when it was a revival, with
+ * @returns The tag, which keeps its original uid when it was a revival, with
  * every task that carried it carrying it again.
  * @throws SessionExpiredError when the session is gone, ApiError otherwise. A
  * 409 is a live tag already holding the name.
@@ -55,8 +55,8 @@ export async function createTag(fields: TagCreateRequest): Promise<Tag> {
  * 409 is a name another tag holds, a deleted one included, and a 403 is a
  * member who sent a different name.
  */
-export async function updateTag(id: number, fields: TagUpdateRequest): Promise<Tag> {
-  return serverApi<Tag>(tagPath(id), { method: "PUT", body: fields });
+export async function updateTag(uid: string, fields: TagUpdateRequest): Promise<Tag> {
+  return serverApi<Tag>(tagPath(uid), { method: "PUT", body: fields });
 }
 
 /**
@@ -67,6 +67,6 @@ export async function updateTag(id: number, fields: TagUpdateRequest): Promise<T
  *
  * @throws SessionExpiredError when the session is gone, ApiError otherwise.
  */
-export async function deleteTag(id: number): Promise<void> {
-  await serverApi<void>(tagPath(id), { method: "DELETE" });
+export async function deleteTag(uid: string): Promise<void> {
+  await serverApi<void>(tagPath(uid), { method: "DELETE" });
 }

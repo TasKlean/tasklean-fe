@@ -32,8 +32,8 @@ import type { Category } from "@/lib/labels/categories/categories.types";
 
 type TaskRowProps = {
   task: Task;
-  // The task's own category, already looked up: a row holds a numeric id and
-  // the list is read once for the whole board rather than once per row.
+  // The task's own category, already looked up: a row holds its uid and the
+  // list is read once for the whole board rather than once per row.
   category: Category | undefined;
   href: string;
   // The same task with the editor already open, which the menu's Edit leads

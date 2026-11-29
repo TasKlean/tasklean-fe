@@ -1,8 +1,8 @@
 /**
  * The board's tasks, in whichever layout the reader chose, or the reason
  * there are none. The category each task shows is looked up here rather than
- * per row: a task carries a numeric id and the household's categories are
- * read once for the whole page.
+ * per row: a task carries its uid and the household's categories are read
+ * once for the whole page.
  */
 
 import { NoTasks } from "@/components/app/group/board/no-tasks/no-tasks";
@@ -56,14 +56,14 @@ export function TaskList({
 }: Readonly<TaskListProps>) {
   if (tasks.length === 0) return <NoTasks narrowed={narrowed} path={path} />;
 
-  const byId = new Map(categories.filter((one) => one.id).map((one) => [one.id, one]));
+  const byUid = new Map(categories.filter((one) => one.uid).map((one) => [one.uid, one]));
 
   return (
     <ul className={view === "cards" ? GRID : LIST}>
       {tasks.map((task) => {
         const shared = {
           task,
-          category: task.categoryId ? byId.get(task.categoryId) : undefined,
+          category: task.categoryUid ? byUid.get(task.categoryUid) : undefined,
           href: hrefFor(task.uid ?? ""),
           editHref: editHrefFor(task.uid ?? ""),
           groupUid,

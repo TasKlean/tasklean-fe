@@ -2298,7 +2298,7 @@ different sentence, and no field tells them apart.
 
 A category and a tag are not the same kind of thing, which is why they share a screen rather than a
 component. A category is the household's filing system: a task has one, it is referenced by
-`categoryId`, and it cannot be deleted while tasks are filed under it. A tag is a member's label: a
+`categoryUid`, and it cannot be deleted while tasks are filed under it. A tag is a member's label: a
 task carries up to five, they are referenced **by name**, and one can be deleted whenever, which
 quietly takes it off every task carrying it. Two sections, two lists, one route.
 
@@ -2324,7 +2324,29 @@ gone: a note is now a member's only, explaining an absence rather than announcin
 press itself moved onto the title's row and wears the brand colour, being the thing the section is
 for.
 
-**One PUT is refused by its body rather than by the call.** `PUT /api/tags/{id}` is gated on
+**A label is addressed by a uid, and the frontend never saw the change coming on its own.** Both were
+addressed by their primary key until the backend gave them a `uid` column and swapped `id` out of
+both responses: `CategoryResponse` and `TagResponse` carry a uid, the routes are `/{uid}`, the task
+read and write carry `categoryUid`, the board filter takes `?categoryUid=` and `?tagUid=`, and the
+trail's own `?ref=` resolves one. What forced it was the tag rather than the category: a
+`TagResponse` is embedded in **every** task on the board, so each read handed the browser a database
+key. **It is a replace, not an addition**, so the two repositories had to move together: nothing in
+between works, which is why the migration and this change belong in one release.
+
+The frontend's half is mostly deletions. `labelIdRule` and `optionalLabelIdRule` are gone, a label
+being an ordinary uid now, so `optionalUidRule` takes its own message and its old hard-coded one
+("That picture cannot be used.") stops being said about an assignee. `labelId` in the board's filter
+is gone the same way, and `roundId` now parses its own digits, which is the honest shape of it: a
+completion is the one thing left that the API addresses by a number. And the trail keeps **both**
+spellings of the changed field, `categoryId` and `categoryUid`, because an audit row is kept for
+good and the ones written before this still carry the old name.
+
+**One link shape changed and nothing was done about it.** A board narrowed by a label is a pasteable
+URL, so `?category=12` from before this reads as a uid nothing is filed under and opens an empty
+board. Nothing is published and nobody holds such a link, so no compatibility branch was written: a
+"if it is all digits, ignore it" rule in the filter would have outlived the problem by years.
+
+**One PUT is refused by its body rather than by the call.** `PUT /api/tags/{uid}` is gated on
 membership, and `TagService` then compares the name: a non-admin who sent a different one gets a
 403, and the comparison is exact, so changing only the case is still a rename. A rule about one
 field of a body cannot be a `@PreAuthorize`, which is one boolean evaluated before the call. The
@@ -3384,7 +3406,7 @@ The full catalog is the spec. This is what a _client_ needs that the spec can't 
 | Group members     | `/api/group-members`           | The roster is `GET /api/groups/{uid}/members`, not here: `?groupId=` is gone. Addressed by the membership's own `uid`. Role change is `PATCH /{memberUid}/role` with `{ role }` in the **body**. `DELETE /{memberUid}` is both "remove" and "leave". `POST` is SUPER_ADMIN-only platform tooling, so a group admin cannot add anyone. |
 | Tasks             | `/api/tasks`                   | `GET` needs `?groupId=`. Addressed by `uid`. Creating one requires `groupId`, `createdById` (a GroupMember id), `name`, `status`. `priority` was required and is not any more. |
 | Task completions  | `/api/task-completions`        | `GET` needs `?taskId=`, or `/member/{groupMemberId}`. Append-only, so "undo a completion" is not available. |
-| Categories / Tags | `/api/categories`, `/api/tags` | Group-scoped, `?groupId=`, numeric ids. Duplicate name in a group is a `409`. |
+| Categories / Tags | `/api/categories`, `/api/tags` | Listed from the group's path, addressed by their own `uid`. Duplicate name in a group is a `409`. |
 | Notifications     | `/api/notifications`           | Read-only plus `PATCH /{id}/read`. All GETs need `?userId=`. `/unread/count` is cheap enough to poll for a badge. |
 | User settings     | `/api/user-settings`           | The caller's own theme and language. `GET` answers the defaults (`SYSTEM`, `EN`) when nothing was saved, so there is no empty state. `PUT` is a **full replace** and `@NotNull` on both fields, so a screen editing one sends the other back unchanged. |
 | Notification settings | `/api/notification-settings` | The caller's own channels. `GET` always answers one entry per type, defaults included. `PUT /batch` replaces the types it is sent, in one transaction, and answers with the whole matrix **re-read** after the writes; an empty list or a duplicate type is a `400`. `PUT /{type}` does one type and we no longer call it. |
@@ -3444,7 +3466,7 @@ workaround **before** the feature depending on it gets built.
    deactivates its memberships nor stops answering a direct read.
 2. ~~**Tags can't be attached to tasks.**~~ **Closed.** A task's write takes `tagNames`, the
    backend creating what it does not hold, and a task answers with its tags. Filtering a board by
-   one is `?tagId=` on the endpoint.
+   one is `?tagUid=` on the endpoint.
 3. ~~**No file upload for a task.**~~ **Closed.** `UploadPurpose` holds `TASK_PHOTO` and
    `COMPLETION_PHOTO` as well, both resolved by `targetUid` per purpose, and a task and a
    completion each carry a `photoUid` our own image route reads. The first signs against the
@@ -3476,7 +3498,7 @@ workaround **before** the feature depending on it gets built.
 10. ~~**A group's tasks, categories and tags cannot be listed from its uid.**~~ **Closed.** All
     three are uid-scoped now: `GET /api/groups/{uid}/categories`, `/tags` and `/tasks`. The two
     label lists are consumed and the board reads from `/api/tasks`. A **write** to a label carries no
-    group at all, addressing one by numeric id, and only a create names the group in its body.
+    group at all, addressing one by its own uid, and only a create names the group in its body.
     Completions stayed per task (`GET /api/tasks/{uid}/completions`), which is what the share
     endpoint exists for instead.
 
@@ -3680,11 +3702,10 @@ Unanswered on purpose. Each gets decided when the work reaches it.
   carries. Our line is phrased, so an account's trail cannot say how somebody signed in. The fix is
   the backend's: either an action per method or a field on the entry. The same holds for `REGISTER`,
   which is written for a password sign-up and a Google one alike.
-- **A uid for a category and a tag**: both are addressed by a numeric id on every endpoint, so our
-  URLs carry database ids (`?category=12`) and a trail can only print the kind for one it could not
-  name. A `uid` beside the id, as a task and a group already have, would make one namespace of all of
-  them. Decided to do, not yet done: it moves `categoryId` on the task read and write, both board
-  filter params, the six label actions and their schemas.
+- **A uid for a completion and a device**: both are still addressed by a numeric id, so `?round=12`
+  is a database key in one of our own URLs and a device is renamed and revoked by one. **Not an
+  exception, just not done yet**: a category and a tag were the same until they were given a uid,
+  and these two are due the same.
 - **Naming a thing the group has deleted**: a soft-deleted task, category or tag is in none of the
   lists a view reads, so its rows read as the kind. Two ways out, and the backend owns both: a flag
   that includes the inactive rows in those lists, which is the one chosen, or a `name` on

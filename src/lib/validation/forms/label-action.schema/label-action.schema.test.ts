@@ -3,15 +3,15 @@ import { parseLabelAction } from "@/lib/validation/forms/label-action.schema/lab
 
 describe("parseLabelAction", () => {
   it("reads the label and the group a deletion was pressed for", () => {
-    expect(parseLabelAction({ groupUid: "g1", id: "7" })).toEqual({
+    expect(parseLabelAction({ groupUid: "g1", uid: "c-7" })).toEqual({
       ok: true,
-      values: { groupUid: "g1", id: 7 },
+      values: { groupUid: "g1", uid: "c-7" },
     });
   });
 
   it.each([
-    [{ id: "7" }, "groupUid"],
-    [{ groupUid: "g1" }, "id"],
+    [{ uid: "c-7" }, "groupUid"],
+    [{ groupUid: "g1" }, "uid"],
   ])("refuses %j, which is missing its %s", (input, field) => {
     const parsed = parseLabelAction(input);
 

@@ -84,7 +84,7 @@ const INVITE_CODE = /^[A-Z\d]{8}$/;
 
 // A uid is a UUID, and this bounds a hidden field before it becomes a path
 // segment. Generous rather than exact, in case that format ever changes.
-const UID_MAX_LENGTH = 64;
+export const UID_MAX_LENGTH = 64;
 
 // AuditLogQueryRequest's own @Size, so an over-long cursor is refused here
 // rather than coming back as a 400.
@@ -243,13 +243,18 @@ export const uidRule = (missing: string) =>
  * Blank becomes absent rather than staying an empty string: the backend's own
  * field is bounded but not required, so `""` passes its validation and then
  * fails the lookup behind it as a 400.
+ *
+ * @param invalid What to say about a value too long to be a uid, which is all
+ * there is to be wrong with one: the field it names is a hidden input or a
+ * dropdown, so nobody types into it.
  */
-export const optionalUidRule = z.optional(
-  z.pipe(
-    z.string().check(z.trim(), z.maxLength(UID_MAX_LENGTH, "That picture cannot be used.")),
-    z.transform((value) => value || undefined),
-  ),
-);
+export const optionalUidRule = (invalid: string) =>
+  z.optional(
+    z.pipe(
+      z.string().check(z.trim(), z.maxLength(UID_MAX_LENGTH, invalid)),
+      z.transform((value) => value || undefined),
+    ),
+  );
 
 /** A group's name, bounded by the backend's `@Size` on the column. */
 export const groupNameRule = z
@@ -325,19 +330,8 @@ export const optionalIconRule = z.optional(
   ),
 );
 
-/** The label a press was about, as a hidden field, so it arrives as a string. */
-export const labelIdRule = z.pipe(
-  z.string().check(z.regex(/^\d+$/, "Pick a label.")),
-  z.transform(Number),
-);
-
 /** A label a task may be filed under, where nothing at all is none. */
-export const optionalLabelIdRule = z.optional(
-  z.pipe(
-    z.union([z.string().check(z.regex(/^\d+$/, "Pick a category from the list.")), z.literal("")]),
-    z.transform((value) => (value === "" ? undefined : Number(value))),
-  ),
-);
+export const optionalCategoryRule = optionalUidRule("Pick a category from the list.");
 
 /** What a task is called, which is the one thing it cannot be saved without. */
 export const taskNameRule = z

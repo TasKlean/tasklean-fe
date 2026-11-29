@@ -128,7 +128,7 @@ export function AddTagPanel({
           <div className="gap-space-xs flex flex-wrap">
             {shown.map((tag, index) => (
               <button
-                key={tag.id}
+                key={tag.uid}
                 ref={index === 0 ? firstTag : undefined}
                 type="button"
                 disabled={full}

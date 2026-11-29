@@ -88,8 +88,8 @@ const NAMES: AuditNames = {
   "GROUP_MEMBER:m2": { name: "Dan Novak", userUid: "u2" },
   "GROUP_MEMBER:m1": { name: "Alice Johnson", userUid: "u1" },
   "TASK:t1": { name: "Bins" },
-  "CATEGORY:3": { name: "Kitchen" },
-  "TAG:3": { name: "weekly" },
+  "CATEGORY:c-3": { name: "Kitchen" },
+  "TAG:t-3": { name: "weekly" },
 };
 
 describe("subjectName", () => {
@@ -108,10 +108,10 @@ describe("subjectName", () => {
 
   it("names the task, the category and the tag a feed is pinned to", () => {
     expect(subjectName("g1", filter({ type: "task", ref: "t1" }), "Flat 2B", NAMES)).toBe("Bins");
-    expect(subjectName("g1", filter({ type: "category", ref: "3" }), "Flat 2B", NAMES)).toBe(
+    expect(subjectName("g1", filter({ type: "category", ref: "c-3" }), "Flat 2B", NAMES)).toBe(
       "Kitchen",
     );
-    expect(subjectName("g1", filter({ type: "tag", ref: "3" }), "Flat 2B", NAMES)).toBe("weekly");
+    expect(subjectName("g1", filter({ type: "tag", ref: "t-3" }), "Flat 2B", NAMES)).toBe("weekly");
   });
 
   it("names nothing for a ref no screen could resolve", () => {
@@ -238,15 +238,15 @@ describe("taskSubjects", () => {
 });
 
 describe("labelSubjects", () => {
-  it("keys a category and a tag apart, which number themselves separately", async () => {
-    server.use(...labelsOf([{ id: 3, name: "Kitchen" }], [{ id: 3, name: "weekly" }]));
+  it("keys a name by its kind as well as its uid, which are two namespaces", async () => {
+    server.use(...labelsOf([{ uid: "c-3", name: "Kitchen" }], [{ uid: "t-3", name: "weekly" }]));
 
     const { names, categories, tags } = await labelSubjects("g1");
 
-    expect(names["CATEGORY:3"]?.name).toBe("Kitchen");
-    expect(names["TAG:3"]?.name).toBe("weekly");
-    expect(categories).toEqual([{ ref: "3", name: "Kitchen" }]);
-    expect(tags).toEqual([{ ref: "3", name: "weekly" }]);
+    expect(names["CATEGORY:c-3"]?.name).toBe("Kitchen");
+    expect(names["TAG:t-3"]?.name).toBe("weekly");
+    expect(categories).toEqual([{ ref: "c-3", name: "Kitchen" }]);
+    expect(tags).toEqual([{ ref: "t-3", name: "weekly" }]);
   });
 
   it("keeps the list that did load when the other one did not", async () => {
@@ -254,13 +254,13 @@ describe("labelSubjects", () => {
       http.get(`${BASE}/api/groups/g1/categories`, () =>
         HttpResponse.json({ success: false, message: "Nope", data: null }, { status: 500 }),
       ),
-      http.get(`${BASE}/api/groups/g1/tags`, () => envelope([{ id: 4, name: "weekly" }])),
+      http.get(`${BASE}/api/groups/g1/tags`, () => envelope([{ uid: "t-4", name: "weekly" }])),
     );
 
     const { categories, tags } = await labelSubjects("g1");
 
     expect(categories).toEqual([]);
-    expect(tags).toEqual([{ ref: "4", name: "weekly" }]);
+    expect(tags).toEqual([{ ref: "t-4", name: "weekly" }]);
   });
 });
 
@@ -305,12 +305,12 @@ describe("searchTasks", () => {
 
 describe("trailSubjects", () => {
   it("merges one name map out of every screen it read", async () => {
-    server.use(rosterOf(DAN), boardOf(BINS), ...labelsOf([{ id: 3, name: "Kitchen" }], []));
+    server.use(rosterOf(DAN), boardOf(BINS), ...labelsOf([{ uid: "c-3", name: "Kitchen" }], []));
 
     const subjects = await trailSubjects("g1");
 
     expect(Object.keys(subjects.names).sort()).toEqual([
-      "CATEGORY:3",
+      "CATEGORY:c-3",
       "GROUP_MEMBER:m2",
       "TASK:t1",
     ]);
@@ -329,7 +329,7 @@ describe("loadTrail", () => {
     server.use(
       rosterOf(ALICE, DAN),
       boardOf(BINS),
-      ...labelsOf([{ id: 3, name: "Kitchen" }], [{ id: 4, name: "weekly" }]),
+      ...labelsOf([{ uid: "c-3", name: "Kitchen" }], [{ uid: "t-4", name: "weekly" }]),
       http.get(`${BASE}/api/audit-logs/groups/g1`, () =>
         envelope({ items: [], nextCursor: null, total: 0 }),
       ),
@@ -340,8 +340,8 @@ describe("loadTrail", () => {
     expect(view.failure).toBeNull();
     expect(view.subjects.names["GROUP_MEMBER:m2"]?.name).toBe("Dan Novak");
     expect(view.subjects.names["TASK:t1"]?.name).toBe("Bins");
-    expect(view.subjects.names["CATEGORY:3"]?.name).toBe("Kitchen");
-    expect(view.subjects.names["TAG:4"]?.name).toBe("weekly");
+    expect(view.subjects.names["CATEGORY:c-3"]?.name).toBe("Kitchen");
+    expect(view.subjects.names["TAG:t-4"]?.name).toBe("weekly");
   });
 
   it("sends a reader whose session has gone back to the login screen", async () => {

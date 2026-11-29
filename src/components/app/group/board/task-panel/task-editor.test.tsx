@@ -60,8 +60,8 @@ const MEMBERS = [
   { memberUid: "m3", name: "Ana Horvat", former: true, self: false },
 ];
 
-const CATEGORIES = [{ id: 3, name: "Kitchen", color: "#43aa8b" }];
-const TAGS = [{ id: 9, name: "weekly", color: "#4d96ff" }];
+const CATEGORIES = [{ uid: "c-3", name: "Kitchen", color: "#43aa8b" }];
+const TAGS = [{ uid: "t-9", name: "weekly", color: "#4d96ff" }];
 
 const onSaved = vi.fn();
 const onDiscard = vi.fn();
@@ -170,7 +170,7 @@ describe("TaskEditor", () => {
       name: "Mop the floor",
       description: "Kitchen and hall",
       priority: "HIGH",
-      categoryId: "3",
+      categoryUid: "c-3",
       tagNames: ["weekly"],
       assignedToUid: "m2",
       defaultAssigneeUid: "m1",
@@ -191,7 +191,7 @@ describe("TaskEditor", () => {
       name: ["Mop the floor"],
       description: ["Kitchen and hall"],
       priority: ["HIGH"],
-      categoryId: ["3"],
+      categoryUid: ["c-3"],
       tagNames: ["weekly"],
       assignedToUid: ["m2"],
       defaultAssigneeUid: ["m1"],

@@ -21,16 +21,16 @@ const MEMBERS = [
   { memberUid: "m2", name: "Dan Kos", former: true, self: false },
 ];
 
-const CATEGORIES = [{ id: 3, name: "Kitchen", color: "#43aa8b" }];
-const TAGS = [{ id: 7, name: "weekly", color: "#4d96ff" }];
+const CATEGORIES = [{ uid: "c-3", name: "Kitchen", color: "#43aa8b" }];
+const TAGS = [{ uid: "t-7", name: "weekly", color: "#4d96ff" }];
 
 function query(overrides: Partial<TaskQuery> = {}): TaskQuery {
   return {
     q: "",
     status: DEFAULT_STATES,
     who: { kind: "anyone" },
-    categoryId: null,
-    tagId: null,
+    categoryUid: null,
+    tagUid: null,
     priority: [],
     overdue: false,
     sort: "due-asc",
@@ -74,7 +74,7 @@ describe("FilterPanel", () => {
   });
 
   it("starts the field the board is narrowed by open, so what is applied is in view", async () => {
-    await open({ categoryId: 3 });
+    await open({ categoryUid: "c-3" });
 
     expect(screen.getByRole("button", { name: "Category" })).toHaveAttribute(
       "aria-expanded",
@@ -96,11 +96,11 @@ describe("FilterPanel", () => {
   });
 
   it("keeps a collapsed field's choice, where unmounting it would clear the filter", async () => {
-    await open({ categoryId: 3 });
+    await open({ categoryUid: "c-3" });
     await userEvent.click(screen.getByRole("button", { name: "Category" }));
     await userEvent.click(screen.getByRole("button", { name: "Apply" }));
 
-    expect(push).toHaveBeenCalledExactlyOnceWith(`${PATH}?category=3`);
+    expect(push).toHaveBeenCalledExactlyOnceWith(`${PATH}?category=c-3`);
   });
 
   it("leaves out the axes nothing was picked on, which a native GET would post empty", async () => {

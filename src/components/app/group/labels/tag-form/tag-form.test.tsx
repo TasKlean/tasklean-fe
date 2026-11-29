@@ -18,7 +18,7 @@ vi.mock("@/app/(app)/app/groups/[uid]/labels/actions/actions", () => ({
 
 import { TagForm } from "@/components/app/group/labels/tag-form/tag-form";
 
-const TAG = { id: 3, name: "Urgent", color: "#e8505b" };
+const TAG = { uid: "t-3", name: "Urgent", color: "#e8505b" };
 
 beforeEach(() => {
   updateTagAction.mockClear();
@@ -43,7 +43,7 @@ describe("TagForm", () => {
     const sent = updateTagAction.mock.calls[0]?.[1];
     expect(sent?.get("name")).toBe("Urgent");
     expect(sent?.get("color")).toBe("#43aa8b");
-    expect(sent?.get("id")).toBe("3");
+    expect(sent?.get("uid")).toBe("t-3");
   });
 
   it("lets an admin rename, and sends what they typed", async () => {

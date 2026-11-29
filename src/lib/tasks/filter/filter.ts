@@ -25,7 +25,7 @@ import {
   type TaskWho,
 } from "@/lib/tasks/filter/filter.types";
 import { statusLabel } from "@/lib/tasks/status/status";
-import { QUERY_MAX_LENGTH } from "@/lib/validation/rules/rules";
+import { QUERY_MAX_LENGTH, UID_MAX_LENGTH } from "@/lib/validation/rules/rules";
 
 // The one value `?task=` carries that is not a uid. Safe as a reserved value
 // because a task uid is a UUID, the same reasoning the `new` and `join` group
@@ -76,14 +76,17 @@ function many(value: string | string[] | undefined): string[] {
 }
 
 /**
- * Reads a label's id, which the URL carries as text.
+ * Reads the label a board is narrowed to.
  *
- * @returns The id, or null for anything that is not a positive whole number.
+ * @returns Its uid, or null where the URL names none or names something too
+ * long to be one, which would earn a 400. A uid nothing is filed under is left
+ * alone: the endpoint answers it with an empty board, which is the right answer
+ * to a link naming a label that has gone.
  */
-function labelId(value: string): number | null {
-  if (!/^\d+$/.test(value)) return null;
-  const id = Number(value);
-  return id > 0 ? id : null;
+function labelUid(value: string): string | null {
+  const uid = value.trim();
+
+  return uid && uid.length <= UID_MAX_LENGTH ? uid : null;
 }
 
 /**
@@ -132,8 +135,8 @@ export function taskQuery(params: TaskSearchParams): TaskQuery {
     q: one(params.q).trim().slice(0, QUERY_MAX_LENGTH),
     status: states.length === 0 ? DEFAULT_STATES : states,
     who: whoFrom(one(params.who).trim()),
-    categoryId: labelId(one(params.category)),
-    tagId: labelId(one(params.tag)),
+    categoryUid: labelUid(one(params.category)),
+    tagUid: labelUid(one(params.tag)),
     priority: TASK_PRIORITIES.filter((token) => askedPriority.has(token)),
     overdue: one(params.overdue) === "1",
     sort: TASK_SORTS.find((known) => known === one(params.sort)) ?? DEFAULT_SORT,
@@ -156,8 +159,8 @@ export function taskQueryParams(query: TaskQuery): URLSearchParams {
     for (const state of query.status) params.append("status", state);
   }
   if (who) params.set("who", who);
-  if (query.categoryId !== null) params.set("category", String(query.categoryId));
-  if (query.tagId !== null) params.set("tag", String(query.tagId));
+  if (query.categoryUid) params.set("category", query.categoryUid);
+  if (query.tagUid) params.set("tag", query.tagUid);
   for (const token of query.priority) params.append("priority", token);
   if (query.overdue) params.set("overdue", "1");
   if (query.sort !== DEFAULT_SORT) params.set("sort", query.sort);
@@ -191,8 +194,8 @@ export function taskApiQuery(
     const memberUid = query.who.kind === "me" ? myMemberUid : assignedUid(query.who);
     if (memberUid) params.assignedToUid = memberUid;
   }
-  if (query.categoryId !== null) params.categoryId = query.categoryId;
-  if (query.tagId !== null) params.tagId = query.tagId;
+  if (query.categoryUid) params.categoryUid = query.categoryUid;
+  if (query.tagUid) params.tagUid = query.tagUid;
   if (query.priority.length > 0) {
     params.priority = query.priority.map((token) => PRIORITY_FOR_TOKEN[token]);
   }
@@ -237,11 +240,17 @@ export function openTaskHref(path: string, query: TaskQuery, taskUid: string): s
 /**
  * Reads the round `?round=` names.
  *
+ * A round is the one thing left that the API addresses by a numeric id, which
+ * is why this is not the label reader beside it.
+ *
  * @returns Its id, or null for anything that is not one: a stale link opens
  * the task's own facts rather than an error.
  */
 export function roundId(value: string): number | null {
-  return labelId(value);
+  if (!/^\d+$/.test(value)) return null;
+  const id = Number(value);
+
+  return id > 0 ? id : null;
 }
 
 /**
@@ -311,8 +320,8 @@ export function appliedAxes(query: TaskQuery): Record<FilterAxis, boolean> {
   return {
     status: !isDefaultStatus(query.status),
     who: query.who.kind !== "anyone",
-    category: query.categoryId !== null,
-    tag: query.tagId !== null,
+    category: query.categoryUid !== null,
+    tag: query.tagUid !== null,
     priority: query.priority.length > 0,
     overdue: query.overdue,
     sort: query.sort !== DEFAULT_SORT,
@@ -340,8 +349,8 @@ export function narrowsBoard(query: TaskQuery): boolean {
     query.q !== "" ||
     !isDefaultStatus(query.status) ||
     query.who.kind !== "anyone" ||
-    query.categoryId !== null ||
-    query.tagId !== null ||
+    query.categoryUid !== null ||
+    query.tagUid !== null ||
     query.priority.length > 0 ||
     query.overdue
   );

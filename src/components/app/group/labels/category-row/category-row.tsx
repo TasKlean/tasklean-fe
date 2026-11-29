@@ -30,7 +30,7 @@ import type { CategoryValues } from "@/lib/validation/forms/category.schema/cate
 
 type CategoryRowProps = {
   groupUid: string;
-  category: { id: number } & CategoryValues;
+  category: { uid: string } & CategoryValues;
   // A category is the household's filing system, so changing it is an admin's.
   canManage: boolean;
 };
@@ -70,7 +70,7 @@ export function CategoryRow({ groupUid, category, canManage }: Readonly<Category
 
                 <form action={remove}>
                   <input type="hidden" name="groupUid" value={groupUid} />
-                  <input type="hidden" name="id" value={category.id} />
+                  <input type="hidden" name="uid" value={category.uid} />
                   <button
                     type="submit"
                     disabled={removing}

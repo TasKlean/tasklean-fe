@@ -108,10 +108,10 @@ export async function updateCategoryAction(
 
   if (!parsed.ok) return { error: null, saved: false, fieldErrors: parsed.errors, values };
 
-  const { groupUid, id, ...fields } = parsed.values;
+  const { groupUid, uid, ...fields } = parsed.values;
 
   try {
-    await updateCategory(id, fields);
+    await updateCategory(uid, fields);
   } catch (error) {
     const taken = labelNameTakenMessage(error);
     if (taken) return { error: null, saved: false, fieldErrors: { name: taken }, values };
@@ -137,7 +137,7 @@ export async function deleteCategoryAction(
   if (!parsed.ok) return { error: GENERIC_FAILURE };
 
   try {
-    await deleteCategory(parsed.values.id);
+    await deleteCategory(parsed.values.uid);
   } catch (error) {
     return { error: categoryInUseMessage(error) ?? actionFailureMessage(error) };
   }
@@ -191,10 +191,10 @@ export async function updateTagAction(
 
   if (!parsed.ok) return { error: null, saved: false, fieldErrors: parsed.errors, values };
 
-  const { groupUid, id, ...fields } = parsed.values;
+  const { groupUid, uid, ...fields } = parsed.values;
 
   try {
-    await updateTag(id, fields);
+    await updateTag(uid, fields);
   } catch (error) {
     const taken = labelNameTakenMessage(error);
     if (taken) return { error: null, saved: false, fieldErrors: { name: taken }, values };
@@ -220,7 +220,7 @@ export async function deleteTagAction(
   if (!parsed.ok) return { error: GENERIC_FAILURE };
 
   try {
-    await deleteTag(parsed.values.id);
+    await deleteTag(parsed.values.uid);
   } catch (error) {
     return { error: actionFailureMessage(error) };
   }

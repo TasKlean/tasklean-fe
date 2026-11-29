@@ -18,7 +18,7 @@ vi.mock("@/app/(app)/app/groups/[uid]/labels/actions/actions", () => ({
 
 import { CategoryRow } from "@/components/app/group/labels/category-row/category-row";
 
-const CATEGORY = { id: 7, name: "Kitchen", color: "#43aa8b", icon: "bath" };
+const CATEGORY = { uid: "c-7", name: "Kitchen", color: "#43aa8b", icon: "bath" };
 
 beforeEach(() => {
   deleteCategoryAction.mockClear();
@@ -49,7 +49,7 @@ describe("CategoryRow", () => {
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
 
     const sent = deleteCategoryAction.mock.calls[0]?.[1];
-    expect(sent?.get("id")).toBe("7");
+    expect(sent?.get("uid")).toBe("c-7");
     expect(sent?.get("groupUid")).toBe("g1");
   });
 

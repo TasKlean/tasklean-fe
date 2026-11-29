@@ -38,7 +38,7 @@ import { LABEL_NAME_MAX_LENGTH } from "@/lib/validation/rules/rules";
 type CategoryFormProps = {
   groupUid: string;
   // The category being saved, or nothing at all for the form that adds one.
-  category?: { id: number } & CategoryValues;
+  category?: { uid: string } & CategoryValues;
   // Closes the editor a row opened. The add form stays where it is.
   onSaved?: () => void;
   onCancel?: () => void;
@@ -66,7 +66,7 @@ export function CategoryForm({
   const [handled, setHandled] = useState<CategoryFormState>(state);
 
   const errors = validateCategory(fields);
-  const fieldId = category ? `category-${category.id}-name` : "new-category-name";
+  const fieldId = category ? `category-${category.uid}-name` : "new-category-name";
 
   // Adjusted in render rather than in an effect, the way React prescribes, and
   // only once per answer the action gives.
@@ -110,7 +110,7 @@ export function CategoryForm({
       noValidate
     >
       <input type="hidden" name="groupUid" value={groupUid} />
-      {category ? <input type="hidden" name="id" value={category.id} /> : null}
+      {category ? <input type="hidden" name="uid" value={category.uid} /> : null}
 
       {state.error ? <FormNotice tone="error">{state.error}</FormNotice> : null}
 

@@ -1,7 +1,7 @@
 /**
  * A household's task categories. The list is scoped by the path rather than by
- * a `?groupId=`, while the three writes address one category by its numeric id
- * and carry no group at all.
+ * a `?groupId=`, while the three writes address one category by its own uid and
+ * carry no group at all.
  */
 
 import "server-only";
@@ -15,9 +15,9 @@ import type {
 
 const CATEGORIES_PATH = "/api/categories";
 
-/** Builds the path to one category, which is addressed by a numeric id. */
-function categoryPath(id: number): string {
-  return `${CATEGORIES_PATH}/${id}`;
+/** Builds the path to one category. */
+function categoryPath(uid: string): string {
+  return `${CATEGORIES_PATH}/${encodeURIComponent(uid)}`;
 }
 
 /**
@@ -40,7 +40,7 @@ export async function getCategories(groupUid: string): Promise<Category[]> {
 /**
  * Creates a category, or revives the deleted one already holding the name.
  *
- * @returns The category, which keeps its original id and colour when it was a
+ * @returns The category, which keeps its original uid and colour when it was a
  * revival, with every task still filed under it.
  * @throws SessionExpiredError when the session is gone, ApiError otherwise. A
  * 409 is a live category already holding the name, and a 403 is a member: the
@@ -60,8 +60,11 @@ export async function createCategory(fields: CategoryCreateRequest): Promise<Cat
  * 409 is a name another category holds, a deleted one included, since reviving
  * a name is something only a create does.
  */
-export async function updateCategory(id: number, fields: CategoryUpdateRequest): Promise<Category> {
-  return serverApi<Category>(categoryPath(id), { method: "PUT", body: fields });
+export async function updateCategory(
+  uid: string,
+  fields: CategoryUpdateRequest,
+): Promise<Category> {
+  return serverApi<Category>(categoryPath(uid), { method: "PUT", body: fields });
 }
 
 /**
@@ -71,6 +74,6 @@ export async function updateCategory(id: number, fields: CategoryUpdateRequest):
  * 409 is tasks still carrying it, which is refused rather than cleared, and its
  * message is the only place the count of them arrives.
  */
-export async function deleteCategory(id: number): Promise<void> {
-  await serverApi<void>(categoryPath(id), { method: "DELETE" });
+export async function deleteCategory(uid: string): Promise<void> {
+  await serverApi<void>(categoryPath(uid), { method: "DELETE" });
 }

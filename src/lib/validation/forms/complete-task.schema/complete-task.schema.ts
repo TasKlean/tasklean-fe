@@ -15,7 +15,7 @@ import { optionalUidRule, taskMinutesRule, taskNoteRule } from "@/lib/validation
 export const completeTaskSchema = z.object({
   minutes: taskMinutesRule,
   note: taskNoteRule,
-  photoUid: optionalUidRule,
+  photoUid: optionalUidRule("That picture cannot be used."),
 });
 
 export type CompleteTaskFields = z.infer<typeof completeTaskSchema>;

@@ -20,8 +20,8 @@ function query(overrides: Partial<TaskQuery> = {}): TaskQuery {
     q: "",
     status: DEFAULT_STATES,
     who: { kind: "anyone" },
-    categoryId: null,
-    tagId: null,
+    categoryUid: null,
+    tagUid: null,
     priority: [],
     overdue: false,
     sort: "due-asc",
@@ -59,8 +59,13 @@ describe("taskQuery", () => {
     expect(taskQuery({ page: value }).page).toBe(1);
   });
 
-  it.each(["0", "-3", "abc", "1.5", ""])("treats a category id of %j as none", (value) => {
-    expect(taskQuery({ category: value }).categoryId).toBeNull();
+  it.each(["", "   "])("treats a category of %j as none", (value) => {
+    expect(taskQuery({ category: value }).categoryUid).toBeNull();
+  });
+
+  it("drops a label too long to be a uid, which the endpoint would refuse", () => {
+    expect(taskQuery({ category: "c".repeat(65) }).categoryUid).toBeNull();
+    expect(taskQuery({ tag: "t".repeat(64) }).tagUid).toHaveLength(64);
   });
 
   it("caps a pasted search at the length the backend refuses past", () => {
@@ -86,8 +91,8 @@ describe("taskQueryParams", () => {
       q: "floor",
       status: ["done", "archived"],
       who: { kind: "member", memberUid: "member-9" },
-      categoryId: 3,
-      tagId: 7,
+      categoryUid: "c-3",
+      tagUid: "t-7",
       priority: ["high", "low"],
       overdue: true,
       sort: "name",
@@ -164,8 +169,8 @@ describe("narrowsBoard", () => {
     ["a search", { q: "floor" }],
     ["a status other than the default", { status: ["archived" as const] }],
     ["an assignee", { who: { kind: "me" as const } }],
-    ["a category", { categoryId: 3 }],
-    ["a tag", { tagId: 7 }],
+    ["a category", { categoryUid: "c-3" }],
+    ["a tag", { tagUid: "t-7" }],
     ["a priority", { priority: ["high" as const] }],
     ["the overdue flag", { overdue: true }],
   ])("counts %s", (_label, overrides) => {
@@ -205,11 +210,11 @@ describe("boardHref", () => {
 describe("carriedFields", () => {
   it("carries every axis but the search and the page", () => {
     const fields = carriedFields(
-      query({ q: "floor", page: 3, overdue: true, sort: "name", tagId: 7 }),
+      query({ q: "floor", page: 3, overdue: true, sort: "name", tagUid: "t-7" }),
     );
 
     expect(fields).toEqual([
-      { name: "tag", value: "7" },
+      { name: "tag", value: "t-7" },
       { name: "overdue", value: "1" },
       { name: "sort", value: "name" },
     ]);

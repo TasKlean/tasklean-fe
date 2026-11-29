@@ -25,11 +25,11 @@ describe("parseCreateTag", () => {
 
 describe("parseEditTag", () => {
   it("carries the name as well as the colour, which is what a member reposts", () => {
-    const parsed = parseEditTag({ groupUid: "g1", id: "3", name: "Urgent", color: "#f9c74f" });
+    const parsed = parseEditTag({ groupUid: "g1", uid: "t-3", name: "Urgent", color: "#f9c74f" });
 
     expect(parsed.ok && parsed.values).toEqual({
       groupUid: "g1",
-      id: 3,
+      uid: "t-3",
       name: "Urgent",
       color: "#f9c74f",
     });

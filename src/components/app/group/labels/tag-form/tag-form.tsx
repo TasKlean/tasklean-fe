@@ -37,7 +37,7 @@ import { LABEL_NAME_MAX_LENGTH } from "@/lib/validation/rules/rules";
 type TagFormProps = {
   groupUid: string;
   // The tag being saved, or nothing at all for the form that adds one.
-  tag?: { id: number } & TagValues;
+  tag?: { uid: string } & TagValues;
   // False for a member editing an existing tag, which is the one case where the
   // name is posted back rather than offered.
   canRename?: boolean;
@@ -69,7 +69,7 @@ export function TagForm({
 
   const errors = validateTag(fields);
   const named = tag ? canRename : true;
-  const fieldId = tag ? `tag-${tag.id}-name` : "new-tag-name";
+  const fieldId = tag ? `tag-${tag.uid}-name` : "new-tag-name";
 
   // Adjusted in render rather than in an effect, the way React prescribes, and
   // only once per answer the action gives.
@@ -113,7 +113,7 @@ export function TagForm({
       noValidate
     >
       <input type="hidden" name="groupUid" value={groupUid} />
-      {tag ? <input type="hidden" name="id" value={tag.id} /> : null}
+      {tag ? <input type="hidden" name="uid" value={tag.uid} /> : null}
 
       {state.error ? <FormNotice tone="error">{state.error}</FormNotice> : null}
 

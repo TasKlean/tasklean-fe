@@ -16,16 +16,16 @@ type TagListProps = {
   admin: boolean;
 };
 
-type Row = { id: number } & TagValues;
+type Row = { uid: string } & TagValues;
 
 /** Keeps the tags there is something to draw, colouring the ones nobody did. */
 function rows(tags: Tag[]): Row[] {
   const kept: Row[] = [];
 
   for (const tag of tags) {
-    if (typeof tag.id !== "number" || !tag.name) continue;
+    if (!tag.uid || !tag.name) continue;
 
-    kept.push({ id: tag.id, name: tag.name, color: tag.color ?? DEFAULT_SWATCH });
+    kept.push({ uid: tag.uid, name: tag.name, color: tag.color ?? DEFAULT_SWATCH });
   }
 
   return kept;
@@ -44,7 +44,7 @@ export function TagList({ groupUid, tags, admin }: Readonly<TagListProps>) {
   return (
     <ul className="flex flex-col">
       {kept.map((tag) => (
-        <TagRow key={tag.id} groupUid={groupUid} tag={tag} admin={admin} />
+        <TagRow key={tag.uid} groupUid={groupUid} tag={tag} admin={admin} />
       ))}
     </ul>
   );

@@ -172,16 +172,16 @@ export function FilterFields({ query, members, categories, tags }: Readonly<Filt
               kind="radio"
               value=""
               label="Any"
-              defaultChecked={query.categoryId === null}
+              defaultChecked={query.categoryUid === null}
             />
             {categories.map((category) => (
               <FilterChip
-                key={category.id}
+                key={category.uid}
                 name="category"
                 kind="radio"
-                value={String(category.id)}
+                value={category.uid}
                 label={category.name}
-                defaultChecked={query.categoryId === category.id}
+                defaultChecked={query.categoryUid === category.uid}
                 tone="label"
                 color={category.color}
                 mark={<LabelMark color={category.color} icon={category.icon} />}
@@ -197,17 +197,17 @@ export function FilterFields({ query, members, categories, tags }: Readonly<Filt
               kind="radio"
               value=""
               label="Any"
-              defaultChecked={query.tagId === null}
+              defaultChecked={query.tagUid === null}
             />
             {tags.map((tag) => (
               <FilterChip
-                key={tag.id}
+                key={tag.uid}
                 name="tag"
                 kind="radio"
-                value={String(tag.id)}
+                value={tag.uid}
                 label={tag.name}
                 hash
-                defaultChecked={query.tagId === tag.id}
+                defaultChecked={query.tagUid === tag.uid}
                 tone="label"
                 color={tag.color}
                 mark={<LabelMark color={tag.color} />}

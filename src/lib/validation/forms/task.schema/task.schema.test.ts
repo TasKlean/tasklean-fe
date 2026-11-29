@@ -114,18 +114,18 @@ describe("parseTask", () => {
     if (!result.ok) expect(result.errors[field as "dueDate" | "dueTime"]).toBe(message);
   });
 
-  it("drops an empty category rather than sending a blank id", () => {
-    const result = parseTask(posted({ categoryId: "" }));
+  it("drops an empty category rather than sending a blank uid, which is a 400", () => {
+    const result = parseTask(posted({ categoryUid: "" }));
 
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.values.categoryId).toBeUndefined();
+    if (result.ok) expect(result.values.categoryUid).toBeUndefined();
   });
 
-  it("reads a picked category as its number", () => {
-    const result = parseTask(posted({ categoryId: "7" }));
+  it("sends a picked category as the uid the endpoint looks it up by", () => {
+    const result = parseTask(posted({ categoryUid: "c-7" }));
 
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.values.categoryId).toBe(7);
+    if (result.ok) expect(result.values.categoryUid).toBe("c-7");
   });
 });
 

@@ -73,8 +73,7 @@ export type AuditNames = Record<string, AuditNamedEntity>;
 // One thing of a kind a feed can be pinned to: a task, a category or a tag.
 // Named by the screen that owns it, since the trail carries only a ref.
 export type EntityChoice = {
-  // The identifier the endpoint pins the feed by: a task's uid, a category's or
-  // a tag's numeric id as a string.
+  // The identifier the endpoint pins the feed by, which is that thing's uid.
   ref: string;
   name: string;
 };
@@ -139,8 +138,8 @@ export type AuditPageLoader = (fields: AuditPageRequest) => Promise<AuditPageRes
 
 export type AuditQuery = {
   entityType?: AuditEntityType;
-  // The identifier the rest of the API addresses that entity by, which is the
-  // uid for a task, group, membership or user and the numeric id for the rest.
+  // The identifier the rest of the API addresses that entity by, which is its
+  // uid, in whichever namespace that kind of thing is numbered.
   entityRef?: string;
   // A user uid. Only a group admin may name anybody but themselves, and the
   // refusal is a 403 carrying no code.

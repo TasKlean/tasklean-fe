@@ -25,7 +25,7 @@ import type { LabelChoice } from "@/lib/tasks/filter/filter.types";
 type CategoryPillsProps = {
   categories: readonly LabelChoice[];
   value: string;
-  onPick: (categoryId: string) => void;
+  onPick: (categoryUid: string) => void;
 };
 
 /** Renders the categories a task can be filed under. */
@@ -35,7 +35,7 @@ export function CategoryPills({ categories, value, onPick }: Readonly<CategoryPi
       <label className={`${CHOICE} ${value === "" ? CHOICE_ON : CHOICE_OFF}`}>
         <input
           type="radio"
-          name="categoryId"
+          name="categoryUid"
           value=""
           checked={value === ""}
           onChange={() => onPick("")}
@@ -45,21 +45,20 @@ export function CategoryPills({ categories, value, onPick }: Readonly<CategoryPi
       </label>
 
       {categories.map((category) => {
-        const id = String(category.id);
-        const on = value === id;
+        const on = value === category.uid;
 
         return (
           <label
-            key={category.id}
+            key={category.uid}
             style={labelTint(category.color)}
             className={`${CHOICE} ${CHOICE_LABEL}`}
           >
             <input
               type="radio"
-              name="categoryId"
-              value={id}
+              name="categoryUid"
+              value={category.uid}
               checked={on}
-              onChange={() => onPick(id)}
+              onChange={() => onPick(category.uid)}
               className="sr-only"
             />
             <LabelMark color={category.color} icon={category.icon} />

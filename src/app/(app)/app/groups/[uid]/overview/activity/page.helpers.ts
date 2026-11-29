@@ -176,8 +176,8 @@ export async function searchTasks(groupUid: string, query: string): Promise<Enti
  * Reads the household's categories and tags, which a trail names its rows by.
  *
  * @param groupUid The group in the route.
- * @returns A name per numeric id, as a string, since that is what a row's ref
- * carries. Empty where either read would not load.
+ * @returns A name per uid, which is what a row's ref carries. Empty where
+ * either read would not load.
  */
 export async function labelSubjects(
   groupUid: string,
@@ -187,15 +187,14 @@ export async function labelSubjects(
     getCategories(groupUid).catch(() => []),
     getTags(groupUid).catch(() => []),
   ]);
-  const choices = (labels: { id?: number; name?: string }[], type: string): EntityChoice[] => {
+  const choices = (labels: { uid?: string; name?: string }[], type: string): EntityChoice[] => {
     const rows: EntityChoice[] = [];
 
     for (const label of labels) {
-      if (label.id === undefined || !label.name) continue;
+      if (!label.uid || !label.name) continue;
 
-      const ref = String(label.id);
-      names[nameKey(type, ref)] = { name: label.name };
-      rows.push({ ref, name: label.name });
+      names[nameKey(type, label.uid)] = { name: label.name };
+      rows.push({ ref: label.uid, name: label.name });
     }
 
     return rows;

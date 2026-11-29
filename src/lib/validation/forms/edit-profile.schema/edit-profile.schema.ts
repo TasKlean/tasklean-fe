@@ -25,7 +25,7 @@ export const editProfileSchema = z.object({
   name: firstNameRule("Enter your first name."),
   middleName: middleNameRule,
   lastName: lastNameRule("Enter your last name."),
-  photoUid: optionalUidRule,
+  photoUid: optionalUidRule("That picture cannot be used."),
 });
 
 // Lenient, so even a rejected submission echoes back into the fields.

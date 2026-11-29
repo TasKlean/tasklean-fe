@@ -29,7 +29,7 @@ import type { TagValues } from "@/lib/validation/forms/tag.schema/tag.schema";
 
 type TagRowProps = {
   groupUid: string;
-  tag: { id: number } & TagValues;
+  tag: { uid: string } & TagValues;
   // Renaming and deleting only. Adding and recolouring are any member's.
   admin: boolean;
 };
@@ -66,7 +66,7 @@ export function TagRow({ groupUid, tag, admin }: Readonly<TagRowProps>) {
 
               <form action={remove}>
                 <input type="hidden" name="groupUid" value={groupUid} />
-                <input type="hidden" name="id" value={tag.id} />
+                <input type="hidden" name="uid" value={tag.uid} />
                 <button
                   type="submit"
                   disabled={removing}

@@ -8,13 +8,7 @@
 
 import * as z from "zod/mini";
 import { parseWith, type Parsed } from "@/lib/validation/parse/parse";
-import {
-  colorRule,
-  labelIdRule,
-  labelNameRule,
-  optionalTextRule,
-  uidRule,
-} from "@/lib/validation/rules/rules";
+import { colorRule, labelNameRule, optionalTextRule, uidRule } from "@/lib/validation/rules/rules";
 
 const DETAILS = {
   name: labelNameRule("Enter a name for the tag."),
@@ -30,7 +24,7 @@ export const createTagSchema = z.object({
 
 export const editTagSchema = z.object({
   groupUid: uidRule("Pick a group."),
-  id: labelIdRule,
+  uid: uidRule("Pick a label."),
   ...DETAILS,
 });
 

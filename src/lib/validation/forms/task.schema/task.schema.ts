@@ -13,7 +13,7 @@ import { parseWith, type Parsed } from "@/lib/validation/parse/parse";
 import {
   dayRule,
   flagRule,
-  optionalLabelIdRule,
+  optionalCategoryRule,
   optionalTextRule,
   optionalUidRule,
   recurrenceRule,
@@ -35,16 +35,16 @@ export const taskSchema = z
     name: taskNameRule,
     description: taskDescriptionRule,
     priority: taskPriorityRule,
-    categoryId: optionalLabelIdRule,
+    categoryUid: optionalCategoryRule,
     tagNames: tagNamesRule,
-    assignedToUid: optionalUidRule,
-    defaultAssigneeUid: optionalUidRule,
+    assignedToUid: optionalUidRule("Pick somebody from the list."),
+    defaultAssigneeUid: optionalUidRule("Pick somebody from the list."),
     dueDate: dayRule,
     dueTime: timeOfDayRule,
     recurrenceType: recurrenceRule,
     estimatedTimeMinutes: taskMinutesRule,
     requiresPhotoProof: flagRule,
-    photoUid: optionalUidRule,
+    photoUid: optionalUidRule("That picture cannot be used."),
   })
   .check(
     z.refine((fields) => fields.recurrenceType === undefined || fields.dueDate !== undefined, {
@@ -58,7 +58,7 @@ const taskEchoSchema = z.object({
   name: optionalTextRule,
   description: optionalTextRule,
   priority: optionalTextRule,
-  categoryId: optionalTextRule,
+  categoryUid: optionalTextRule,
   assignedToUid: optionalTextRule,
   defaultAssigneeUid: optionalTextRule,
   dueDate: optionalTextRule,
@@ -94,7 +94,7 @@ export type TaskValues = {
   name: string;
   description: string;
   priority: string;
-  categoryId: string;
+  categoryUid: string;
   tagNames: string[];
   assignedToUid: string;
   defaultAssigneeUid: string;
@@ -129,7 +129,7 @@ export function echoTask(input: unknown, tagNames: string[]): TaskValues {
     name: echoed.name ?? "",
     description: echoed.description ?? "",
     priority: echoed.priority ?? "",
-    categoryId: echoed.categoryId ?? "",
+    categoryUid: echoed.categoryUid ?? "",
     tagNames,
     assignedToUid: echoed.assignedToUid ?? "",
     defaultAssigneeUid: echoed.defaultAssigneeUid ?? "",

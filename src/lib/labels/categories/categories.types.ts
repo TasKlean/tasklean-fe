@@ -8,8 +8,7 @@
 // present. Types only, so nothing of it reaches a bundle and `server-only`
 // would refuse a reader that is perfectly safe.
 export type Category = {
-  // Numeric, unlike a group or a task: a category is addressed by `id`.
-  id?: number;
+  uid?: string;
   groupUid?: string;
   name?: string;
   // A `#RRGGBB` hex code, absent when nobody picked one: the column is

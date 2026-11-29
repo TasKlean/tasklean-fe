@@ -18,7 +18,7 @@ vi.mock("@/app/(app)/app/groups/[uid]/labels/actions/actions", () => ({
 
 import { TagRow } from "@/components/app/group/labels/tag-row/tag-row";
 
-const TAG = { id: 3, name: "Urgent", color: "#e8505b" };
+const TAG = { uid: "t-3", name: "Urgent", color: "#e8505b" };
 
 beforeEach(() => {
   deleteTagAction.mockClear();

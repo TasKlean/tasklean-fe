@@ -8,9 +8,9 @@
 // present. Types only, so nothing of it reaches a bundle and `server-only`
 // would refuse a reader that is perfectly safe.
 export type Tag = {
-  // Numeric, like a category. A task references a tag by `name` rather than by
-  // this, which is the one place the two namespaces have to be kept apart.
-  id?: number;
+  // A task references a tag by `name` rather than by this, which is the one
+  // place the two namespaces have to be kept apart.
+  uid?: string;
   groupUid?: string;
   name?: string;
   // A `#RRGGBB` hex code, absent when nobody picked one.

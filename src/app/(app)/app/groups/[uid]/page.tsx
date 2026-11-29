@@ -127,10 +127,10 @@ export default async function GroupTasksPage({
 
   const creating = asking === NEW_TASK;
   const labels = categories.flatMap((category) =>
-    category.id && category.name
+    category.uid && category.name
       ? [
           {
-            id: category.id,
+            uid: category.uid,
             name: category.name,
             color: category.color,
             icon: category.icon,
@@ -202,7 +202,7 @@ export default async function GroupTasksPage({
                 open ? (
                   <TaskView
                     task={open}
-                    category={categories.find((held) => held.id === open.categoryId)}
+                    category={categories.find((held) => held.uid === open.categoryUid)}
                     groupUid={uid}
                     canClaim={canClaimTask(open)}
                     now={now}

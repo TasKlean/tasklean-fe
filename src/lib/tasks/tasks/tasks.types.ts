@@ -30,7 +30,7 @@ export type MemberSummary = {
 };
 
 export type TaskTag = {
-  id?: number;
+  uid?: string;
   name?: string;
   color?: string;
 };
@@ -53,7 +53,7 @@ export type Task = {
   overdue?: boolean;
   requiresPhotoProof?: boolean;
   estimatedTimeMinutes?: number;
-  categoryId?: number;
+  categoryUid?: string;
   assignedTo?: MemberSummary;
   // Whose task it is between rounds, where `assignedTo` is who has this one.
   defaultAssignee?: MemberSummary;
@@ -74,7 +74,7 @@ export type TaskWriteRequest = {
   name: string;
   priority?: TaskPriority;
   description?: string;
-  categoryId?: number;
+  categoryUid?: string;
   tagNames?: string[];
   assignedToUid?: string;
   defaultAssigneeUid?: string;

@@ -43,7 +43,10 @@ const FIELD_LABELS: Record<string, string> = {
   // membership id like the one above it.
   assignedToUid: "Assignee",
   defaultAssigneeUid: "Task owner",
+  // Both spellings: the trail is kept for good, so rows written before a
+  // category was addressed by uid still carry the older name.
   categoryId: "Category",
+  categoryUid: "Category",
   requiresPhotoProof: "Photo proof",
   estimatedTimeMinutes: "Estimated time",
   nextDueDate: "Due date",
