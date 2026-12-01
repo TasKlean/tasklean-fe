@@ -21,7 +21,7 @@ import {
 const BASE = "http://api.test";
 const FEED = `${BASE}/api/audit-logs/groups/:groupUid`;
 const ROSTER = `${BASE}/api/groups/:groupUid/members`;
-const BOARD = `${BASE}/api/groups/:groupUid/tasks`;
+const TASK_NAMES = `${BASE}/api/groups/:groupUid/task-names`;
 const CATEGORIES = `${BASE}/api/groups/:groupUid/categories`;
 const TAGS = `${BASE}/api/groups/:groupUid/tags`;
 
@@ -29,11 +29,12 @@ function envelope(data: unknown) {
   return HttpResponse.json({ success: true, message: null, data });
 }
 
-// The reads a page's names come from beyond the roster, quiet unless a test is
-// about them: an unhandled request fails the test.
+// The reads a view makes beyond the roster, which the paging press no longer
+// makes at all: quiet unless a test is about them, an unhandled request being
+// a failure.
 function quietReads() {
   return [
-    http.get(BOARD, () => envelope({ items: [] })),
+    http.get(TASK_NAMES, () => envelope([])),
     http.get(CATEGORIES, () => envelope([])),
     http.get(TAGS, () => envelope([])),
   ];
@@ -71,7 +72,7 @@ describe("loadActivityPageAction", () => {
     server.use(
       http.get(CATEGORIES, () => envelope([])),
       http.get(TAGS, () => envelope([])),
-      http.get(BOARD, () => envelope({ items: [{ uid: "t1", name: "Bins" }] })),
+      http.get(TASK_NAMES, () => envelope([{ uid: "t1", name: "Bins", isActive: true }])),
       http.get(ROSTER, () =>
         envelope([
           {
@@ -105,10 +106,11 @@ describe("loadActivityPageAction", () => {
 
     const result = await loadActivityPageAction("g1", { cursor: "c1" });
 
+    // The roster alone: a task, a group and both labels arrive named on the
+    // entry itself, so the press makes one read rather than four.
     expect(result.ok && result.names).toEqual({
       "GROUP_MEMBER:m1": { name: "Alice Johnson", userUid: "u1" },
       "GROUP_MEMBER:m9": { name: "Dan Novak", userUid: "u9" },
-      "TASK:t1": { name: "Bins" },
     });
   });
 
@@ -182,15 +184,21 @@ describe("searchTasksAction", () => {
   it("searches the group it was bound to, never one the press names", async () => {
     let asked = "";
     server.use(
-      http.get(BOARD, ({ params, request }) => {
+      http.get(TASK_NAMES, ({ params, request }) => {
         asked = String(params.groupUid);
-        return envelope({
-          items: [{ uid: "t1", name: String(new URL(request.url).searchParams.get("q")) }],
-        });
+        return envelope([
+          {
+            uid: "t1",
+            name: String(new URL(request.url).searchParams.get("q")),
+            isActive: true,
+          },
+        ]);
       }),
     );
 
-    expect(await searchTasksAction("g1", "bins")).toEqual([{ ref: "t1", name: "bins" }]);
+    expect(await searchTasksAction("g1", "bins")).toEqual([
+      { ref: "t1", name: "bins", former: false },
+    ]);
     expect(asked).toBe("g1");
   });
 

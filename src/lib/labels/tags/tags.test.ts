@@ -43,6 +43,20 @@ describe("getTags", () => {
     expect(tags.map((tag) => tag.uid)).toEqual(["t-3"]);
   });
 
+  it("asks for the deleted ones only where the trail's pickers need them", async () => {
+    const seen: Seen = {};
+    server.use(
+      http.get(`${BASE}/api/groups/g1/tags`, ({ request }) => {
+        seen.url = request.url;
+        return envelope([]);
+      }),
+    );
+
+    await getTags("g1", "ALL");
+
+    expect(new URL(seen.url ?? "").searchParams.get("status")).toBe("ALL");
+  });
+
   it("answers with an empty list when the envelope carried no array", async () => {
     server.use(http.get(`${BASE}/api/groups/g1/tags`, () => envelope(null)));
 

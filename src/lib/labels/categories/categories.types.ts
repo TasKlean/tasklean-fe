@@ -16,6 +16,9 @@ export type Category = {
   color?: string;
   // A name from the icon set the picker offers, absent the same way.
   icon?: string;
+  // False for one the group has deleted, which only a list asked for them
+  // answers with.
+  isActive?: boolean;
   dateCreated?: string;
   dateUpdated?: string;
 };

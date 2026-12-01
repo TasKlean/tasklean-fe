@@ -2024,31 +2024,56 @@ backend later reads properly before we have mapped it. An unmapped field name is
 way rather than dropped, because a line saying something changed and naming nothing is worse than an
 awkward word.
 
-**A row borrows its subject's name from whichever screen owns it.** The trail hands out a ref and no
-label, so a name has to come from a screen that holds one: the roster for a member, one page of the
-board for a task, and the household's own lists for a category and a tag. Four reads run beside the
-feed, each swallowing its own failure, because a name is decoration and a missing one costs a word
-rather than the screen. **Asking the backend for the name instead would delete all four**, and it is
-the better answer: `AuditEntityResponse` carries only `{ type, ref }`, and a `name` filled from the
-row's own entity at write time would name a thing that has since been deleted, which nothing here
-can. That is the known cost of this approach: a deleted task, category or tag is in no list, so its
-rows read as the kind, and a rename shows today's name rather than the one at the time. Parsing the
-quoted name out of `actionMessage` was rejected for the same reason the line itself is ours: it is
-English the backend composes and not a contract, so a reword there would quietly empty the trail's
-names. **The map is keyed by the type and the ref together**, which `nameKey` is the one place for:
-a category and a tag number themselves separately, so keyed by the ref alone tag 3 would answer for
-category 3. **A task keeps the first group of its uid in brackets where nothing could name it**, so
-two rows about two deleted tasks are still told apart, while a category or a tag prints nothing,
-a bare `12` saying less than the kind does. The roster read is `?status=ALL`, which is one row per person forever
-(rejoining revives the row, so nothing needs de-duplicating) and therefore names a departure as
-readily as a current member, a removal being exactly what a trail is full of. It replaced resolving
-the misses one at a time through `GET /api/group-members/{uid}`, capped at 10 per page: that bought
-up to ten round trips for names one list call now carries, and it could only ever name the refs a
-loaded page happened to mention. The roster is read alongside the feed, since neither answers
-anything about the other, and the paging action reads them again for its own page. One read serves
-three consumers: the names, the memberships a feed can be pinned to, and the people whose actions it
-can be narrowed to, and the board read serves two, naming the newest hundred tasks while offering
-the newest ten as choices.
+**An entry names its own subject, and only a person is still looked up.** The trail used to hand out
+a ref and no label, so a name had to come from a screen that held one: the roster for a member, a
+page of the board for a task, and the household's lists for a label. Four reads ran beside the feed,
+each swallowing its own failure, and the known cost was written down here: a deleted task, category
+or tag was in no list, so its rows read as the kind. The backend has since filled `name` on
+`AuditEntityResponse`, resolved per page through the **unfiltered** lookup it already used for the
+ref, which is the answer this document asked for and better than the one it proposed: filling it at
+write time would have frozen the name, where resolving it at read time reaches a soft-deleted row and
+names it as it stands.
+
+So three of the four reads are gone from the naming path, and what is left is the roster. The backend
+leaves `GROUP_MEMBER` and `USER` unnamed deliberately, those lines naming nobody ("Member removed
+from group"), and a membership also has to carry the `userUid` behind it, which the wire has no field
+for and which decides whether a row reads "joined the group" or "added themselves". **The wire name
+wins over the map**, which is a render old. **The paging press now costs one read instead of four.**
+
+**A pinned pill is named from three places, cheapest first.** The pickers' own lists are in memory
+anyway, so they name a pinned thing for nothing; the page's own entries name one beyond those caps,
+every row of a pinned feed being about the very thing pinned; and past both, the pill says the kind.
+Only a pinned feed that came back empty can reach that last case.
+
+**The pickers ask for what is deleted; every other screen does not.** A trail outlives what it
+describes, so a picker offering live things alone could not reach half of its own feed: the label
+lists take `status=ALL` and `GET /api/groups/{uid}/task-names` reaches both by design. **That
+endpoint exists because the board cannot do this job**: it answers live tasks with assignees, tags
+and photos to fill a dropdown, and it will never return a deleted one. **An empty `status=` is a
+400**, binding to null server side, so the parameter is left off rather than sent blank. A screen
+that files a task under a label still offers the live ones only, since picking a deleted label would
+be a write nobody could undo from the picker.
+
+**What is gone is sorted last and headed once, whatever kind it is.** The roster already did this for
+the people who have left, so a deleted task or label reuses the mechanism rather than inventing a
+second one: the list sorts them last, `FormerDivider` heads the block, and the row carries the
+wording in its `aria-label` because the divider is hidden. The words differ by kind and `goneWords`
+is the one place for them, a person having left the group where a thing was deleted. **Rows read
+today's name**, which is what the press beside them filters by, so the row and the filter cannot
+disagree; the backend's `actionMessage` keeps the name as it was and stays what it already was, the
+fallback for a pair we have no line of our own for.
+
+**Parsing the name out of `actionMessage` stays rejected**, for the reason the line itself is ours: it
+is English the backend composes and not a contract, so a reword there would quietly empty the trail's
+names. **The map is keyed by the type and the ref together**, which `nameKey` is the one place for,
+two refs being separate namespaces. **A task keeps the first group of its uid in brackets where
+nothing could name it**, which is now only a target that is wholly gone, so two such rows are still
+told apart, while a category or a tag prints nothing, a bare uid saying less than the kind does. The
+roster read is `?status=ALL`, one row per person forever (rejoining revives the row, so nothing needs
+de-duplicating), and it replaced resolving the misses one at a time through
+`GET /api/group-members/{uid}`: that bought up to ten round trips for names one list call carries.
+One read serves three consumers: the names, the memberships a feed can be pinned to, and the people
+whose actions it can be narrowed to.
 
 **A completion is a row about a task now, and the type it used to have is gone.** The backend moved a
 recorded round onto `AuditEntityType.TASK` and dropped `TASK_COMPLETION` from the enum, which
@@ -2108,16 +2133,17 @@ that trade was declined.
 
 **Each kind the filter offers drills down the way the members already did, and only the tasks are
 searched.** A household's categories and tags are whole lists, so the panel offers all of them, while
-tasks are paged and cannot be: the picker offers the newest ten and a box that asks a Server Action
-300ms after typing stops, which is the pause the board's own search already waits. One `EntityList`
-draws all four lists rather than one component per kind, because the four differ only in two things
-the props carry, the block of people who have left and the box, and a row in any of them has to
+the tasks come capped at 25 by their own endpoint: the picker offers that list and a box that asks a
+Server Action 300ms after typing stops, which is the pause the board's own search already waits. One
+`EntityList` draws all four lists rather than one component per kind, because the four differ only in
+the box the props carry and in what their gone rows are called, and a row in any of them has to
 measure the same. A kind the reads came back empty for keeps its own row and loses the press beside
 it, which would otherwise open an empty panel.
 
-**The people who have left are offered in both pickers, under a labelled divider.** Leaving them out
-would hide exactly the names a trail keeps mentioning. They sort last, so one `FormerDivider` heads
-the block instead of a tag on every row, which reads the same whether one person left or nine. Colour
+**The people who have left are offered in both pickers, under a labelled divider, and so is anything
+deleted.** Leaving them out would hide exactly the names a trail keeps mentioning. They sort last, so
+one `FormerDivider` heads the block instead of a tag on every row, which reads the same whether one
+person left or nine, and a deleted task or label wears the same mechanism under its own word. Colour
 alone could not carry it: an unpicked row is already `text-muted-foreground`, so the only tone left
 below it would be an opacity class, which this app uses for dead controls while these rows are
 perfectly pressable. The divider is `aria-hidden` and each row says it in its own `aria-label`
@@ -3706,10 +3732,6 @@ Unanswered on purpose. Each gets decided when the work reaches it.
   is a database key in one of our own URLs and a device is renamed and revoked by one. **Not an
   exception, just not done yet**: a category and a tag were the same until they were given a uid,
   and these two are due the same.
-- **Naming a thing the group has deleted**: a soft-deleted task, category or tag is in none of the
-  lists a view reads, so its rows read as the kind. Two ways out, and the backend owns both: a flag
-  that includes the inactive rows in those lists, which is the one chosen, or a `name` on
-  `AuditEntityResponse` filled at write time, which would replace all four reads.
 - **Error tracking**: nothing exists, so a production bug is invisible. Worth doing early for one
   reason: the backend mints a `requestId` and echoes it as `X-Request-Id`, so forwarding it into error
   reports links a frontend error to the backend log line. Nearly free now, hard to retrofit.

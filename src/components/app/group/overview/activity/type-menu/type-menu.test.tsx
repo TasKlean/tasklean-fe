@@ -208,6 +208,38 @@ describe("TypeMenu", () => {
     );
   });
 
+  it("says a deleted thing is deleted, the divider over it being hidden", async () => {
+    renderMenu(
+      { type: null, ref: "" },
+      {
+        tasks: [
+          { ref: "t1", name: "Bins", former: false },
+          { ref: "t2", name: "Hoover", former: true },
+        ],
+      },
+    );
+
+    await open();
+    await press("Choose one task");
+
+    expect(screen.getByRole("link", { name: "Hoover, deleted" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Bins" })).toBeVisible();
+    expect(screen.getAllByText("Deleted")).toHaveLength(1);
+  });
+
+  it("heads a deleted thing's block with its own word, never the roster's", async () => {
+    renderMenu(
+      { type: null, ref: "" },
+      { categories: [{ ref: "3", name: "Kitchen", former: true }] },
+    );
+
+    await open();
+    await press("Choose one category");
+
+    expect(screen.queryByText("Left the group")).toBeNull();
+    expect(screen.getByText("Deleted")).toBeVisible();
+  });
+
   it("offers no list for a kind with nothing in it", async () => {
     renderMenu({ type: null, ref: "" }, { categories: [], tags: [] });
 

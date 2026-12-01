@@ -52,8 +52,8 @@ export function groupEntityType(value: string | null | undefined): AuditEntityTy
  *
  * @param type The entity's own type, as the backend spells it.
  * @param ref The identifier that type is addressed by.
- * @returns The two together, because a category and a tag number themselves
- * separately: keyed by the ref alone, tag 3 would answer for category 3.
+ * @returns The two together: a kind and its ref are separate namespaces, so a
+ * ref alone could answer for the wrong thing.
  */
 export function nameKey(type: string, ref: string): string {
   return `${type}:${ref}`;

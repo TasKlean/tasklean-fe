@@ -45,10 +45,8 @@ function rosterOf(...members: unknown[]) {
   return http.get(`${BASE}/api/groups/g1/members`, () => envelope(members));
 }
 
-function boardOf(...items: unknown[]) {
-  return http.get(`${BASE}/api/groups/g1/tasks`, () =>
-    envelope({ items, totalTasks: items.length }),
-  );
+function namesOf(...tasks: unknown[]) {
+  return http.get(`${BASE}/api/groups/g1/task-names`, () => envelope(tasks));
 }
 
 function labelsOf(categories: unknown[], tags: unknown[]) {
@@ -61,10 +59,10 @@ function labelsOf(categories: unknown[], tags: unknown[]) {
 // Every read a view makes beyond the feed, so a test naming only the one it is
 // about does not fail on an unhandled request.
 function quietReads() {
-  return [rosterOf(), boardOf(), ...labelsOf([], [])];
+  return [rosterOf(), namesOf(), ...labelsOf([], [])];
 }
 
-const BINS = { uid: "t1", name: "Bins" };
+const BINS = { uid: "t1", name: "Bins", isActive: true };
 
 const ALICE = {
   uid: "m1",
@@ -197,38 +195,32 @@ describe("memberRoster", () => {
 });
 
 describe("taskSubjects", () => {
-  it("reads every state, newest first, so an archived task still reads by name", async () => {
-    let asked = new URLSearchParams();
-    server.use(
-      http.get(`${BASE}/api/groups/g1/tasks`, ({ request }) => {
-        asked = new URL(request.url).searchParams;
-        return envelope({ items: [BINS] });
-      }),
-    );
-
-    const { names } = await taskSubjects("g1");
-
-    expect(asked.getAll("status").sort()).toEqual(["ARCHIVED", "COMPLETED", "IN_PROGRESS", "TODO"]);
-    expect(asked.get("sort")).toBe("CREATED_DESC");
-    expect(names["TASK:t1"]?.name).toBe("Bins");
-  });
-
-  it("offers ten of them and names the rest", async () => {
-    const many = Array.from({ length: 24 }, (_, index) => ({
-      uid: `t${index}`,
-      name: `Task ${index}`,
-    }));
-    server.use(boardOf(...many));
+  it("reads the name list rather than the board, which cannot see a deleted task", async () => {
+    server.use(namesOf(BINS));
 
     const { names, tasks } = await taskSubjects("g1");
 
-    expect(tasks).toHaveLength(10);
-    expect(Object.keys(names)).toHaveLength(24);
+    expect(names["TASK:t1"]?.name).toBe("Bins");
+    expect(tasks).toEqual([{ ref: "t1", name: "Bins", former: false }]);
   });
 
-  it("costs the names and nothing else when the board will not load", async () => {
+  it("sorts the deleted ones last, which is what heads them with a divider", async () => {
     server.use(
-      http.get(`${BASE}/api/groups/g1/tasks`, () =>
+      namesOf(
+        { uid: "t1", name: "Bins", isActive: false },
+        { uid: "t2", name: "Dishes", isActive: true },
+      ),
+    );
+
+    const { tasks } = await taskSubjects("g1");
+
+    expect(tasks.map((task) => task.ref)).toEqual(["t2", "t1"]);
+    expect(tasks.map((task) => task.former)).toEqual([false, true]);
+  });
+
+  it("costs the names and nothing else when the list will not load", async () => {
+    server.use(
+      http.get(`${BASE}/api/groups/g1/task-names`, () =>
         HttpResponse.json({ success: false, message: "Nope", data: null }, { status: 500 }),
       ),
     );
@@ -245,8 +237,8 @@ describe("labelSubjects", () => {
 
     expect(names["CATEGORY:c-3"]?.name).toBe("Kitchen");
     expect(names["TAG:t-3"]?.name).toBe("weekly");
-    expect(categories).toEqual([{ ref: "c-3", name: "Kitchen" }]);
-    expect(tags).toEqual([{ ref: "t-3", name: "weekly" }]);
+    expect(categories).toEqual([{ ref: "c-3", name: "Kitchen", former: false }]);
+    expect(tags).toEqual([{ ref: "t-3", name: "weekly", former: false }]);
   });
 
   it("keeps the list that did load when the other one did not", async () => {
@@ -260,7 +252,25 @@ describe("labelSubjects", () => {
     const { categories, tags } = await labelSubjects("g1");
 
     expect(categories).toEqual([]);
-    expect(tags).toEqual([{ ref: "t-4", name: "weekly" }]);
+    expect(tags).toEqual([{ ref: "t-4", name: "weekly", former: false }]);
+  });
+
+  it("asks for the deleted labels too, which the trail's rows are about", async () => {
+    const asked: string[] = [];
+    server.use(
+      http.get(`${BASE}/api/groups/g1/categories`, ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get("status") ?? "");
+        return envelope([]);
+      }),
+      http.get(`${BASE}/api/groups/g1/tags`, ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get("status") ?? "");
+        return envelope([]);
+      }),
+    );
+
+    await labelSubjects("g1");
+
+    expect(asked).toEqual(["ALL", "ALL"]);
   });
 });
 
@@ -268,19 +278,19 @@ describe("searchTasks", () => {
   it("sends the query to the endpoint and offers what came back", async () => {
     let asked: string | null = "";
     server.use(
-      http.get(`${BASE}/api/groups/g1/tasks`, ({ request }) => {
+      http.get(`${BASE}/api/groups/g1/task-names`, ({ request }) => {
         asked = new URL(request.url).searchParams.get("q");
-        return envelope({ items: [BINS] });
+        return envelope([BINS]);
       }),
     );
 
-    expect(await searchTasks("g1", "bin")).toEqual([{ ref: "t1", name: "Bins" }]);
+    expect(await searchTasks("g1", "bin")).toEqual([{ ref: "t1", name: "Bins", former: false }]);
     expect(asked).toBe("bin");
   });
 
   it("says nothing at all where the read would not load, which is not no matches", async () => {
     server.use(
-      http.get(`${BASE}/api/groups/g1/tasks`, () =>
+      http.get(`${BASE}/api/groups/g1/task-names`, () =>
         HttpResponse.json({ success: false, message: "Nope", data: null }, { status: 500 }),
       ),
     );
@@ -291,9 +301,9 @@ describe("searchTasks", () => {
   it("sends no query at all for an empty box", async () => {
     let asked: string | null = "set";
     server.use(
-      http.get(`${BASE}/api/groups/g1/tasks`, ({ request }) => {
+      http.get(`${BASE}/api/groups/g1/task-names`, ({ request }) => {
         asked = new URL(request.url).searchParams.get("q");
-        return envelope({ items: [] });
+        return envelope([]);
       }),
     );
 
@@ -305,7 +315,7 @@ describe("searchTasks", () => {
 
 describe("trailSubjects", () => {
   it("merges one name map out of every screen it read", async () => {
-    server.use(rosterOf(DAN), boardOf(BINS), ...labelsOf([{ uid: "c-3", name: "Kitchen" }], []));
+    server.use(rosterOf(DAN), namesOf(BINS), ...labelsOf([{ uid: "c-3", name: "Kitchen" }], []));
 
     const subjects = await trailSubjects("g1");
 
@@ -314,7 +324,7 @@ describe("trailSubjects", () => {
       "GROUP_MEMBER:m2",
       "TASK:t1",
     ]);
-    expect(subjects.tasks).toEqual([{ ref: "t1", name: "Bins" }]);
+    expect(subjects.tasks).toEqual([{ ref: "t1", name: "Bins", former: false }]);
   });
 });
 
@@ -328,7 +338,7 @@ describe("loadTrail", () => {
   it("reads the feed and everything that names its rows together", async () => {
     server.use(
       rosterOf(ALICE, DAN),
-      boardOf(BINS),
+      namesOf(BINS),
       ...labelsOf([{ uid: "c-3", name: "Kitchen" }], [{ uid: "t-4", name: "weekly" }]),
       http.get(`${BASE}/api/audit-logs/groups/g1`, () =>
         envelope({ items: [], nextCursor: null, total: 0 }),

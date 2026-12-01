@@ -68,6 +68,20 @@ export function pluralLabel(type: AuditFilterType): string {
 }
 
 /**
+ * Names the rows a list sorts last, which are the ones that are gone.
+ *
+ * @param type The kind the list is of.
+ * @returns The block's own heading and the words a row adds for a reader who
+ * cannot see it. A person left the group where a thing was deleted, and the
+ * trail offers both because its rows are about both.
+ */
+export function goneWords(type: AuditFilterType): { divider: string; note: string } {
+  return type === "member"
+    ? { divider: "Left the group", note: "no longer in the group" }
+    : { divider: "Deleted", note: "deleted" };
+}
+
+/**
  * Names the row that takes a list's narrowing off again.
  *
  * @param type The kind the list is of.

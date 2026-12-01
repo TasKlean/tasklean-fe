@@ -12,6 +12,7 @@ import type {
   CategoryCreateRequest,
   CategoryUpdateRequest,
 } from "@/lib/labels/categories/categories.types";
+import type { LabelStatus } from "@/lib/labels/status/status";
 
 const CATEGORIES_PATH = "/api/categories";
 
@@ -23,15 +24,18 @@ function categoryPath(uid: string): string {
 /**
  * Lists a household's categories, in name order.
  *
- * @returns Every live category. A deleted one is gone from the list, and so is
- * anything a task is still filed under only if it was deleted first, which the
- * backend refuses.
+ * @param groupUid The household, which scopes the path.
+ * @param status Which of them to answer with, for the trail's pickers alone: a
+ * screen that files tasks under one offers only the live ones, so it passes
+ * nothing and the endpoint reads that as `ACTIVE`.
+ * @returns The categories, each saying whether it is still live.
  * @throws SessionExpiredError when the session is gone. ApiError otherwise,
  * where 403 means the group is not the caller's or does not exist alike.
  */
-export async function getCategories(groupUid: string): Promise<Category[]> {
+export async function getCategories(groupUid: string, status?: LabelStatus): Promise<Category[]> {
   const categories = await serverApi<Category[]>(
     `/api/groups/${encodeURIComponent(groupUid)}/categories`,
+    { query: { status: status ?? null } },
   );
 
   return Array.isArray(categories) ? categories : [];

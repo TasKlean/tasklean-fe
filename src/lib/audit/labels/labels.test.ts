@@ -80,6 +80,42 @@ describe("auditSentence with a name", () => {
     expect(named).toBe("Alice Johnson changed Dan Novak's role");
   });
 
+  it("reads the name the entry carries, which is what the thing is called now", () => {
+    const renamed = entry({ entity: { type: "TASK", ref: "t1", name: "Bins" } });
+
+    expect(says(renamed)).toBe("Alice Johnson updated the Bins task");
+  });
+
+  it("prefers the entry's own name over the map, the map being a render old", () => {
+    const renamed = entry({ entity: { type: "TASK", ref: "t1", name: "Bins" } });
+
+    expect(says(renamed, null, { "TASK:t1": { name: "Rubbish" } })).toBe(
+      "Alice Johnson updated the Bins task",
+    );
+  });
+
+  it("keeps the map for a person, whom the entry leaves unnamed on purpose", () => {
+    const unnamed = entry({
+      action: "ROLE_CHANGED",
+      entity: { type: "GROUP_MEMBER", ref: "m2", name: null },
+    });
+
+    expect(says(unnamed, null, { "GROUP_MEMBER:m2": { name: "Dan Novak" } })).toBe(
+      "Alice Johnson changed Dan Novak's role",
+    );
+  });
+
+  it("keeps the person behind a membership, which the entry's name cannot carry", () => {
+    const joined = entry({
+      action: "MEMBER_ADDED",
+      entity: { type: "GROUP_MEMBER", ref: "m1", name: null },
+    });
+
+    expect(
+      says(joined, null, { "GROUP_MEMBER:m1": { name: "Alice Johnson", userUid: "u1" } }),
+    ).toBe("Alice Johnson joined the group");
+  });
+
   it("falls back to the kind for a ref no name was resolved for", () => {
     expect(says(roleChanged, null, { "GROUP_MEMBER:m9": { name: "Dan Novak" } })).toBe(
       "Alice Johnson changed a member's role",

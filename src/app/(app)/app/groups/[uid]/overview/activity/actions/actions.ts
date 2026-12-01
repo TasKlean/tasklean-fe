@@ -8,8 +8,8 @@
 "use server";
 
 import {
+  memberRoster,
   searchTasks,
-  trailSubjects,
 } from "@/app/(app)/app/groups/[uid]/overview/activity/page.helpers";
 import { GENERIC_FAILURE } from "@/lib/api/errors";
 import { getGroupActivity } from "@/lib/audit/audit";
@@ -31,9 +31,10 @@ function asFields(input: unknown): Record<string, unknown> {
  * @param uid The group, bound on the server rather than posted.
  * @param fields The cursor the last page handed back, and the filter that page
  * was read under.
- * @returns The page and the names its rows read by, or the line to show above
- * the button. A refusal is an answer rather than a throw, because the list
- * holding the pages has a failure slot and no boundary of its own.
+ * @returns The page and the names its rows read by, which is the roster alone:
+ * every other kind an entry is about arrives named. A refusal is an answer
+ * rather than a throw, because the list holding the pages has a failure slot
+ * and no boundary of its own.
  */
 export async function loadActivityPageAction(
   uid: string,
@@ -60,7 +61,7 @@ export async function loadActivityPageAction(
   const timeZone = await readTimeZone();
 
   try {
-    const [page, subjects] = await Promise.all([
+    const [page, roster] = await Promise.all([
       getGroupActivity(groupUid, {
         ...auditFilterQuery(
           {
@@ -74,10 +75,10 @@ export async function loadActivityPageAction(
         ),
         cursor,
       }),
-      trailSubjects(groupUid),
+      memberRoster(groupUid),
     ]);
 
-    return { ok: true, page, names: subjects.names };
+    return { ok: true, page, names: roster.names };
   } catch (error) {
     return { ok: false, message: pageFailureMessage(error) };
   }
@@ -88,8 +89,9 @@ export async function loadActivityPageAction(
  *
  * @param uid The group, bound on the server rather than posted.
  * @param query What was typed into the box.
- * @returns The matches, newest first, or null where the search could not be
- * made: an empty list is an answer, so a failure must not be sent as one.
+ * @returns The matches in name order, deleted tasks among them, or null where
+ * the search could not be made: an empty list is an answer, so a failure must
+ * not be sent as one.
  */
 export async function searchTasksAction(
   uid: string,

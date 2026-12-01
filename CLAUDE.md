@@ -182,8 +182,8 @@ src/
                        the leave that is the same call; activity/ is the trail,
                        with actions/ for the page after a cursor and the search
                        in its task picker, and page.helpers.ts for the reads:
-                       the first page, the roster, the board and the labels its
-                       rows and its pickers read by, and the refusals
+                       the first page, the roster its rows read by, the three
+                       lists its pickers offer, and the refusals
           settings/    page.tsx redirects to preferences/; actions/ serves the
                        admin sections; settings.helpers.ts is the shared read.
                        One directory per section: preferences/, notifications/,
@@ -363,7 +363,9 @@ src/
     images/            fit-box/ (the size drawn at), resize/ (decode, redraw,
                        re-encode in the browser)
     labels/            categories/ and tags/ (four calls each, both lists
-                       scoped by the path), refusals/ (the two codeless 409s),
+                       scoped by the path and both taking the status the
+                       trail's pickers ask by), refusals/ (the two codeless
+                       409s), status/ (which of them a list answers with),
                        palette/ (the colours a label may wear, as data)
     notifications/     settings.ts (GET, and a batch PUT answering with the
                        whole matrix), settings.types.ts
@@ -373,7 +375,9 @@ src/
     tasks/             tasks/ (the eight calls), tasks.types.ts,
                        completions/ (the two writes and the two reads, the
                        types, and the words a round reads in), due/ (how a due
-                       date reads), filter/ (URL <-> query <-> endpoint params,
+                       date reads),
+                       names/ (the names a trail's picker offers, deleted tasks
+                       among them, which the board cannot answer), filter/ (URL <-> query <-> endpoint params,
                        the hrefs the board's controls hang off, and what those
                        controls offer),
                        permissions/ (who may change one task),
@@ -714,20 +718,22 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   sentence. **A line is `AuditToken[]`, not a string**, so `audit/tokens` names what each piece is
   and `TokenLine` is the one place a name, a field and a value are painted: names and fields bold, a
   value in a pill.
-- **A row names the thing it is about, and the screens that own those things are read to do it.** The
-  entry carries a ref and no label, so the page hands the feed one name map, keyed by `nameKey`
-  (the entity type and the ref together, because a category and a tag number themselves separately).
-  It is built from four reads: `GET /api/groups/{uid}/members?status=ALL`, which names a departure as
-  readily as a current member, one page of the board (the newest hundred, every status, newest
-  first), and the household's categories and tags. The paging action makes the same reads and returns
-  the names with its page. **A line is one template per pair**, `THING_PHRASES` with `{thing}` where
+- **An entry names the thing it is about, and only a person is read for.** `entity.name` carries the
+  task, group, category or tag as it is called **now**, so the row and the press that filters by it
+  cannot disagree; the backend leaves a `GROUP_MEMBER` and a `USER` unnamed on purpose, their lines
+  naming nobody, so the one read a name still costs is `GET /api/groups/{uid}/members?status=ALL`,
+  which names a departure as readily as a current member. That map is keyed by `nameKey`, the type
+  and the ref together, two refs being separate namespaces. **The wire name wins over the map**,
+  which is a render old, and the pickers' own lists go under both so a pinned pill is named even
+  where its feed came back empty. The paging action makes the one read rather than four.
+  **A line is one template per pair**, `THING_PHRASES` with `{thing}` where
   the thing goes, and `KIND_NOUNS` is the one place each kind's noun is written, named ("the **Bins**
   task") or not ("a task"), so the two read as one sentence with a different subject. A task keeps the
   first group of its uid in brackets where nothing could name it, so the row still says which one.
   A category or a tag nobody could name reads as the kind alone, its uid saying nothing a reader
   could use.
-  **A deleted thing is nameless by construction**, being in none of those lists, which is the cost of
-  resolving a name here rather than the backend sending one.
+  **A deleted thing still reads by name**, the backend resolving a ref whether the row is live or
+  not, so only a target that is wholly gone arrives with neither ref nor name.
 - **A name in a line is the way into the filter, and the actor and the subject are two of them.**
   Pressing a name narrows the feed to it and leaves the other axes alone, exactly as the dropdowns
   do, so the row a reader is looking at is the shortest route to everything about that thing.
@@ -805,9 +811,14 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   Custom range is a press rather than a link, having no days of its own until they are typed. Focus
   follows the panel that replaced the button, both ways, landing back on the row it drilled from.
   **A kind with nothing to offer keeps its row and loses only that press**, which would open an
-  empty panel. **The tasks are the one list with a search**, the panel offering the newest ten and a
-  box that asks `searchTasksAction` 300ms after typing stops, the same pause the board's own search
-  waits: the list is capped where a household's categories and tags are not. **The custom range is a GET form** posting the two days to the
+  empty panel. **The tasks are the one list with a search**, the panel offering what
+  `GET /api/groups/{uid}/task-names` answers with and a box that asks `searchTasksAction` 300ms
+  after typing stops, the same pause the board's own search waits: that list is capped at 25 by the
+  endpoint where a household's categories and tags are offered whole. **It is not the board**, which
+  answers live tasks with everything a card draws and can never name a deleted one.
+  **Every list sorts what is gone last and heads the block with its own word**: a member Left the
+  group, a task or a label Deleted, which `goneWords` is the one place for, and each row says it in
+  its own `aria-label` because the divider is hidden. **The custom range is a GET form** posting the two days to the
   same path with the rest of the filter as hidden fields, so it works with no JavaScript. Both panels are painted from `filter-menu.styles` and their
   rows are one `FilterMenuRow`, so a row in either measures the same.
 - **The people who have left are offered, and the block they sit in is labelled.** The roster sorts
@@ -1811,11 +1822,18 @@ backend bugs. Reasoning in [the bible](PROJECT_BIBLE.md).
   scope in the path, as do a group's categories and tags (`GET /api/groups/{uid}/categories`,
   `/tags`), though tasks and audit logs still take `?groupId=`. **A write to a label carries no
   group at all**: it addresses one by its own uid, and a create names the group in the body.
-- **No pagination exists, and only the group list filters, sorts and searches.** `GET
-  /api/groups/mine` takes `q`, a repeatable `role` and a `sort`, and refuses a value it does not know
-  with a `400` rather than falling back, so a query is normalised before it is sent. Every other
-  resource is filtered and sorted on the client, with the predicates in one place per resource. **The
-  search cap is a shared constant**: `QUERY_MAX_LENGTH` is the backend's `FieldLimits.SEARCH_TEXT`.
+- **No pagination exists, and only some lists filter, sort and search.** `GET /api/groups/mine`
+  takes `q`, a repeatable `role` and a `sort`, the board takes the whole filter, and a group's tags
+  and task names take a `q`. Each refuses a value it does not know with a `400` rather than falling
+  back, so a query is normalised before it is sent. Everything else is filtered and sorted on the
+  client, with the predicates in one place per resource. **The search cap is a shared constant**:
+  `QUERY_MAX_LENGTH` is the backend's `FieldLimits.SEARCH_TEXT`.
+- **A list answering with what is deleted says so per row, and only where it was asked.** A group's
+  categories and tags take `status=ACTIVE | DELETED | ALL`, defaulting to the live ones, and
+  `GET /api/groups/{uid}/task-names` always reaches both and marks each with `isActive`. **An empty
+  `status=` is a 400**, binding to null server side, so the parameter is left off rather than sent
+  blank. Only the trail's pickers ask for anything but the live ones: a screen that files a task
+  under a label must not offer one that is gone.
 - **Types are hand-written per feature** from `openapi.json`. We do not generate a client.
 
 ## Tests

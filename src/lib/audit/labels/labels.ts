@@ -234,7 +234,10 @@ export function auditSentence(
   const key = pairKey(entry);
   const type = entry.entity?.type;
   const ref = entry.entity?.ref;
-  const named = type && ref ? names?.[nameKey(type, ref)] : undefined;
+  const mapped = type && ref ? names?.[nameKey(type, ref)] : undefined;
+  // The entry names a task, a group and both labels itself; a person it leaves
+  // unnamed, which is what the roster's map is still read for.
+  const named = entry.entity?.name ? { ...mapped, name: entry.entity.name } : mapped;
   // The actor is always the start of the line, and always a person: the system
   // carries no uid, so nothing there is offered as a filter.
   const who = nameToken(subject(entry, viewerUid), actorPin(entry.actor?.uid));

@@ -48,6 +48,20 @@ describe("getCategories", () => {
     expect(categories.map((category) => category.uid)).toEqual(["c-7"]);
   });
 
+  it("asks for the deleted ones only where the trail's pickers need them", async () => {
+    const seen: Seen = {};
+    server.use(
+      http.get(`${BASE}/api/groups/g1/categories`, ({ request }) => {
+        seen.url = request.url;
+        return envelope([]);
+      }),
+    );
+
+    await getCategories("g1", "ALL");
+
+    expect(new URL(seen.url ?? "").searchParams.get("status")).toBe("ALL");
+  });
+
   it("answers with an empty list when the envelope carried no array", async () => {
     server.use(http.get(`${BASE}/api/groups/g1/categories`, () => envelope(null)));
 

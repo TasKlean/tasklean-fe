@@ -38,7 +38,8 @@ type TypeMenuProps = {
   // The roster, which names the people a feed can be pinned to. Empty where it
   // would not load, which costs that list and nothing else.
   members: readonly MemberChoice[];
-  // The newest few tasks, the rest reachable through the search beside them.
+  // As many tasks as the endpoint offers, the rest reachable through the
+  // search beside them. Deleted ones are in here too, sorted last.
   tasks: readonly EntityChoice[];
   categories: readonly EntityChoice[];
   tags: readonly EntityChoice[];

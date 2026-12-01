@@ -9,6 +9,7 @@ import "server-only";
 
 import { serverApi } from "@/lib/api/server/server";
 import type { Tag, TagCreateRequest, TagUpdateRequest } from "@/lib/labels/tags/tags.types";
+import type { LabelStatus } from "@/lib/labels/status/status";
 
 const TAGS_PATH = "/api/tags";
 
@@ -20,14 +21,19 @@ function tagPath(uid: string): string {
 /**
  * Lists a household's tags, in name order.
  *
- * @returns Every live tag. A deleted one is gone from the list while the tasks
- * that carried it keep their rows, which is what makes reviving a name bring
- * the label back where it was.
+ * @param groupUid The household, which scopes the path.
+ * @param status Which of them to answer with, for the trail's pickers alone. A
+ * screen that puts tags on a task offers the live ones, so it passes nothing: a
+ * deleted tag is gone from that list while the tasks that carried it keep their
+ * rows, which is what makes reviving a name bring the label back where it was.
+ * @returns The tags, each saying whether it is still live.
  * @throws SessionExpiredError when the session is gone. ApiError otherwise,
  * where 403 means the group is not the caller's or does not exist alike.
  */
-export async function getTags(groupUid: string): Promise<Tag[]> {
-  const tags = await serverApi<Tag[]>(`/api/groups/${encodeURIComponent(groupUid)}/tags`);
+export async function getTags(groupUid: string, status?: LabelStatus): Promise<Tag[]> {
+  const tags = await serverApi<Tag[]>(`/api/groups/${encodeURIComponent(groupUid)}/tags`, {
+    query: { status: status ?? null },
+  });
 
   return Array.isArray(tags) ? tags : [];
 }

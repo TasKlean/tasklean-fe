@@ -13,6 +13,7 @@
 import { ChevronDown, UserSearch } from "lucide-react";
 import { Fragment, useId } from "react";
 import { FormerDivider } from "@/components/app/group/overview/activity/former-divider";
+import { goneWords } from "@/components/app/group/overview/activity/type-menu/type-menu.helpers";
 import { FilterMenuRow } from "@/components/common/filter-menu/filter-menu-row";
 import { opensFormerBlock } from "@/components/common/filter-menu/filter-menu-row.helpers";
 import {
@@ -40,6 +41,9 @@ type ActorMenuProps = {
 // The row that takes the filter off, and the value an unfiltered feed reads by
 // to anybody listening. The pill itself names the control instead.
 const ANYONE = "Anyone";
+
+// Always people here, where the entity list is told its kind.
+const GONE = goneWords("member");
 
 const NAME = "Actor";
 
@@ -93,13 +97,13 @@ export function ActorMenu({ path, filter, actors }: Readonly<ActorMenuProps>) {
 
           {actors.map((actor, index) => (
             <Fragment key={actor.ref}>
-              {opensFormerBlock(actors, index) ? <FormerDivider /> : null}
+              {opensFormerBlock(actors, index) ? <FormerDivider label={GONE.divider} /> : null}
 
               <FilterMenuRow
                 href={actorHref(path, filter, actor.ref)}
                 here={actor.ref === filter.actor}
                 name={actor.name}
-                former={actor.former}
+                note={actor.former ? GONE.note : undefined}
                 onPick={close}
               />
             </Fragment>

@@ -15,6 +15,9 @@ export type Tag = {
   name?: string;
   // A `#RRGGBB` hex code, absent when nobody picked one.
   color?: string;
+  // False for one the group has deleted, which only a list asked for them
+  // answers with.
+  isActive?: boolean;
   dateCreated?: string;
   dateUpdated?: string;
 };

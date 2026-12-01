@@ -1,12 +1,13 @@
 /**
- * The things of one kind a trail can be pinned to: the roster, the newest
- * tasks, the household's categories or its tags. It takes the panel over rather
- * than hanging off the row that opened it, because a flyout beside a row has
- * nowhere to go on a phone.
+ * The things of one kind a trail can be pinned to: the roster, the group's
+ * tasks, its categories or its tags. It takes the panel over rather than
+ * hanging off the row that opened it, because a flyout beside a row has nowhere
+ * to go on a phone.
  *
  * One component for all four, so a row in any of them measures the same. The
- * two features that are not shared are told by their props: the block of people
- * who have left, and the box that searches a list too long to offer whole.
+ * one feature that is not shared is told by a prop: the box that searches a
+ * list too long to offer whole. Every list sorts what is gone last, a member
+ * who left and a deleted thing alike, and heads the block with its own word.
  */
 
 "use client";
@@ -18,6 +19,7 @@ import { FormerDivider } from "@/components/app/group/overview/activity/former-d
 import {
   allLabel,
   choiceHref,
+  goneWords,
 } from "@/components/app/group/overview/activity/type-menu/type-menu.helpers";
 import { FilterMenuRow } from "@/components/common/filter-menu/filter-menu-row";
 import { opensFormerBlock } from "@/components/common/filter-menu/filter-menu-row.helpers";
@@ -86,6 +88,7 @@ export function EntityList({
   back,
 }: Readonly<EntityListProps>) {
   const pinned = filter.ref;
+  const gone = goneWords(kind);
   const [typed, setTyped] = useState("");
   // The query the rows answer, so a stale answer is told from the one being
   // waited for without a second state to keep in step. Null rows are a search
@@ -175,13 +178,13 @@ export function EntityList({
 
         {shown.map((row, index) => (
           <Fragment key={row.ref}>
-            {opensFormerBlock(shown, index) ? <FormerDivider /> : null}
+            {opensFormerBlock(shown, index) ? <FormerDivider label={gone.divider} /> : null}
 
             <FilterMenuRow
               href={choiceHref(path, filter, kind, row.ref)}
               here={row.ref === pinned}
               name={row.name}
-              former={row.former}
+              note={row.former ? gone.note : undefined}
               onPick={onClose}
             />
           </Fragment>

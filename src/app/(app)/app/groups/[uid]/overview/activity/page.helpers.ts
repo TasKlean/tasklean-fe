@@ -1,10 +1,11 @@
 /**
- * Reading a group's trail, and naming what it is about. A ref is an identifier
- * and the backend sends no label with it, so every screen a name could come
- * from is read once per view: the roster with `ALL` so a departure still reads
- * by name, the newest tasks, and the household's categories and tags. A ref
- * none of them holds reads by its kind. The refusals the feed can answer with
- * are routed here too, since two of the three end the render.
+ * Reading a group's trail, the pickers that narrow it, and the names its own
+ * rows cannot carry. An entry names the task, group or label it is about, so
+ * what is read here is the roster, whom the backend leaves unnamed on purpose,
+ * and the lists the three pickers offer, all asked for with the deleted ones
+ * included: a trail outlives what it describes, so a picker that offered the
+ * live ones alone could not reach half of its own feed. The refusals the feed
+ * can answer with are routed here too, since two of the three end the render.
  */
 
 import { redirect } from "next/navigation";
@@ -25,8 +26,7 @@ import { listGroupMembers } from "@/lib/groups/members/members";
 import { getCategories } from "@/lib/labels/categories/categories";
 import { getTags } from "@/lib/labels/tags/tags";
 import { GROUP_UNAVAILABLE_PATH, isGroupUnavailable } from "@/lib/groups/unavailable/unavailable";
-import { SORT_FOR_TOKEN, STATUS_FOR_STATE, TASK_STATES } from "@/lib/tasks/filter/filter.types";
-import { getBoard } from "@/lib/tasks/tasks/tasks";
+import { getTaskNames } from "@/lib/tasks/names/names";
 import { fullName } from "@/lib/users/name/name";
 
 /** What one roster read tells a trail: who its rows are about, and who can be picked. */
@@ -44,8 +44,8 @@ export type MemberRoster = {
 
 /** What the screens a trail borrows names from can tell it. */
 export type TrailSubjects = MemberRoster & {
-  // The newest tasks, for the control that pins the feed to one. The read
-  // behind it names far more rows than it offers.
+  // The tasks the control that pins the feed to one offers, deleted ones among
+  // them, which is the endpoint's own cap rather than a page of a board.
   tasks: EntityChoice[];
   categories: EntityChoice[];
   tags: EntityChoice[];
@@ -64,19 +64,6 @@ const EMPTY_PAGE: AuditPage = { entries: [], nextCursor: null, total: 0 };
 const EMPTY_ROSTER: MemberRoster = { names: {}, members: [], actors: [] };
 
 const EMPTY_SUBJECTS: TrailSubjects = { ...EMPTY_ROSTER, tasks: [], categories: [], tags: [] };
-
-// How many tasks one read names. A trail's rows are a page of 20 and the newest
-// activity is mostly about the newest tasks, so a hundred covers a household's
-// feed without a read per row: one older than that reads by its uid instead.
-const TASK_NAMES = 100;
-
-// How many of those the picker offers, the rest being reachable by the search
-// beside them.
-const TASKS_OFFERED = 10;
-
-// Every state, because a trail names archived and finished tasks as readily as
-// open ones, where the board's own default is the to-do list.
-const EVERY_STATE = TASK_STATES.flatMap((state) => [...STATUS_FOR_STATE[state]]);
 
 /**
  * Reads what the roster can tell a trail, in one call.
@@ -114,32 +101,48 @@ export async function memberRoster(groupUid: string): Promise<MemberRoster> {
 }
 
 /**
- * Reads the tasks a trail's rows are about, newest first.
+ * Shapes one list into what a picker offers and what its rows read by.
+ *
+ * @param rows What a list endpoint answered with, each saying whether it is
+ * still live.
+ * @param type The kind they are, which keys them in the name map.
+ * @returns The names, and the choices with the deleted ones sorted last, which
+ * is what puts them under their own heading in the panel.
+ */
+function subjectsOf(
+  rows: readonly { uid?: string; name?: string; isActive?: boolean }[],
+  type: string,
+): { names: AuditNames; choices: EntityChoice[] } {
+  const names: AuditNames = {};
+  const live: EntityChoice[] = [];
+  const gone: EntityChoice[] = [];
+
+  for (const row of rows) {
+    if (!row.uid || !row.name) continue;
+
+    names[nameKey(type, row.uid)] = { name: row.name };
+    const deleted = row.isActive === false;
+    (deleted ? gone : live).push({ ref: row.uid, name: row.name, former: deleted });
+  }
+
+  return { names, choices: [...live, ...gone] };
+}
+
+/**
+ * Reads the tasks the trail's own picker offers, in name order.
  *
  * @param groupUid The group in the route.
- * @returns A name per task uid, and the newest few as choices. Empty where the
- * read would not load, and never a rejection: a name is decoration here.
+ * @returns A name per task uid, and the same tasks as choices, the deleted ones
+ * last. Empty where the read would not load, and never a rejection: a name is
+ * decoration here.
  */
 export async function taskSubjects(
   groupUid: string,
 ): Promise<{ names: AuditNames; tasks: EntityChoice[] }> {
   try {
-    const board = await getBoard(groupUid, {
-      size: TASK_NAMES,
-      sort: SORT_FOR_TOKEN.newest,
-      status: EVERY_STATE,
-    });
-    const names: AuditNames = {};
-    const tasks: EntityChoice[] = [];
+    const { names, choices } = subjectsOf(await getTaskNames(groupUid), "TASK");
 
-    for (const task of board.items ?? []) {
-      if (!task.uid || !task.name) continue;
-
-      names[nameKey("TASK", task.uid)] = { name: task.name };
-      if (tasks.length < TASKS_OFFERED) tasks.push({ ref: task.uid, name: task.name });
-    }
-
-    return { names, tasks };
+    return { names, tasks: choices };
   } catch {
     return { names: {}, tasks: [] };
   }
@@ -149,61 +152,41 @@ export async function taskSubjects(
  * Finds the tasks a search in the filter's picker matches.
  *
  * @param groupUid The group in the route.
- * @param query What was typed, which the endpoint matches its own way.
- * @returns The same few the picker offers unsearched, so the panel's list never
- * changes length under the box. **Null where the read would not load**, which
- * the panel says: an empty list there would read as a household with no such
- * task, which is a different answer.
+ * @param query What was typed, which the endpoint matches anywhere in a name.
+ * @returns The matches under the same cap the picker offers unsearched, so the
+ * panel's list never changes length under the box. **Null where the read would
+ * not load**, which the panel says: an empty list there would read as a
+ * household with no such task, which is a different answer.
  */
 export async function searchTasks(groupUid: string, query: string): Promise<EntityChoice[] | null> {
   try {
-    const board = await getBoard(groupUid, {
-      size: TASKS_OFFERED,
-      sort: SORT_FOR_TOKEN.newest,
-      status: EVERY_STATE,
-      q: query || null,
-    });
-
-    return (board.items ?? []).flatMap((task) =>
-      task.uid && task.name ? [{ ref: task.uid, name: task.name }] : [],
-    );
+    return subjectsOf(await getTaskNames(groupUid, query), "TASK").choices;
   } catch {
     return null;
   }
 }
 
 /**
- * Reads the household's categories and tags, which a trail names its rows by.
+ * Reads the household's categories and tags, the deleted ones included.
  *
  * @param groupUid The group in the route.
- * @returns A name per uid, which is what a row's ref carries. Empty where
- * either read would not load.
+ * @returns A name per uid and the two lists the pickers offer. Empty where
+ * either read would not load, each independently of the other.
  */
 export async function labelSubjects(
   groupUid: string,
 ): Promise<{ names: AuditNames; categories: EntityChoice[]; tags: EntityChoice[] }> {
-  const names: AuditNames = {};
   const [categories, tags] = await Promise.all([
-    getCategories(groupUid).catch(() => []),
-    getTags(groupUid).catch(() => []),
+    getCategories(groupUid, "ALL").catch(() => []),
+    getTags(groupUid, "ALL").catch(() => []),
   ]);
-  const choices = (labels: { uid?: string; name?: string }[], type: string): EntityChoice[] => {
-    const rows: EntityChoice[] = [];
-
-    for (const label of labels) {
-      if (!label.uid || !label.name) continue;
-
-      names[nameKey(type, label.uid)] = { name: label.name };
-      rows.push({ ref: label.uid, name: label.name });
-    }
-
-    return rows;
-  };
+  const filed = subjectsOf(categories, "CATEGORY");
+  const labelled = subjectsOf(tags, "TAG");
 
   return {
-    names,
-    categories: choices(categories, "CATEGORY"),
-    tags: choices(tags, "TAG"),
+    names: { ...filed.names, ...labelled.names },
+    categories: filed.choices,
+    tags: labelled.choices,
   };
 }
 
@@ -228,6 +211,25 @@ export async function trailSubjects(groupUid: string): Promise<TrailSubjects> {
     categories: labels.categories,
     tags: labels.tags,
   };
+}
+
+/**
+ * Reads the names the page's own entries carry.
+ *
+ * @param page The page as it was read.
+ * @returns A name per ref, which is what names the pill of a feed pinned to one
+ * thing: a picker's list is capped, where every row of a pinned feed is about
+ * the very thing that was pinned.
+ */
+function entryNames(page: AuditPage): AuditNames {
+  const names: AuditNames = {};
+
+  for (const entry of page.entries) {
+    const { type, ref, name } = entry.entity ?? {};
+    if (type && ref && name) names[nameKey(type, ref)] = { name };
+  }
+
+  return names;
 }
 
 /**
@@ -284,7 +286,13 @@ export async function loadTrail(
       trailSubjects(groupUid),
     ]);
 
-    return { page, subjects, failure: null };
+    // The page's own names go under the lists, which are capped: a feed pinned
+    // to a task none of them offers is still named by its own rows.
+    return {
+      page,
+      subjects: { ...subjects, names: { ...entryNames(page), ...subjects.names } },
+      failure: null,
+    };
   } catch (error) {
     if (isSessionExpiredError(error)) redirect("/login");
     // An actor filter is refused with a 403 carrying no code, so a feed that
