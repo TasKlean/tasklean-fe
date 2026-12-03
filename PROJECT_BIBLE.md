@@ -1061,6 +1061,40 @@ size. `next.config.ts` allowlists the hosts the optimizer may fetch, currently o
 `next/image` throws on an unconfigured host and takes the whole page down, and allowlisting every
 host would turn our optimizer into an open image proxy.
 
+### A device and a round are addressed by their uid, and a device has two identifiers
+
+The backend's V39 migration gave `device` and `task_completion` a `uid` and took the numeric `id`
+out of every response, so the two resources this app still addressed by a database key moved onto
+the same string every other one uses. Only notifications are left.
+
+**A device's `uid` and its `X-Device-Id` are not the same thing and never were.** The uid is the
+server's own name for the row and goes in the path of the three single-device routes. `X-Device-Id`
+is the value Proxy mints into `tasklean_device`, rides in a header on every call, survives a
+rotation and is what the backend resolves `currentDevice` and the forwarded client IP from. Sending
+one where the other belongs does not fail loudly: the backend would take the header value as an
+unknown device and open a second row at the next sign-in, splitting the session in two. The posted
+field is therefore `deviceUid`, and `deviceId` is left to mean the header value alone, so the two
+cannot be confused at a call site.
+
+**A 404 on rename, sign out or remove means the device is already gone, and the screen says
+nothing.** The lookup behind all three is scoped to the caller's own active rows, so an unknown uid,
+somebody else's and one already removed are one answer rather than three; before the migration those
+presses quietly succeeded. There is no notice to show, because the row the press sat on leaves with
+the list the action refreshes, which is the honest report. `devices/refusals` is the one place that
+reads the status, as `tasks/refusals` is for a task.
+
+**A uid is opaque, and the 64-character cap stays.** The columns hold 500 characters and the
+backend promises no format, so nothing of ours parses one, sorts by one or measures one against a
+UUID, and every uid becoming a path segment is encoded. `uidRule`'s `UID_MAX_LENGTH` of 64 is kept
+all the same: it bounds a hidden field before it reaches the API, it already governs every group,
+task, member and label uid in the app, and one rule for every uid is worth more than an unbounded
+exception for two resources. If the backend ever issues something longer, that constant is the one
+line to change.
+
+**The history cursor costs us nothing when it changes.** `cursorRule` trims and length-caps it and
+nothing of ours reads inside it, so the keyset moving from the numeric id to the uid and the created
+date is a backend change with no frontend counterpart.
+
 ### What the devices screen offers, and what it refuses to
 
 Five operations exist on the backend and all five are worth exposing: rename a device, end one
@@ -3004,7 +3038,7 @@ is cursor-paged like a group's trail, five a page, and the cursor lives in the c
 the URL for the same reason it does there: a shared link would carry a position the recipient has no
 rows for. One round, though, **is** in the URL, because a round is read-only: there is nothing
 half-typed to lose, the panel survives a reload, and a reader can send the round itself. It is read
-by id rather than picked out of the list, since the round a link names may sit on a page nobody has
+by uid rather than picked out of the list, since the round a link names may sit on a page nobody has
 loaded, and the row already carrying every field is beside the point when the link arrives cold.
 
 **The back arrow is about where a control leads, not what it is.** `SidePanel` drew the arrow only
@@ -3431,12 +3465,12 @@ The full catalog is the spec. This is what a _client_ needs that the spec can't 
 | Groups            | `/api/groups`                  | `GET /mine` is the one to build on: it returns `myRole`, `memberCount` and `dateJoined` per group, takes `q`, a repeatable `role` and a `sort`, and refuses an unknown value with a `400`. `GET /{uid}` carries the first two as well. `POST /join` takes `{ inviteCode }`. `POST /{uid}/invite-code` rotates and **invalidates every outstanding invite**. `inviteCode` is sent only to that group's admin. |
 | Group members     | `/api/group-members`           | The roster is `GET /api/groups/{uid}/members`, not here: `?groupId=` is gone. Addressed by the membership's own `uid`. Role change is `PATCH /{memberUid}/role` with `{ role }` in the **body**. `DELETE /{memberUid}` is both "remove" and "leave". `POST` is SUPER_ADMIN-only platform tooling, so a group admin cannot add anyone. |
 | Tasks             | `/api/tasks`                   | `GET` needs `?groupId=`. Addressed by `uid`. Creating one requires `groupId`, `createdById` (a GroupMember id), `name`, `status`. `priority` was required and is not any more. |
-| Task completions  | `/api/task-completions`        | `GET` needs `?taskId=`, or `/member/{groupMemberId}`. Append-only, so "undo a completion" is not available. |
+| Task completions  | `/api/task-completions`        | `GET` needs `?taskId=`, or `/member/{groupMemberId}`. Addressed by `uid`: `GET /{uid}` reads one round and `DELETE /{uid}` undoes it, refusing anything but the newest with a `409 TASK_COMPLETION_NOT_LATEST` and a round that is not the caller's with a `403`. The spec documents neither of those two statuses. |
 | Categories / Tags | `/api/categories`, `/api/tags` | Listed from the group's path, addressed by their own `uid`. Duplicate name in a group is a `409`. |
 | Notifications     | `/api/notifications`           | Read-only plus `PATCH /{id}/read`. All GETs need `?userId=`. `/unread/count` is cheap enough to poll for a badge. |
 | User settings     | `/api/user-settings`           | The caller's own theme and language. `GET` answers the defaults (`SYSTEM`, `EN`) when nothing was saved, so there is no empty state. `PUT` is a **full replace** and `@NotNull` on both fields, so a screen editing one sends the other back unchanged. |
 | Notification settings | `/api/notification-settings` | The caller's own channels. `GET` always answers one entry per type, defaults included. `PUT /batch` replaces the types it is sent, in one transaction, and answers with the whole matrix **re-read** after the writes; an empty list or a duplicate type is a `400`. `PUT /{type}` does one type and we no longer call it. |
-| Devices           | `/api/devices`                 | `GET` is the caller's own devices, scoped by the token; `POST` is push-token registration rather than a settings call. `PATCH /{id}` renames one, `POST /{id}/logout` ends that device's sessions, `DELETE /{id}` removes it, and `DELETE` on the collection removes every one and revokes every session. |
+| Devices           | `/api/devices`                 | `GET` is the caller's own devices, scoped by the token; `POST` is push-token registration rather than a settings call. Addressed by `uid`, which is **not** the `X-Device-Id` header: `PATCH /{uid}` renames one, `POST /{uid}/logout` ends that device's sessions, `DELETE /{uid}` removes it, and `DELETE` on the collection removes every one and revokes every session. All three single-device routes answer `404` for a device that is not the caller's or not there. |
 | Audit logs        | `/api/audit-logs`              | `?groupId=`, or `/entity?entityType=&entityId=`, or `/member/{id}`. Could power a group activity feed. |
 
 ### Status codes and what the UI does
@@ -3678,7 +3712,7 @@ gap_ is still open does not get started; the gap gets raised with the backend in
 | **2** | **Auth screens** ✅ done | Register, verify, login, Google sign-in, password reset, logout, and the error and 404 boundaries. | The first flow that exercises phase 1 end to end against a real backend. Refresh was proved against Docker with a shortened token lifetime. CI is what this phase unblocks. |
 | 3     | **Account and settings** ✅ done | `/app/account`, the avatar menu, the grouped settings shell, devices and sessions, password, connected accounts, deactivation, and the appearance, language and notification preferences. | The backend binds sessions to devices, which only pays off once someone can see and revoke them. It also settles the `/app/*` prefix and the account chrome every later screen hangs off. |
 | **4** | **Groups and members** ✅ done | `/app` as the group list split by role, create, join by code, the no-group empty state, the header pill, and the group shell with its rail: overview, tasks, tags and categories, members, settings, leave. Members folded in from phase 6, since the backend shipped both together. | A user with no group has nothing to do, so nothing after this works without it. "Which group am I looking at" is settled: the uid in the URL, with no app-level state. |
-| **5** | **Tasks, the core loop** ← _current_ | The board, its detail panel, create, edit, delete, complete, skip, claim, archive and a task's own history. Claiming goes through `POST /api/tasks/{uid}/claim`, so `PUT /api/tasks/{uid}/assignee` still has no caller: the form's whole-state PUT is how a round is handed to somebody else. | This is the product. The app is useful at the end of this phase and not before. The filters went to the backend and the URL, so **React Query did not earn its place**: there is no client cache to invalidate. |
+| **5** | **Tasks, the core loop** ← _current_ | The board, its detail panel, create, edit, delete, complete, skip, claim, archive, a task's own history and undoing a round, which `DELETE /api/task-completions/{uid}` made possible. Claiming goes through `POST /api/tasks/{uid}/claim`, so `PUT /api/tasks/{uid}/assignee` still has no caller: the form's whole-state PUT is how a round is handed to somebody else. | This is the product. The app is useful at the end of this phase and not before. The filters went to the backend and the URL, so **React Query did not earn its place**: there is no client cache to invalidate. |
 | 6     | ~~**Members and roles**~~  | Folded into phase 4: the roster, invite, role change, remove and the last-admin handling ship with the groups work. | It was only separate because a member's display name could not be resolved; the membership now carries its user. |
 | 7     | **Categories and tags** ✅ done | `/app/groups/[uid]/labels`: both lists on one screen, with the presses gated per control rather than per section. | Taken **before** phase 5, not after: the backend shipped labels and tasks together, and the task form cannot offer a category or a tag that nothing manages. |
 | 8     | **Calendar view**          | Tasks over `nextDueDate`. | A second view on data phase 5 already fetches: cheap once tasks exist, pointless before. |
@@ -3728,10 +3762,11 @@ Unanswered on purpose. Each gets decided when the work reaches it.
   carries. Our line is phrased, so an account's trail cannot say how somebody signed in. The fix is
   the backend's: either an action per method or a field on the entry. The same holds for `REGISTER`,
   which is written for a password sign-up and a Google one alike.
-- **A uid for a completion and a device**: both are still addressed by a numeric id, so `?round=12`
-  is a database key in one of our own URLs and a device is renamed and revoked by one. **Not an
-  exception, just not done yet**: a category and a tag were the same until they were given a uid,
-  and these two are due the same.
+- **A uid for a notification**: the last resource addressed by a numeric id, so `PATCH
+  /{id}/read` carries a database key and every read still takes `?userId=`. **Not an exception,
+  just not done yet**: a category, a tag, a device and a completion were the same until they were
+  given a uid, and this one is due the same. Nothing of ours calls those endpoints yet, so the cost
+  of waiting is zero.
 - **Error tracking**: nothing exists, so a production bug is invisible. Worth doing early for one
   reason: the backend mints a `requestId` and echoes it as `X-Request-Id`, so forwarding it into error
   reports links a frontend error to the backend log line. Nearly free now, hard to retrofit.

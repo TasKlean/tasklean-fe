@@ -82,11 +82,11 @@ export function HistoryList({
 
       <div className="gap-space-sm flex flex-col">
         {rounds.map((round) =>
-          round.id ? (
+          round.uid ? (
             <HistoryRow
-              key={round.id}
+              key={round.uid}
               round={round}
-              href={roundHref(taskHref, round.id)}
+              href={roundHref(taskHref, round.uid)}
               now={now}
               timeZone={timeZone}
             />

@@ -19,7 +19,7 @@ vi.mock("@/app/(app)/app/settings/devices/actions/actions", () => ({
 import { DeviceRow } from "@/components/app/settings/devices/device-row/device-row";
 
 const BASE = {
-  id: 7,
+  uid: "d7",
   label: "Chrome on Windows",
   mobile: false,
   current: false,
@@ -116,7 +116,7 @@ describe("DeviceRow rename", () => {
 
     expect(renameDeviceAction).toHaveBeenCalledTimes(1);
     expect(renameDeviceAction.mock.calls[0]?.[1]?.get("name")).toBe("Work laptop");
-    expect(renameDeviceAction.mock.calls[0]?.[1]?.get("deviceId")).toBe("7");
+    expect(renameDeviceAction.mock.calls[0]?.[1]?.get("deviceUid")).toBe("d7");
   });
 
   it("confirms a save with a pill and closes the field", async () => {
@@ -166,9 +166,9 @@ describe("DeviceRow rename", () => {
   });
 });
 
-describe("DeviceRow with no id", () => {
+describe("DeviceRow with no uid", () => {
   it("shows the device but offers nothing it cannot do", () => {
-    render(<DeviceRow {...BASE} id={null} />);
+    render(<DeviceRow {...BASE} uid={null} />);
 
     expect(screen.getByText("Chrome on Windows")).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();

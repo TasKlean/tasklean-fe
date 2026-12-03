@@ -46,9 +46,9 @@ afterEach(() => {
   clearSession.mockClear();
 });
 
-function form(deviceId: string): FormData {
+function form(deviceUid: string): FormData {
   const data = new FormData();
-  data.set("deviceId", deviceId);
+  data.set("deviceUid", deviceUid);
   return data;
 }
 
@@ -64,29 +64,41 @@ function ok(path: string, method: "post" | "delete" = "post") {
   );
 }
 
+function gone(path: string, method: "post" | "delete" | "patch" = "post") {
+  return http[method](`${BASE}${path}`, () =>
+    HttpResponse.json({ success: false, message: "Device not found", data: null }, { status: 404 }),
+  );
+}
+
 describe("signOutDeviceAction on another device", () => {
   it("leaves this session alone", async () => {
-    server.use(listing([{ id: 7, currentDevice: false }]), ok("/api/devices/7/logout"));
+    server.use(listing([{ uid: "d7", currentDevice: false }]), ok("/api/devices/d7/logout"));
 
-    await expect(signOutDeviceAction(EMPTY, form("7"))).resolves.toEqual({ error: null });
+    await expect(signOutDeviceAction(EMPTY, form("d7"))).resolves.toEqual({ error: null });
     expect(clearSession).not.toHaveBeenCalled();
   });
 
-  it("reports the backend's refusal rather than throwing", async () => {
+  it("reports a refusal that is not the device being gone", async () => {
     server.use(
-      listing([{ id: 7, currentDevice: false }]),
-      http.post(`${BASE}/api/devices/7/logout`, () =>
-        HttpResponse.json({ success: false, message: "Device not found" }, { status: 404 }),
+      listing([{ uid: "d7", currentDevice: false }]),
+      http.post(`${BASE}/api/devices/d7/logout`, () =>
+        HttpResponse.json({ success: false, message: "Nope" }, { status: 500 }),
       ),
     );
 
-    await expect(signOutDeviceAction(EMPTY, form("7"))).resolves.toEqual({
-      error: "Device not found",
+    await expect(signOutDeviceAction(EMPTY, form("d7"))).resolves.toEqual({
+      error: "Nope",
     });
   });
 
-  it("refuses an id that is not one", async () => {
-    await expect(signOutDeviceAction(EMPTY, form("not-a-number"))).resolves.toEqual({
+  it("says nothing about a device that is already gone", async () => {
+    server.use(listing([]), gone("/api/devices/d7/logout"));
+
+    await expect(signOutDeviceAction(EMPTY, form("d7"))).resolves.toEqual({ error: null });
+  });
+
+  it("refuses a form naming no device", async () => {
+    await expect(signOutDeviceAction(EMPTY, form(""))).resolves.toEqual({
       error: "Pick a device.",
     });
   });
@@ -94,9 +106,9 @@ describe("signOutDeviceAction on another device", () => {
 
 describe("signOutDeviceAction on this device", () => {
   it("clears the cookie and sends them to sign in again", async () => {
-    server.use(listing([{ id: 7, currentDevice: true }]), ok("/api/devices/7/logout"));
+    server.use(listing([{ uid: "d7", currentDevice: true }]), ok("/api/devices/d7/logout"));
 
-    await expect(signOutDeviceAction(EMPTY, form("7"))).rejects.toThrow(
+    await expect(signOutDeviceAction(EMPTY, form("d7"))).rejects.toThrow(
       "REDIRECT:/login?signedOut=device",
     );
     expect(clearSession).toHaveBeenCalled();
@@ -107,36 +119,43 @@ describe("signOutDeviceAction on this device", () => {
       http.get(`${BASE}/api/devices`, () =>
         HttpResponse.json({ success: false, message: "Nope" }, { status: 500 }),
       ),
-      ok("/api/devices/7/logout"),
+      ok("/api/devices/d7/logout"),
     );
 
-    await expect(signOutDeviceAction(EMPTY, form("7"))).resolves.toEqual({ error: null });
+    await expect(signOutDeviceAction(EMPTY, form("d7"))).resolves.toEqual({ error: null });
     expect(clearSession).not.toHaveBeenCalled();
   });
 });
 
 describe("removeDeviceAction", () => {
   it("leaves this session alone for another device", async () => {
-    server.use(listing([{ id: 9, currentDevice: false }]), ok("/api/devices/9", "delete"));
+    server.use(listing([{ uid: "d9", currentDevice: false }]), ok("/api/devices/d9", "delete"));
 
-    await expect(removeDeviceAction(EMPTY, form("9"))).resolves.toEqual({ error: null });
+    await expect(removeDeviceAction(EMPTY, form("d9"))).resolves.toEqual({ error: null });
     expect(clearSession).not.toHaveBeenCalled();
   });
 
   it("signs out when the device removed was this one", async () => {
-    server.use(listing([{ id: 9, currentDevice: true }]), ok("/api/devices/9", "delete"));
+    server.use(listing([{ uid: "d9", currentDevice: true }]), ok("/api/devices/d9", "delete"));
 
-    await expect(removeDeviceAction(EMPTY, form("9"))).rejects.toThrow(
+    await expect(removeDeviceAction(EMPTY, form("d9"))).rejects.toThrow(
       "REDIRECT:/login?signedOut=device",
     );
     expect(clearSession).toHaveBeenCalled();
   });
+
+  it("says nothing about a device somebody else removed first", async () => {
+    server.use(listing([]), gone("/api/devices/d9", "delete"));
+
+    await expect(removeDeviceAction(EMPTY, form("d9"))).resolves.toEqual({ error: null });
+    expect(clearSession).not.toHaveBeenCalled();
+  });
 });
 
 describe("renameDeviceAction", () => {
-  function renameForm(deviceId: string, name: string): FormData {
+  function renameForm(deviceUid: string, name: string): FormData {
     const data = new FormData();
-    data.set("deviceId", deviceId);
+    data.set("deviceUid", deviceUid);
     data.set("name", name);
     return data;
   }
@@ -144,20 +163,20 @@ describe("renameDeviceAction", () => {
   it("sends the trimmed name and reports the save", async () => {
     const seen: { body?: unknown } = {};
     server.use(
-      http.patch(`${BASE}/api/devices/7`, async ({ request }) => {
+      http.patch(`${BASE}/api/devices/d7`, async ({ request }) => {
         seen.body = await request.json();
-        return HttpResponse.json({ success: true, message: null, data: { id: 7 } });
+        return HttpResponse.json({ success: true, message: null, data: { uid: "d7" } });
       }),
     );
 
-    const state = await renameDeviceAction(EMPTY, renameForm("7", "  Work laptop  "));
+    const state = await renameDeviceAction(EMPTY, renameForm("d7", "  Work laptop  "));
 
     expect(seen.body).toEqual({ name: "Work laptop" });
     expect(state).toEqual({ error: null, done: true });
   });
 
   it("refuses an empty name without calling the backend", async () => {
-    const state = await renameDeviceAction(EMPTY, renameForm("7", "   "));
+    const state = await renameDeviceAction(EMPTY, renameForm("d7", "   "));
 
     expect(state.error).toBe("Enter a name for this device.");
     expect(state.done).toBeUndefined();
@@ -165,18 +184,23 @@ describe("renameDeviceAction", () => {
 
   it("reports what the backend refused with", async () => {
     server.use(
-      http.patch(`${BASE}/api/devices/7`, () =>
-        HttpResponse.json(
-          { success: false, message: "Device not found", data: null },
-          { status: 404 },
-        ),
+      http.patch(`${BASE}/api/devices/d7`, () =>
+        HttpResponse.json({ success: false, message: "Nope", data: null }, { status: 500 }),
       ),
     );
 
-    const state = await renameDeviceAction(EMPTY, renameForm("7", "Work laptop"));
+    const state = await renameDeviceAction(EMPTY, renameForm("d7", "Work laptop"));
 
-    expect(state.error).toBe("Device not found");
+    expect(state.error).toBe("Nope");
     expect(state.done).toBeUndefined();
+  });
+
+  it("neither reports nor confirms a rename of a device that is gone", async () => {
+    server.use(gone("/api/devices/d7", "patch"));
+
+    const state = await renameDeviceAction(EMPTY, renameForm("d7", "Work laptop"));
+
+    expect(state).toEqual({ error: null });
   });
 });
 

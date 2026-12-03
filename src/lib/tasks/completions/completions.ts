@@ -76,9 +76,8 @@ export async function getTaskHistory(uid: string, cursor?: string): Promise<Roun
 /**
  * Reads one recorded round.
  *
- * @param id The completion's numeric id, which is how this one resource is
- * addressed: a round is not a uid resource.
+ * @param uid The round's own uid, not the task's.
  */
-export async function getCompletion(id: number): Promise<TaskCompletion> {
-  return serverApi<TaskCompletion>(`/api/task-completions/${id}`);
+export async function getCompletion(uid: string): Promise<TaskCompletion> {
+  return serverApi<TaskCompletion>(`/api/task-completions/${encodeURIComponent(uid)}`);
 }

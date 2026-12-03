@@ -30,7 +30,7 @@ export type SkipRoundRequest = {
 };
 
 export type TaskCompletion = {
-  id?: number;
+  uid?: string;
   taskUid?: string;
   taskName?: string;
   // The task as it is now that the round is recorded: a repeating one is due

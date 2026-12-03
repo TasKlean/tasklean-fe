@@ -353,7 +353,8 @@ src/
       signed-out-channel/  the BroadcastChannel a tab reports a sign-out on,
                        the one module here that runs in the browser
     config/env.ts      validated environment
-    devices/           the caller's own devices and sessions
+    devices/           devices.ts (the caller's own devices and sessions),
+                       refusals/ (the 404 all three single-device presses share)
     groups/            groups.ts (create, join, mine, that list filtered,
                        detail, update, rotate, delete), groups.types.ts,
                        members/, role.ts (the one place a role is compared),
@@ -444,7 +445,7 @@ feature's knowledge, moves to `components/common/`. **Tests sit beside the code*
 **A module reading a server variable, holding a secret, calling `serverApi` or touching a cookie
 imports `server-only`**: `config/env`, `api/client`, `api/server`, `api/action-failure`,
 `auth/session`, `auth/device`, `auth/signin/*`, `auth/tokens/refresh`, `auth/two-factor-challenge`,
-`account/`, `audit/audit.ts`, `devices/`, `users/`, `groups/groups.ts`, `groups/members`,
+`account/`, `audit/audit.ts`, `devices/devices`, `users/`, `groups/groups.ts`, `groups/members`,
 `labels/categories`, `labels/tags`, `tasks/tasks`, `tasks/view`, `uploads/uploads.ts`,
 `qr/qr-code` (not for a secret: it keeps the encoder out of the browser bundle),
 `notifications/settings`, `preferences/preferences.ts`, `preferences/theme-cookie`.
@@ -1093,8 +1094,9 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 - **One round is `?round=`, and it is the only panel with nothing to press.** A round is a fact
   rather than a thing to change, so it lives in the URL where the editor does not: each row is a
   link, the panel survives a reload, and the way back to the task's facts is a link wearing the
-  arrow. It is read by id, because the round a link names may sit on a page the list never loaded,
-  and a stale id opens the task rather than an error.
+  arrow. It is read by uid, because the round a link names may sit on a page the list never
+  loaded, and a stale one opens the task rather than an error. `roundRef` reads the parameter and
+  bounds it, reading nothing else into it.
 - **The filter's states are worded by `statusLabel`**, off the status each one stands for, so a
   filter and the pill on the task it finds cannot say different things: To do, Completed,
   Archived. **The words are the backend's own constants**, so what a reader sees and what the
@@ -1779,11 +1781,25 @@ backend bugs. Reasoning in [the bible](PROJECT_BIBLE.md).
 - **A 2xx that breaks the contract throws `TypeError`.** A success carrying no token pair, no secret
   or no recovery codes is a value that is not the type we require, not a failure the backend
   reported. `Error` is kept for configuration that is wrong before any request is made.
-- **`uid` vs `id` is not interchangeable.** `User`, `Group`, `Task`, `GroupMember`, `Category` and
-  `Tag` are addressed by string `uid`. **A task completion and a device are the last two still
-  addressed by a numeric `id`, and that is a backlog item rather than an exception**: both are due
-  the same treatment a category and a tag have had. Payloads are flat, so foreign keys are ids,
-  never nested objects, except that a membership carries its `user` nested.
+- **`uid` vs `id` is not interchangeable.** `User`, `Group`, `Task`, `GroupMember`, `Category`,
+  `Tag`, a task completion and a device are all addressed by string `uid`. **A notification is the
+  last one still addressed by a numeric `id`, and that is a backlog item rather than an
+  exception**: it is due the same treatment the rest have had. Payloads are flat, so foreign keys
+  are ids, never nested objects, except that a membership carries its `user` nested.
+- **A uid is opaque, whatever it looks like.** Every one issued is a UUID and the columns hold 100
+  or 500 characters, so nothing of ours parses one, sorts by one or derives anything from one, and
+  every uid becoming a path segment goes through `encodeURIComponent`. `uidRule` bounds one at
+  `UID_MAX_LENGTH`, which is a cap on a hidden field rather than a claim about the format.
+- **A device carries two identifiers and they are not interchangeable.** Its `uid` is the server's
+  own name for the row, which the three single-device routes take in the path; `X-Device-Id` is the
+  value Proxy mints into `tasklean_device` and every call carries in a header, which is what the
+  backend resolves `currentDevice` and the forwarded IP from. Swapping them creates a second device
+  row on the next sign-in, so the form field is `deviceUid` and nothing else is called `deviceId`.
+- **The three single-device routes answer 404 for a device that is not there**, whether the uid is
+  unknown, somebody else's or already removed: the lookup is scoped to the caller's own active
+  rows. Rename, sign out and remove therefore say nothing about a 404 and refresh the list instead,
+  `devices/refusals` being the one place that reads it. The row the press sat on goes with it, so
+  there is nowhere left to put a notice.
 - **A membership id is a third namespace, whatever it is called.** A field pointing at a
   `GroupMember` is named `memberId` or `memberUid`, never `userId`: `assignedToUid`,
   `defaultAssigneeUid` and the trail's `?ref=` all carry a membership's uid rather than the

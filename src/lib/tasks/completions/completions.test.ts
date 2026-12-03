@@ -13,6 +13,7 @@ vi.mock("@/lib/auth/session/session", () => ({
 
 import {
   completeTask,
+  getCompletion,
   getTaskHistory,
   ROUND_PAGE_SIZE,
   skipRound,
@@ -34,14 +35,14 @@ describe("completeTask", () => {
       http.post(`${BASE}/api/tasks/t1/complete`, async ({ request }) => {
         sent = await request.json();
 
-        return HttpResponse.json({ success: true, message: "ok", data: { id: 7 } });
+        return HttpResponse.json({ success: true, message: "ok", data: { uid: "c7" } });
       }),
     );
 
     const recorded = await completeTask("t1");
 
     expect(sent).toEqual({});
-    expect(recorded.id).toBe(7);
+    expect(recorded.uid).toBe("c7");
   });
 });
 
@@ -131,5 +132,33 @@ describe("getTaskHistory", () => {
     await getTaskHistory("t1");
 
     expect(seen.url?.searchParams.has("cursor")).toBe(false);
+  });
+});
+
+describe("getCompletion", () => {
+  it("reads one round by its own uid", async () => {
+    server.use(
+      http.get(`${BASE}/api/task-completions/c7`, () =>
+        HttpResponse.json({ success: true, message: "ok", data: { uid: "c7", outcome: "DONE" } }),
+      ),
+    );
+
+    expect((await getCompletion("c7")).outcome).toBe("DONE");
+  });
+
+  it("encodes the uid rather than trusting its shape", async () => {
+    const seen: { url?: string } = {};
+
+    server.use(
+      http.get(`${BASE}/api/task-completions/:uid`, ({ request }) => {
+        seen.url = request.url;
+
+        return HttpResponse.json({ success: true, message: "ok", data: {} });
+      }),
+    );
+
+    await getCompletion("a?b");
+
+    expect(seen.url).toContain("/api/task-completions/a%3Fb");
   });
 });

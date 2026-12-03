@@ -123,7 +123,7 @@ function labelChoices(tags: Tag[]): LabelChoice[] {
  * @param query The board's query, already read out of the URL.
  * @param myMemberUid The reader's own membership, which `who=me` needs.
  * @param openUid The task `?task=` named, if any.
- * @param openRound The round `?round=` named, if any, read by id because the
+ * @param openRound The round `?round=` named, if any, read by uid because the
  * page it sits on may not be the one the list has loaded.
  */
 export async function loadBoard(
@@ -131,7 +131,7 @@ export async function loadBoard(
   query: TaskQuery,
   myMemberUid: string | null,
   openUid: string,
-  openRound: number | null,
+  openRound: string | null,
 ): Promise<LoadedBoard> {
   const [result, roster, categories, tags, open, history, round] = await Promise.all([
     readBoard(groupUid, query, myMemberUid),

@@ -17,14 +17,14 @@ const TASK_HREF = "/app/groups/g1?task=t1&sort=newest";
 const FIRST: RoundPage = {
   rounds: [
     {
-      id: 9,
+      uid: "c9",
       outcome: "DONE",
       dateCompleted: "2026-03-10T09:30:00",
       dueDate: "2026-03-09T22:59:00",
       minutes: 30,
       attributedTo: { memberUid: "m2", name: "Maja", lastName: "Novak" },
     },
-    { id: 8, outcome: "SKIPPED", dateCompleted: "2026-03-03T09:30:00" },
+    { uid: "c8", outcome: "SKIPPED", dateCompleted: "2026-03-03T09:30:00" },
   ],
   nextCursor: "c2",
   total: 3,
@@ -52,14 +52,14 @@ describe("HistoryList", () => {
 
     expect(screen.getByRole("link", { name: /Done/ })).toHaveAttribute(
       "href",
-      `${TASK_HREF}&round=9`,
+      `${TASK_HREF}&round=c9`,
     );
   });
 
   it("appends the page the cursor names and keeps what was there", async () => {
     loadMore.mockResolvedValue({
       ok: true,
-      page: { rounds: [{ id: 7, outcome: "DONE" }], nextCursor: null, total: 3 },
+      page: { rounds: [{ uid: "c7", outcome: "DONE" }], nextCursor: null, total: 3 },
     });
 
     list();

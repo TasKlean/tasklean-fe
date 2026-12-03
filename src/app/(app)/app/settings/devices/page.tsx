@@ -43,8 +43,8 @@ export default async function DevicesPage() {
         <ul className="gap-space-sm flex flex-col">
           {devices.map((device) => (
             <DeviceRow
-              key={device.id ?? deviceLabel(device)}
-              id={device.id ?? null}
+              key={device.uid ?? deviceLabel(device)}
+              uid={device.uid ?? null}
               label={deviceLabel(device)}
               mobile={isMobileDevice(device)}
               current={device.currentDevice === true}

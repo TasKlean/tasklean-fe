@@ -107,7 +107,7 @@ describe("canSkipRound", () => {
 
 describe("roundAlreadyDone", () => {
   const ahead: Task = { status: "TODO", nextDueDate: "2026-03-17T09:00:00" };
-  const round = (dueDate: string): TaskCompletion[] => [{ id: 1, outcome: "DONE", dueDate }];
+  const round = (dueDate: string): TaskCompletion[] => [{ uid: "c1", outcome: "DONE", dueDate }];
 
   it("names the round standing in the way of the next one", () => {
     expect(roundAlreadyDone(ahead, round("2026-03-14T09:00:00"), NOW, ZONE)).toBe("14 Mar");

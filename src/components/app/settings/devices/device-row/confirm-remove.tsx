@@ -8,7 +8,7 @@ import {
 } from "@/components/app/settings/devices/device-row/device-row.styles";
 
 type ConfirmRemoveProps = {
-  id: number;
+  uid: string;
   remove: (formData: FormData) => void;
   removing: boolean;
   busy: boolean;
@@ -17,7 +17,7 @@ type ConfirmRemoveProps = {
 
 /** Renders the question a remove asks before it happens. */
 export function ConfirmRemove({
-  id,
+  uid,
   remove,
   removing,
   busy,
@@ -30,7 +30,7 @@ export function ConfirmRemove({
       </span>
 
       <form action={remove}>
-        <input type="hidden" name="deviceId" value={id} />
+        <input type="hidden" name="deviceUid" value={uid} />
         <button
           type="submit"
           disabled={busy}

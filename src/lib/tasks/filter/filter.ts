@@ -76,14 +76,13 @@ function many(value: string | string[] | undefined): string[] {
 }
 
 /**
- * Reads the label a board is narrowed to.
+ * Reads a search param carrying a uid.
  *
  * @returns Its uid, or null where the URL names none or names something too
- * long to be one, which would earn a 400. A uid nothing is filed under is left
- * alone: the endpoint answers it with an empty board, which is the right answer
- * to a link naming a label that has gone.
+ * long to be one, which would earn a 400. A uid nothing answers to is left
+ * alone: whatever reads it says what a link naming something gone should do.
  */
-function labelUid(value: string): string | null {
+function uidParam(value: string): string | null {
   const uid = value.trim();
 
   return uid && uid.length <= UID_MAX_LENGTH ? uid : null;
@@ -135,8 +134,8 @@ export function taskQuery(params: TaskSearchParams): TaskQuery {
     q: one(params.q).trim().slice(0, QUERY_MAX_LENGTH),
     status: states.length === 0 ? DEFAULT_STATES : states,
     who: whoFrom(one(params.who).trim()),
-    categoryUid: labelUid(one(params.category)),
-    tagUid: labelUid(one(params.tag)),
+    categoryUid: uidParam(one(params.category)),
+    tagUid: uidParam(one(params.tag)),
     priority: TASK_PRIORITIES.filter((token) => askedPriority.has(token)),
     overdue: one(params.overdue) === "1",
     sort: TASK_SORTS.find((known) => known === one(params.sort)) ?? DEFAULT_SORT,
@@ -240,17 +239,14 @@ export function openTaskHref(path: string, query: TaskQuery, taskUid: string): s
 /**
  * Reads the round `?round=` names.
  *
- * A round is the one thing left that the API addresses by a numeric id, which
- * is why this is not the label reader beside it.
+ * A uid is opaque, so nothing is read into it beyond the bound every other
+ * one in the URL carries.
  *
- * @returns Its id, or null for anything that is not one: a stale link opens
- * the task's own facts rather than an error.
+ * @returns Its uid, or null where the parameter is absent or too long to be
+ * one. A round that has gone opens the task's own facts rather than an error.
  */
-export function roundId(value: string): number | null {
-  if (!/^\d+$/.test(value)) return null;
-  const id = Number(value);
-
-  return id > 0 ? id : null;
+export function roundRef(value: string): string | null {
+  return uidParam(value);
 }
 
 /**
@@ -262,8 +258,8 @@ export function roundId(value: string): number | null {
  * URL where the editor does not: there is nothing half-typed to lose, and a
  * reader can send the round itself.
  */
-export function roundHref(taskHref: string, id: number): string {
-  return `${taskHref}&round=${id}`;
+export function roundHref(taskHref: string, uid: string): string {
+  return `${taskHref}&round=${encodeURIComponent(uid)}`;
 }
 
 /**

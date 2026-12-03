@@ -5,6 +5,8 @@ import {
   carriedFields,
   editTaskHref,
   openTaskHref,
+  roundHref,
+  roundRef,
   DEFAULT_STATES,
   narrowsBoard,
   taskApiQuery,
@@ -277,5 +279,30 @@ describe("activeFilterCount", () => {
 
   it("does not count the default status", () => {
     expect(activeFilterCount(query({ status: ["open"] }))).toBe(0);
+  });
+});
+
+describe("roundRef", () => {
+  it("takes the uid as it stands, reading nothing into it", () => {
+    expect(roundRef("c7")).toBe("c7");
+  });
+
+  it("opens the task rather than a round for a parameter naming none", () => {
+    expect(roundRef("")).toBeNull();
+    expect(roundRef("   ")).toBeNull();
+  });
+
+  it("refuses one too long to be a uid, which the backend would 400", () => {
+    expect(roundRef("c".repeat(65))).toBeNull();
+  });
+});
+
+describe("roundHref", () => {
+  it("hangs the round off the task's own link", () => {
+    expect(roundHref("/app/groups/g1?task=t1", "c7")).toBe("/app/groups/g1?task=t1&round=c7");
+  });
+
+  it("encodes the uid, which is opaque", () => {
+    expect(roundHref("/app/groups/g1?task=t1", "a?b")).toBe("/app/groups/g1?task=t1&round=a%3Fb");
   });
 });

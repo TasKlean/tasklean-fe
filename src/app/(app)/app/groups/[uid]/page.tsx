@@ -26,7 +26,7 @@ import {
   narrowsBoard,
   NEW_TASK,
   openTaskHref,
-  roundId,
+  roundRef,
   taskQuery,
 } from "@/lib/tasks/filter/filter";
 import type { TaskSearchParams } from "@/lib/tasks/filter/filter.types";
@@ -89,7 +89,7 @@ export default async function GroupTasksPage({
   const myMemberUid = group.myMemberUid ?? null;
 
   const asking = one(asked.task);
-  const askedRound = roundId(one(asked.round));
+  const askedRound = roundRef(one(asked.round));
 
   const [loaded, timeZone, view] = await Promise.all([
     // Nothing to read for a task being created, which has no uid yet.

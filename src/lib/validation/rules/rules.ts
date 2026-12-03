@@ -216,12 +216,6 @@ export function twoFactorCodeError(code: string): string | undefined {
   return result.success ? undefined : result.error.issues[0]?.message;
 }
 
-/** The device a button was pressed for: a hidden field, so it arrives as a string. */
-export const deviceIdRule = z.pipe(
-  z.string().check(z.regex(/^\d+$/, "Pick a device.")),
-  z.transform(Number),
-);
-
 /** A device's own name, bounded by the backend's `@Size` on the column. */
 export const deviceNameRule = z
   .string({ error: "Enter a name for this device." })
