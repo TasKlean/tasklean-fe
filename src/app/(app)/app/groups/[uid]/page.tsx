@@ -28,6 +28,8 @@ import {
   openTaskHref,
   roundRef,
   taskQuery,
+  UNDONE_ROUND,
+  undoneHref,
 } from "@/lib/tasks/filter/filter";
 import type { TaskSearchParams } from "@/lib/tasks/filter/filter.types";
 import {
@@ -35,6 +37,7 @@ import {
   canArchiveTask,
   canClaimTask,
   canEditTask,
+  canUndoRound,
 } from "@/lib/tasks/permissions/permissions";
 import { readBoardView } from "@/lib/tasks/view/view";
 import { taskValues } from "@/lib/tasks/write/write";
@@ -121,9 +124,21 @@ export default async function GroupTasksPage({
   // is the one thing the endpoint allows early completion for and not a skip.
   const skippable = open ? !doneFor && !heldBy && canSkipRound(open, now, timeZone) : false;
 
+  // The newest round, which is the only one the endpoint takes back. The
+  // first page is read whenever a task is open, so this costs no extra call.
+  const newest = history?.rounds[0] ?? null;
+  const newestUid = newest?.uid ?? null;
+  const undoable =
+    open && newest ? canUndoRound(open, newest, newestUid, myMemberUid, group.myRole) : false;
+  const undoneAt = undoneHref(taskHref);
+
   // Only where the task is the reader's to change: the panel would otherwise
   // open a form on a task every save of which the backend refuses.
   const startEditing = editable && one(asked.edit) === EDIT_TASK;
+
+  // A round taken back reports itself here rather than from the press, which
+  // has navigated by the time the line is read.
+  const undone = one(asked.undone) === UNDONE_ROUND;
 
   const creating = asking === NEW_TASK;
   const labels = categories.flatMap((category) =>
@@ -191,6 +206,9 @@ export default async function GroupTasksPage({
               round={round}
               label={open.name ?? "Task details"}
               backHref={taskHref}
+              groupUid={uid}
+              canUndo={canUndoRound(open, round, newestUid, myMemberUid, group.myRole)}
+              undoneHref={undoneAt}
               now={now}
               timeZone={timeZone}
             />
@@ -217,6 +235,9 @@ export default async function GroupTasksPage({
                           loadMore={loadRoundPageAction.bind(null, open.uid)}
                           first={history}
                           taskHref={taskHref}
+                          groupUid={uid}
+                          canUndoNewest={undoable}
+                          undoneHref={undoneAt}
                           now={now}
                           timeZone={timeZone}
                         />
@@ -243,6 +264,7 @@ export default async function GroupTasksPage({
               doneFor={doneFor}
               canSkip={skippable}
               canArchive={open ? canArchiveTask(open, myMemberUid, group.myRole) : false}
+              undone={undone}
               path={path}
               query={query}
               closeHref={closeHref}

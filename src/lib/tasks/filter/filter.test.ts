@@ -7,6 +7,7 @@ import {
   openTaskHref,
   roundHref,
   roundRef,
+  undoneHref,
   DEFAULT_STATES,
   narrowsBoard,
   taskApiQuery,
@@ -304,5 +305,13 @@ describe("roundHref", () => {
 
   it("encodes the uid, which is opaque", () => {
     expect(roundHref("/app/groups/g1?task=t1", "a?b")).toBe("/app/groups/g1?task=t1&round=a%3Fb");
+  });
+});
+
+describe("undoneHref", () => {
+  it("reports the undo on the task's own link, filter and all", () => {
+    expect(undoneHref("/app/groups/g1?task=t1&sort=name")).toBe(
+      "/app/groups/g1?task=t1&sort=name&undone=1",
+    );
   });
 });

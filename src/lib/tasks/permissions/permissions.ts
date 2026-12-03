@@ -8,6 +8,7 @@
 
 import { isGroupAdmin } from "@/lib/groups/role/role";
 import { canRecordRound } from "@/lib/tasks/completions/completions.helpers";
+import type { TaskCompletion } from "@/lib/tasks/completions/completions.types";
 import type { Task } from "@/lib/tasks/tasks/tasks.types";
 
 /**
@@ -80,4 +81,32 @@ export function isUnclaimed(task: Task): boolean {
  */
 export function canClaimTask(task: Task): boolean {
   return isUnclaimed(task) && canRecordRound(task);
+}
+
+/**
+ * Whether the reader may take this round back.
+ *
+ * @param task The task the round belongs to, whose status is what refuses an
+ * archived one: an undo puts a task back to `TODO`, so the endpoint will not
+ * let one bring a retired task back onto the board.
+ * @param round The round in question.
+ * @param newestUid The newest round the task has recorded, which is the only
+ * one the endpoint takes back.
+ * @returns True for the member the round is attributed to and for any admin,
+ * which is the same pair the endpoint allows. A round attributed to nobody is
+ * an admin's alone, there being nothing to match the reader against.
+ */
+export function canUndoRound(
+  task: Task,
+  round: TaskCompletion,
+  newestUid: string | null,
+  myMemberUid: string | null,
+  myRole: string | undefined,
+): boolean {
+  if (task.status === "ARCHIVED") return false;
+  if (!round.uid || round.uid !== newestUid) return false;
+  if (isGroupAdmin(myRole)) return true;
+
+  const doer = round.attributedTo?.memberUid;
+  return Boolean(doer && myMemberUid && doer === myMemberUid);
 }

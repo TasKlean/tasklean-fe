@@ -53,7 +53,21 @@ describe("TaskRow", () => {
     row({ nextDueDate: "2026-03-11T18:00:00" });
 
     expect(screen.getByText("11/3")).toBeInTheDocument();
-    expect(screen.getAllByText("Due tomorrow").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Due tomorrow/).length).toBeGreaterThan(0);
+  });
+
+  it("shows the hour instead of the date on a task due today", () => {
+    row({ nextDueDate: "2026-03-10T18:00:00" });
+
+    expect(screen.getByText("19:00")).toBeInTheDocument();
+    expect(screen.queryByText("10/3")).toBeNull();
+    expect(screen.getAllByText(/Due today/).length).toBeGreaterThan(0);
+  });
+
+  it("keeps the date on a task due today that nobody put a time on", () => {
+    row({ nextDueDate: "2026-03-10T22:59:00" });
+
+    expect(screen.getByText("10/3")).toBeInTheDocument();
   });
 
   it("dates one in another year with that year, which a yearly task needs", () => {

@@ -29,7 +29,8 @@ somebody can send, and **editing one is the panel's own state** rather than a UR
 Deleting is in the editor's footer and in **a row's own menu**, which the three dots open at a
 desk and a long press on a phone. **Completing is built**: one press records a round, a view off it
 takes the minutes, a note and a photo, and **the rounds already recorded are a list in the task's
-own facts**, each opening the round it names. **Skipping, claiming and archiving are built too**: a
+own facts**, each opening the round it names, and **the newest of them can be taken back**, from
+that round's own panel and from its row. **Skipping, claiming and archiving are built too**: a
 skip is a view off the Complete chevron taking a reason, a claim is the pool chip itself and a row
 in both menus, and archiving confirms in place in the task's footer and in both menus.
 
@@ -279,7 +280,8 @@ src/
                        the longer way and to the skip), complete-form/ (the
                        round's own view, + .labels), skip-form/ (the round
                        nobody did, + .labels), round-panel/ (round-panel and round-view: one
-                       recorded round, read), task-view/ (task-view, .helpers,
+                       recorded round, read), undo-round/ (the press that takes
+                       one back, in that panel and on the newest row), task-view/ (task-view, .helpers,
                        fact-card, fact-row, description-block,
                        history/ (history-list, a page at a time, and
                        history-row)) and
@@ -374,7 +376,7 @@ src/
                        theme-attribute.ts (client-safe)
     qr/                qr-code.ts (the encoder, server only) + types
     tasks/             tasks/ (the eight calls), tasks.types.ts,
-                       completions/ (the two writes and the two reads, the
+                       completions/ (the three writes and the two reads, the
                        types, and the words a round reads in), due/ (how a due
                        date reads),
                        names/ (the names a trail's picker offers, deleted tasks
@@ -384,8 +386,8 @@ src/
                        permissions/ (who may change one task),
                        recurrence/ (how often one comes back, in words),
                        status/ (where one has got to, in words),
-                       refusals/ (the 403 and the 404 a press runs into, and
-                       the four 409s a round does),
+                       refusals/ (the 403 and the 404 a press runs into, the
+                       four 409s a round does, and what refuses an undo),
                        view/ (the list-or-cards cookie),
                        write/ (form fields <-> the write body, and the due
                        date's two halves <-> one instant)
@@ -403,8 +405,8 @@ src/
                        me.types.ts), name/ (display name and initials)
     validation/        rules.ts (field-level Zod pieces), parse.ts, forms/ (one
                        <form>.schema.ts each, plus upload-request, audit-page,
-                       account-page, round-page and task-search, which no form
-                       posts),
+                       account-page, round-page, undo-round and task-search,
+                       which no form posts),
                        password/ (policy.ts, strength.ts), code-length.ts
   test/                msw.ts, server-only-stub.ts, password-policy-vectors.json
                        (mirrored from the backend, run by policy.contract.test.ts)
@@ -1020,7 +1022,8 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 - **A refused round says why.** `TASK_ROUND_ALREADY_AHEAD`,
   `TASK_INSTANCE_ALREADY_RECORDED`, `TASK_PHOTO_PROOF_REQUIRED`, `TASK_ARCHIVED` and
   `TASK_ROUND_NOT_DUE` are the five 409s `completionRefusalMessage` phrases, and a 403 is somebody
-  else's task. **The last of those is only reachable on a skip**, which `canSkipRound` heads off:
+  else's task. An undo has its own reader for its own four, `TASK_ARCHIVED` and
+  `TASK_COMPLETION_NOT_LATEST` among them. **The last of those is only reachable on a skip**, which `canSkipRound` heads off:
   early is allowed for a round that is done and refused for one nobody could have missed yet.
 - **The two Complete presses share one in-flight flag.** The header's and the footer's are two
   forms with two pending flags of their own, so `TaskReader` holds `recording` and hands each press
@@ -1054,7 +1057,9 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   `bg-secondary` where a delete's is `bg-destructive`. The footer's two questions are one row, so
   `asking` names which of them is up rather than whether one is, and each stands the other aside.
   **The panel stays open on the archived task**: the revalidated page redraws it with the Archived
-  pill and no Complete press, where a delete has to navigate out.
+  pill and no Complete press, where a delete has to navigate out. **It freezes the history too**:
+  an undo would put the task back to `TODO`, so the backend refuses one on an archived task and no
+  round of it draws an undo press.
 - **Claiming is every member's, and the pool chip is the press.** `POST /api/tasks/{uid}/claim`
   takes a task only while `assignedTo` is null, answering 409 `TASK_ALREADY_ASSIGNED` for one
   somebody already holds, the caller included, which `claimRefusalMessage` is the one place that
@@ -1080,7 +1085,10 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   when it was recorded and what it took the lower one, and the member and the chevron are centred
   down both, the chip `compact` like the board's own so a phone shows the circle alone. The marks
   are circles rather than bare glyphs, the digits carry no tone (a recorded round is never late),
-  and the whole row's `aria-label` spells all of it out.
+  and the whole row's `aria-label` spells all of it out. **The link is stretched over the row with
+  `after:inset-0`**, which is what lets the newest round carry an undo press beside it rather than
+  inside the anchor; the press and the chevron share one grid cell, so a row without one keeps the
+  chevron where every other row has it.
 - **`OutcomePill` is the one place a round's outcome is painted**, worn by a history row and by the
   round it opens, toned per outcome: Done `success-subtle`, Missed `destructive-subtle`, Skipped
   `muted`.
@@ -1091,12 +1099,31 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   which is the box that scrolls, and a task nobody has recorded draws nothing at all. **It is
   keyed on the count**, so a round recorded just now remounts it: the pages are state, and a
   revalidated page would otherwise never reach them.
-- **One round is `?round=`, and it is the only panel with nothing to press.** A round is a fact
+- **One round is `?round=`, and the one thing to do with it is take it back.** A round is a fact
   rather than a thing to change, so it lives in the URL where the editor does not: each row is a
   link, the panel survives a reload, and the way back to the task's facts is a link wearing the
   arrow. It is read by uid, because the round a link names may sit on a page the list never
   loaded, and a stale one opens the task rather than an error. `roundRef` reads the parameter and
   bounds it, reading nothing else into it.
+- **Undoing a round is the round panel's one press and the newest row's.** `DELETE
+  /api/task-completions/{uid}` puts the task's schedule back to that round and its status to
+  `TODO`, hands a repeating task back to its owner and **deletes the round's photo**, so it asks
+  first, in one sentence wherever it is drawn: "Undo this round? This cannot be undone." Neutral
+  rather than red, like Archive. `UndoRound` takes a `place` rather than being written twice, as
+  the Complete press takes a size, and the row's press is 36px, under the 44 floor as the claim
+  chip is.
+- **`canUndoRound` draws nothing where the endpoint would refuse.** An archived task refuses every
+  round, only the newest goes, and only the member it is attributed to or an admin may take it. A
+  round already undone is unreachable, its own URL answering 404. `undoRefusalMessage` phrases all
+  four refusals itself, in the endpoint's own order (archived before not-latest): the backend's
+  lines say chore, and its 404 is about the round rather than the task.
+- **The line an undo reports travels in the URL.** Every press that could hold it is gone by then,
+  the round panel having navigated away and the history list remounting on its own count, so
+  `?undone=1` is read into the panel's arriving notice and drawn in the reader's footer. The panel's
+  reset key carries the flag, so a press on the row seeds the line without an effect. It is
+  dateless: the round is gone, and the task's facts already say when it is next due. **The action
+  does not redirect**, like every other press here; the press navigates with `router.replace`,
+  since a round that is gone is not somewhere to go back to.
 - **The filter's states are worded by `statusLabel`**, off the status each one stands for, so a
   filter and the pill on the task it finds cannot say different things: To do, Completed,
   Archived. **The words are the backend's own constants**, so what a reader sees and what the
@@ -1263,6 +1290,11 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   phone the pills drop under the name, the assignee is its avatar alone, the menu's column is not
   drawn at all and the marks ride at the end of the pills. Measured at 360, 390, 768 and 1280:
   nothing scrolls sideways.
+- **A task due today shows the hour instead of the date, where somebody typed one.** Today's date
+  is the one thing a reader already knows, so the row's column reads `19:00` and the bubble says
+  which day. A task saved as a day alone is stored as 23:59, which `dueFields` is the one place
+  that reads back as no time at all, so the board and the form cannot disagree about whether a task
+  has one.
 - **The date is digits in a fixed slot, and the slot is kept on a task with no date**, so every
   name down a board starts on one line. It is the name's own size at `text-body-lg-strong`, so the
   date leads the row, and **it keeps the foreground colour whatever it says**: the tone
@@ -1333,8 +1365,9 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   a line that has the width: `longDate` in `time/day` spells the month out and adds the year only
   outside the one being read in, and `DUE_WORDS` tones the words where a row's pill tones a fill.
   **The nearest two days are named rather than dated**, as they are on a row, so it reads `Today`
-  or `Tomorrow` with the date itself behind it in the bubble; a task already late keeps its date,
-  which is how late it is. **The colour is the glance, never the whole message**: the state is in
+  or `Tomorrow`, with the hour beside the word where there is one and the date itself behind it in
+  the bubble; a task already late keeps its date, which is how late it is. Where the words are the
+  whole date already, the bubble names the axis instead, unless there is a time they do not say. **The colour is the glance, never the whole message**: the state is in
   the bubble and in an `sr-only` word before the date, so "Overdue 21 November" and "Due Today" are
   what a reader who cannot see the red hears. It sits beside the repeat and the photo mark, which
   already read as icon plus words.
@@ -1376,6 +1409,11 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   verdict against its clock rather than one worked out again here. The whole board is measured
   against one instant passed down from the page, so every row agrees and the browser hydrates to
   what the server drew.
+- **A named day carries what it is not saying in brackets.** `Overdue (21 Nov, 19:00)` and `Due
+  tomorrow (22 Nov, 19:00)`, where a dated one appends instead: `Due 28 Nov, 19:00`. Today needs no
+  date in its own brackets, the word being the day. The panel's pill is the one place a due date is
+  drawn with no bubble to put the rest in, so "Overdue" alone never said when, and `dueLabel` is
+  the one place all four are worded: the row's bubble and the card's are the same string.
 - **Five reads, run together and reported separately.** Only the board's own failure costs the
   reader anything they came for; a failed roster or label read costs a filter menu. The rows carry
   their own tags and assignee, so the category list is the only one a row needs.

@@ -17,6 +17,7 @@ import {
   getTaskHistory,
   ROUND_PAGE_SIZE,
   skipRound,
+  undoRound,
 } from "@/lib/tasks/completions/completions";
 
 const BASE = "http://api.test";
@@ -160,5 +161,36 @@ describe("getCompletion", () => {
     await getCompletion("a?b");
 
     expect(seen.url).toContain("/api/task-completions/a%3Fb");
+  });
+});
+
+describe("undoRound", () => {
+  it("deletes the round by its own uid", async () => {
+    const seen: { method?: string } = {};
+
+    server.use(
+      http.delete(`${BASE}/api/task-completions/c7`, ({ request }) => {
+        seen.method = request.method;
+
+        return HttpResponse.json({ success: true, message: "ok", data: { uid: "c7" } });
+      }),
+    );
+
+    await undoRound("c7");
+
+    expect(seen.method).toBe("DELETE");
+  });
+
+  it("lets the backend's refusal through", async () => {
+    server.use(
+      http.delete(`${BASE}/api/task-completions/c7`, () =>
+        HttpResponse.json(
+          { success: false, message: "Only the most recent entry can be undone", data: null },
+          { status: 409 },
+        ),
+      ),
+    );
+
+    await expect(undoRound("c7")).rejects.toThrow("Only the most recent entry");
   });
 });

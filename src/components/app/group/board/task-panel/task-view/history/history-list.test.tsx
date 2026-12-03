@@ -8,6 +8,18 @@ import type { RoundPage, RoundPageResult } from "@/lib/tasks/completions/complet
 
 const loadMore = vi.fn<(fields: { cursor: string }) => Promise<RoundPageResult>>();
 
+const undoRoundAction = vi.fn<
+  (groupUid: string, roundUid: string) => Promise<{ error: string | null }>
+>(async () => ({ error: null }));
+
+vi.mock("@/app/(app)/app/groups/[uid]/actions/actions", () => ({
+  undoRoundAction: (groupUid: string, roundUid: string) => undoRoundAction(groupUid, roundUid),
+}));
+
+const router = { replace: vi.fn() };
+
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
 const NOW = new Date("2026-03-10T11:00:00Z");
 
 const ZONE = "Europe/Ljubljana";
@@ -30,12 +42,15 @@ const FIRST: RoundPage = {
   total: 3,
 };
 
-function list(first: RoundPage = FIRST) {
+function list(first: RoundPage = FIRST, canUndoNewest = false) {
   return render(
     <HistoryList
       loadMore={loadMore}
       first={first}
       taskHref={TASK_HREF}
+      groupUid="g1"
+      canUndoNewest={canUndoNewest}
+      undoneHref={`${TASK_HREF}&undone=1`}
       now={NOW}
       timeZone={ZONE}
     />,
@@ -44,6 +59,9 @@ function list(first: RoundPage = FIRST) {
 
 beforeEach(() => {
   loadMore.mockReset();
+  undoRoundAction.mockClear();
+  undoRoundAction.mockImplementation(async () => ({ error: null }));
+  router.replace.mockClear();
 });
 
 describe("HistoryList", () => {
@@ -100,5 +118,61 @@ describe("HistoryList", () => {
 
     expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
     expect(screen.getByText("2 of 2 rounds")).toBeInTheDocument();
+  });
+});
+
+describe("HistoryList undo", () => {
+  it("offers it on the newest round alone", () => {
+    list(FIRST, true);
+
+    expect(screen.getAllByRole("button", { name: "Undo this round" })).toHaveLength(1);
+  });
+
+  it("offers it nowhere when the newest round is not the reader's to take back", () => {
+    list(FIRST, false);
+
+    expect(screen.queryByRole("button", { name: "Undo this round" })).toBeNull();
+  });
+
+  it("asks before undoing, and the row stands its own link aside", async () => {
+    list(FIRST, true);
+    await userEvent.click(screen.getByRole("button", { name: "Undo this round" }));
+
+    expect(screen.getByText("Undo this round? This cannot be undone.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Done/ })).toBeNull();
+    expect(undoRoundAction).not.toHaveBeenCalled();
+  });
+
+  it("takes the round back and lands on the task with the line", async () => {
+    list(FIRST, true);
+    await userEvent.click(screen.getByRole("button", { name: "Undo this round" }));
+    await userEvent.click(screen.getByRole("button", { name: "Undo it" }));
+
+    expect(undoRoundAction).toHaveBeenCalledWith("g1", "c9");
+    expect(router.replace).toHaveBeenCalledWith(`${TASK_HREF}&undone=1`);
+  });
+
+  it("keeps the question up with the refusal above it", async () => {
+    undoRoundAction.mockImplementation(async () => ({
+      error: "Only the newest round can be undone.",
+    }));
+    list(FIRST, true);
+    await userEvent.click(screen.getByRole("button", { name: "Undo this round" }));
+    await userEvent.click(screen.getByRole("button", { name: "Undo it" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Only the newest round can be undone.",
+    );
+    expect(screen.getByRole("button", { name: "Undo it" })).toBeInTheDocument();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("puts the row back on a cancel", async () => {
+    list(FIRST, true);
+    await userEvent.click(screen.getByRole("button", { name: "Undo this round" }));
+    await userEvent.click(screen.getByRole("button", { name: "Keep" }));
+
+    expect(screen.getByRole("link", { name: /Done/ })).toBeInTheDocument();
+    expect(undoRoundAction).not.toHaveBeenCalled();
   });
 });

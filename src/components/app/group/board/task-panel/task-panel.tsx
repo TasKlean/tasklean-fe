@@ -64,12 +64,19 @@ type TaskPanelProps = {
   canSkip: boolean;
   // False where the task is archived already, or is not the reader's.
   canArchive: boolean;
+  // True where `?undone=1` says a round was just taken back, which is how
+  // that line reaches the reader: the press that raised it has navigated.
+  undone: boolean;
   // The board's own path and filter, so the panel can name the task it saved
   // without a function crossing into the browser.
   path: string;
   query: TaskQuery;
   closeHref: string;
 };
+
+// What a round just taken back reports. The view that pressed it is gone by
+// then, so the line arrives in the URL rather than from a press.
+const UNDONE = "Undone. That round is open again.";
 
 /** Renders the task the URL names, as facts or as the form. */
 export function TaskPanel({
@@ -92,27 +99,31 @@ export function TaskPanel({
   doneFor,
   canSkip,
   canArchive,
+  undone,
   path,
   query,
   closeHref,
 }: Readonly<TaskPanelProps>) {
   const router = useRouter();
+  const arrived: PanelNotice | null = undone ? { tone: "success", text: UNDONE } : null;
   const [editing, setEditing] = useState(startEditing);
   const [completing, setCompleting] = useState(false);
   const [skipping, setSkipping] = useState(false);
-  const [notice, setNotice] = useState<PanelNotice | null>(null);
+  const [notice, setNotice] = useState<PanelNotice | null>(arrived);
 
   // The URL's own answer, kept so a change to it wins over the state left by
   // the task before it: Edit on a second row must open the second editor.
-  const [asked, setAsked] = useState(`${taskUid}:${startEditing}`);
-  const now = `${taskUid}:${startEditing}`;
+  const [asked, setAsked] = useState(`${taskUid}:${startEditing}:${undone}`);
+  const now = `${taskUid}:${startEditing}:${undone}`;
 
   if (now !== asked) {
     setAsked(now);
     setEditing(startEditing);
     setCompleting(false);
     setSkipping(false);
-    setNotice(null);
+    // The arriving line, where the URL carries one: a press on the newest row
+    // leaves this panel mounted, so the flag is the only thing that changed.
+    setNotice(arrived);
   }
 
   /** Puts the task's own URL back, where the editor was asked for by one. */

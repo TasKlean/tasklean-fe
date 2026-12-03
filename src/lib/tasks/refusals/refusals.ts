@@ -1,9 +1,10 @@
 /**
  * The refusals a task's own presses answer with. The two writes answer with
- * neither a code nor a line of their own; recording a round answers with both.
- * A 403 is the task not being the caller's to change, which is a narrower thing
- * than the group 403 `groups/unavailable` reads, and a 404 is a task somebody
- * else removed while this page was open.
+ * neither a code nor a line of their own; recording a round answers with both,
+ * and taking one back has four of its own. A 403 is the task not being the
+ * caller's to change, which is a narrower thing than the group 403
+ * `groups/unavailable` reads, and a 404 is a task somebody else removed while
+ * this page was open, or a round somebody else has already undone.
  *
  * Only called where those statuses can mean this: a read of the board bounces
  * on a group 403 long before either gets here.
@@ -20,6 +21,7 @@ const ALREADY_RECORDED = "TASK_INSTANCE_ALREADY_RECORDED";
 const PROOF_REQUIRED = "TASK_PHOTO_PROOF_REQUIRED";
 const ARCHIVED = "TASK_ARCHIVED";
 const ALREADY_ASSIGNED = "TASK_ALREADY_ASSIGNED";
+const NOT_LATEST = "TASK_COMPLETION_NOT_LATEST";
 const DUE_DATE_PAST = "TASK_DUE_DATE_PAST";
 
 // Said rather than echoed. Spring's own line for a denied expression is a
@@ -35,6 +37,14 @@ const GONE = "That task has been removed. Refresh to see what is left.";
 const GONE_MEMBER = "That member is not in this group any more.";
 
 const PAST_DUE_DATE = "A due date cannot be in the past.";
+
+// Said rather than echoed, as the round refusals are: the endpoint allows the
+// member a round is attributed to and any admin, which its own line omits.
+const NOT_YOURS_ROUND = "This round is not yours to undo. Whoever recorded it, or an admin, can.";
+
+// A 404 here is the round, not the task, so `taskGoneMessage` would blame the
+// wrong thing.
+const ROUND_GONE = "That round has already been undone. Refresh to see the history as it is now.";
 
 // The task and both member pickers all answer 404 carrying no code, so the
 // backend's own constants are the only thing telling them apart.
@@ -145,4 +155,33 @@ export function completionRefusalMessage(error: unknown): string | null {
   }
 
   return taskGoneMessage(error);
+}
+
+/**
+ * Phrases a round the backend would not take back.
+ *
+ * @returns The message, or null when the failure was something else. The
+ * archived case is read before the latest one because the endpoint judges them
+ * in that order: no round on a retired task can be undone, the newest
+ * included, since an undo would put the task back on the board.
+ */
+export function undoRefusalMessage(error: unknown): string | null {
+  if (!isApiError(error)) return null;
+
+  if (error.status === 403) return NOT_YOURS_ROUND;
+
+  if (error.status === 404) return ROUND_GONE;
+
+  if (error.status === 409) {
+    switch (error.code) {
+      case ARCHIVED:
+        return "This task is archived, so its history can no longer be changed.";
+      case NOT_LATEST:
+        return "Only the newest round can be undone. Refresh to see what has been recorded since.";
+      default:
+        return null;
+    }
+  }
+
+  return null;
 }

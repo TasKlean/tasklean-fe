@@ -3093,7 +3093,9 @@ why the press is neutral rather than red, why the confirm pill is `bg-secondary`
 is filled destructive, and why the question says what is lost ("It leaves the board for good")
 rather than borrowing the delete's wording. It sits in the panel's footer **and** in both menus,
 because retiring a task is a thing somebody does to a board they are tidying, from the row they
-are tidying it on.
+are tidying it on. **It now freezes the task's history too**: an undo puts a task back to `TODO`,
+so the backend refuses one on an archived task rather than letting a correction to its history
+bring it back onto every board as a side effect.
 
 **The footer holds two questions, so it names which one is up.** `asking` is
 `"archive" | "delete" | null` rather than a boolean, in the reader and in both menus: each question
@@ -3115,6 +3117,53 @@ and takes every pointer over the row, so `ClaimChip` has to be raised to be pres
 that cell opening the task: the menus' Claim row is the way in that keeps it. A refusal hangs off
 the chip as an `alert`, a row having no notice slot, and the bubble names its edge for the same
 reason a card's tooltips do.
+
+### Undoing a round, and where a line goes when the press is gone
+
+`DELETE /api/task-completions/{uid}` takes the newest round back: the row goes inactive, the task's
+`nextDueDate` returns to that round's own due date, the status returns to `TODO`, and a repeating
+task is handed back to its owner. **It also deletes the round's proof photo**, which is the part
+that does not come back, so the press asks first. One sentence, in both places and whatever the
+round carries: "Undo this round? This cannot be undone." A photo warning that only appeared
+sometimes would be a second string saying the same thing.
+
+**It is drawn where the reader is looking, which is two places.** The round's own panel gains a
+footer for it, and the newest row of the history carries one, so correcting a round just recorded
+does not cost a press to open it first. Everything else about the two is the same, so `UndoRound`
+takes a `place` rather than being written twice, exactly as the Complete press takes a size for the
+header and the footer.
+
+**That press is what made a history row a stretched link.** A row was one `<Link>`, and a button
+cannot live inside an anchor, so the row took the board row's own shape: the grid on a wrapper, the
+link over the whole of it with `after:inset-0`, the press a sibling raised to `z-10`. The press and
+the chevron share one grid cell, so a row without a press keeps the chevron exactly where every
+other row has it, and the question replaces the row's contents in a cell spanning the grid, which
+is why the row needs no second layout. It is 36px, under the app's 44 floor as the claim chip and
+the filter panel's pills are: a full-height press at the end of a history row pushes the member's
+own chip off a narrow phone.
+
+**The line it reports travels in the URL, because every press that could hold it is gone by then.**
+The round panel navigates away, and the history list is keyed on the round count, which an undo
+changes, so it remounts and loses any state of its own. `?undone=1` is read by the page into the
+panel's arriving notice, which the reader draws in its footer beside a refused delete, and the
+panel's key grows the flag so a press on the row seeds the line without an effect. The line is
+dateless on purpose: the round is gone by the time it is read, so naming its date would mean
+carrying the date through the URL, and the task's own facts are right there saying when it is next
+due.
+
+**The action does not redirect, like every other press on this screen.** The hrefs carrying the
+board's filter live in the panel, so the press navigates itself with `router.replace`: a round that
+is gone is not somewhere to go back to, and an action taking a path from the request is an open
+redirect waiting to happen.
+
+**Nothing is drawn where the endpoint would refuse.** `canUndoRound` is the one place that says so,
+and it mirrors the endpoint rather than guessing: an archived task refuses every round, only the
+newest goes, and only the member it is attributed to or an admin may take it. A round already
+undone is unreachable, its own URL answering 404. The refusals are still phrased, the backend
+staying the authority, and **all four are our own sentences**: its messages call a task a chore, and
+a 404 here is the round rather than the task, so `taskGoneMessage` would blame the wrong thing. They
+are read in the endpoint's own order, archived before not-latest, or a reader on a retired task
+would be told their round is not the newest.
 
 ### A pill says what it is on hover, and a field says what it is for
 
@@ -3190,6 +3239,18 @@ has not got, so below `sm` it drops under the heading: measured at 360, 390, 640
 nothing scrolls sideways and the board's filter panel, which clips horizontally, holds both of
 its own. The labels screen keeps the note it draws for a member: that one is a
 permission, not a description, and a reader has to meet it without going looking.
+
+**A due date says its hour, and where it says it depends on the room.** A task due at 19:00 is a
+different thing from one due by the end of that day, and the board drew neither differently: the
+pill said "Overdue" and nothing anywhere said when. So `dueLabel` now words the whole answer, with
+what a named day leaves out in brackets, and the panel's pill draws it as it stands, that pill
+being the one place a due date has no bubble behind it. A row's 56px column cannot hold a date and
+a time, so it drops the one a reader already knows: a task due today shows `19:00` and the bubble
+says which day, while any other day keeps its digits and puts the hour in the bubble. A card has
+the width for both, so it reads `Today, 19:00`. **The time only exists where somebody typed one**:
+a date saved on its own is stored as 23:59, and `dueFields` is already the one place that reads
+that back as blank, so the board asks it rather than comparing the string again and the form and
+the board cannot disagree.
 
 **A card spells the date out where a row cannot.** The row has a 56px column, so its date is
 digits with the wording in the bubble; a card has the whole width of a line, and the pill the date
@@ -3465,7 +3526,7 @@ The full catalog is the spec. This is what a _client_ needs that the spec can't 
 | Groups            | `/api/groups`                  | `GET /mine` is the one to build on: it returns `myRole`, `memberCount` and `dateJoined` per group, takes `q`, a repeatable `role` and a `sort`, and refuses an unknown value with a `400`. `GET /{uid}` carries the first two as well. `POST /join` takes `{ inviteCode }`. `POST /{uid}/invite-code` rotates and **invalidates every outstanding invite**. `inviteCode` is sent only to that group's admin. |
 | Group members     | `/api/group-members`           | The roster is `GET /api/groups/{uid}/members`, not here: `?groupId=` is gone. Addressed by the membership's own `uid`. Role change is `PATCH /{memberUid}/role` with `{ role }` in the **body**. `DELETE /{memberUid}` is both "remove" and "leave". `POST` is SUPER_ADMIN-only platform tooling, so a group admin cannot add anyone. |
 | Tasks             | `/api/tasks`                   | `GET` needs `?groupId=`. Addressed by `uid`. Creating one requires `groupId`, `createdById` (a GroupMember id), `name`, `status`. `priority` was required and is not any more. |
-| Task completions  | `/api/task-completions`        | `GET` needs `?taskId=`, or `/member/{groupMemberId}`. Addressed by `uid`: `GET /{uid}` reads one round and `DELETE /{uid}` undoes it, refusing anything but the newest with a `409 TASK_COMPLETION_NOT_LATEST` and a round that is not the caller's with a `403`. The spec documents neither of those two statuses. |
+| Task completions  | `/api/task-completions`        | `GET` needs `?taskId=`, or `/member/{groupMemberId}`. Addressed by `uid`: `GET /{uid}` reads one round and `DELETE /{uid}` undoes it, putting the task's schedule back and deleting the round's photo. It refuses a round on an archived task with a `409 TASK_ARCHIVED`, checked first, anything but the newest with a `409 TASK_COMPLETION_NOT_LATEST`, a round that is not the caller's with a `403`, and one already undone with a `404`. The spec documents none of those three statuses. |
 | Categories / Tags | `/api/categories`, `/api/tags` | Listed from the group's path, addressed by their own `uid`. Duplicate name in a group is a `409`. |
 | Notifications     | `/api/notifications`           | Read-only plus `PATCH /{id}/read`. All GETs need `?userId=`. `/unread/count` is cheap enough to poll for a badge. |
 | User settings     | `/api/user-settings`           | The caller's own theme and language. `GET` answers the defaults (`SYSTEM`, `EN`) when nothing was saved, so there is no empty state. `PUT` is a **full replace** and `@NotNull` on both fields, so a screen editing one sends the other back unchanged. |

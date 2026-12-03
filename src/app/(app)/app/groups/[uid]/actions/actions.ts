@@ -15,7 +15,12 @@ import { revalidatePath } from "next/cache";
 import { actionFailureMessage } from "@/lib/api/action-failure/action-failure";
 import { labelNameTakenMessage } from "@/lib/labels/refusals/refusals";
 import { createTag } from "@/lib/labels/tags/tags";
-import { completeTask, getTaskHistory, skipRound } from "@/lib/tasks/completions/completions";
+import {
+  completeTask,
+  getTaskHistory,
+  skipRound,
+  undoRound,
+} from "@/lib/tasks/completions/completions";
 import { recordedLine } from "@/lib/tasks/completions/completions.helpers";
 import type { RoundPageResult } from "@/lib/tasks/completions/completions.types";
 import {
@@ -23,6 +28,7 @@ import {
   completionRefusalMessage,
   taskFieldRefusal,
   taskRefusalMessage,
+  undoRefusalMessage,
 } from "@/lib/tasks/refusals/refusals";
 import {
   archiveTask,
@@ -44,6 +50,7 @@ import {
   type SkipRoundErrors,
 } from "@/lib/validation/forms/skip-round.schema/skip-round.schema";
 import { parseCreateTag } from "@/lib/validation/forms/tag.schema/tag.schema";
+import { parseUndoRound } from "@/lib/validation/forms/undo-round.schema/undo-round.schema";
 import {
   echoTask,
   parseCreateTaskTarget,
@@ -304,6 +311,31 @@ export async function archiveTaskAction(
     await archiveTask(target.values.taskUid);
   } catch (error) {
     return { error: taskRefusalMessage(error) ?? actionFailureMessage(error) };
+  }
+
+  revalidateBoard(target.values.groupUid);
+  return { error: null };
+}
+
+/**
+ * Takes one recorded round back.
+ *
+ * @param groupUid The group whose board is redrawn, the undo putting the task
+ * back to `TODO` and onto it.
+ * @param roundUid The round itself, which is what the endpoint addresses.
+ * @returns The refusal, or nothing at all. Like every other press here it
+ * does not redirect: the hrefs carrying the board's filter live in the panel,
+ * so the press navigates itself.
+ */
+export async function undoRoundAction(groupUid: string, roundUid: string): Promise<TaskPressState> {
+  const target = parseUndoRound({ groupUid, roundUid });
+
+  if (!target.ok) return { error: "That round could not be found." };
+
+  try {
+    await undoRound(target.values.roundUid);
+  } catch (error) {
+    return { error: undoRefusalMessage(error) ?? actionFailureMessage(error) };
   }
 
   revalidateBoard(target.values.groupUid);

@@ -25,6 +25,13 @@ type HistoryListProps = {
   first: RoundPage;
   // The task's own link, which every row hangs its own `round=` off.
   taskHref: string;
+  groupUid: string;
+  // False where even the newest round cannot be taken back: an archived task,
+  // or a round that is not the reader's. No other row ever draws the press,
+  // the endpoint taking the newest one alone.
+  canUndoNewest: boolean;
+  // The task's own link carrying the flag an undo reports with.
+  undoneHref: string;
   now: Date;
   timeZone: string;
 };
@@ -41,6 +48,9 @@ export function HistoryList({
   loadMore,
   first,
   taskHref,
+  groupUid,
+  canUndoNewest,
+  undoneHref,
   now,
   timeZone,
 }: Readonly<HistoryListProps>) {
@@ -81,12 +91,17 @@ export function HistoryList({
       </h3>
 
       <div className="gap-space-sm flex flex-col">
-        {rounds.map((round) =>
+        {rounds.map((round, index) =>
           round.uid ? (
             <HistoryRow
               key={round.uid}
               round={round}
               href={roundHref(taskHref, round.uid)}
+              groupUid={groupUid}
+              // The first row of the first page is the newest round the task
+              // has, later pages being appended after it.
+              undoUid={canUndoNewest && index === 0 ? round.uid : null}
+              undoneHref={undoneHref}
               now={now}
               timeZone={timeZone}
             />

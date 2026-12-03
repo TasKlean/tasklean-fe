@@ -28,7 +28,7 @@ const ZONE = "Europe/Ljubljana";
 const QUERY = taskQuery({});
 const CLOSE = "/app/groups/g1";
 
-function panel(view: React.ReactNode | null, startEditing = false) {
+function panel(view: React.ReactNode | null, startEditing = false, undone = false) {
   return (
     <TaskPanel
       view={view}
@@ -50,6 +50,7 @@ function panel(view: React.ReactNode | null, startEditing = false) {
       doneFor={null}
       canSkip
       canArchive
+      undone={undone}
       path={CLOSE}
       query={QUERY}
       closeHref={CLOSE}
@@ -134,5 +135,27 @@ describe("TaskPanel", () => {
 
     expect(screen.getByText("Every week")).toBeVisible();
     expect(router.push).not.toHaveBeenCalled();
+  });
+});
+
+describe("TaskPanel after an undo", () => {
+  it("draws the line the URL carried, the press that raised it being gone", () => {
+    render(panel(<p>Facts</p>, false, true));
+
+    expect(screen.getByRole("status")).toHaveTextContent("Undone. That round is open again.");
+  });
+
+  it("says nothing where the URL does not", () => {
+    render(panel(<p>Facts</p>));
+
+    expect(screen.queryByText("Undone. That round is open again.")).toBeNull();
+  });
+
+  it("picks the line up on a press that leaves it mounted", () => {
+    const { rerender } = render(panel(<p>Facts</p>));
+
+    rerender(panel(<p>Facts</p>, false, true));
+
+    expect(screen.getByRole("status")).toHaveTextContent("Undone. That round is open again.");
   });
 });

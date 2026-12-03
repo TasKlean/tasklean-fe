@@ -37,6 +37,11 @@ export const NEW_TASK = "new";
 // navigation in the URL, exactly as `?task=new` does.
 export const EDIT_TASK = "1";
 
+// What `?undone=` carries, there being one thing to say with it. The line a
+// round reports has to cross a navigation, so it travels in the URL as the
+// request to edit does.
+export const UNDONE_ROUND = "1";
+
 export const DEFAULT_SORT: TaskSort = "due-asc";
 
 // What the endpoint answers when no status is sent, so writing it would be
@@ -260,6 +265,18 @@ export function roundRef(value: string): string | null {
  */
 export function roundHref(taskHref: string, uid: string): string {
   return `${taskHref}&round=${encodeURIComponent(uid)}`;
+}
+
+/**
+ * Builds the URL that reports a round just taken back.
+ *
+ * @param taskHref The task's own link, which the round was read beside.
+ * @returns That link plus `undone=1`. The press that raised the line is gone
+ * by the time it is read: the round's panel has navigated away and the history
+ * list remounts on its own count, so neither could hold it.
+ */
+export function undoneHref(taskHref: string): string {
+  return `${taskHref}&undone=${UNDONE_ROUND}`;
 }
 
 /**

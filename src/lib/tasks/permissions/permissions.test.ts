@@ -4,8 +4,10 @@ import {
   canArchiveTask,
   canClaimTask,
   canEditTask,
+  canUndoRound,
   isUnclaimed,
 } from "@/lib/tasks/permissions/permissions";
+import type { TaskCompletion } from "@/lib/tasks/completions/completions.types";
 import type { Task } from "@/lib/tasks/tasks/tasks.types";
 
 const MINE = "member-1";
@@ -94,5 +96,40 @@ describe("assignedElsewhere", () => {
 
   it("blocks a reader whose own membership is unknown, where every assignee is somebody else", () => {
     expect(assignedElsewhere(task({ assignedTo: { memberUid: THEIRS } }), null)).toBe(true);
+  });
+});
+
+describe("canUndoRound", () => {
+  const mine: TaskCompletion = { uid: "c9", attributedTo: { memberUid: MINE } };
+  const theirs: TaskCompletion = { uid: "c9", attributedTo: { memberUid: THEIRS } };
+
+  it("lets the member it is attributed to take the newest round back", () => {
+    expect(canUndoRound(task(), mine, "c9", MINE, "GROUP_MEMBER")).toBe(true);
+  });
+
+  it("lets an admin take back a round that is somebody else's", () => {
+    expect(canUndoRound(task(), theirs, "c9", MINE, "GROUP_ADMIN")).toBe(true);
+  });
+
+  it("refuses a member a round that is not theirs", () => {
+    expect(canUndoRound(task(), theirs, "c9", MINE, "GROUP_MEMBER")).toBe(false);
+  });
+
+  it("refuses every round on an archived task, the newest included", () => {
+    expect(canUndoRound(task({ status: "ARCHIVED" }), mine, "c9", MINE, "GROUP_ADMIN")).toBe(false);
+  });
+
+  it("refuses a round that is not the newest", () => {
+    expect(canUndoRound(task(), mine, "c10", MINE, "GROUP_ADMIN")).toBe(false);
+  });
+
+  it("refuses a round the payload did not name", () => {
+    expect(
+      canUndoRound(task(), { attributedTo: { memberUid: MINE } }, null, MINE, "GROUP_ADMIN"),
+    ).toBe(false);
+  });
+
+  it("refuses a member a round attributed to nobody", () => {
+    expect(canUndoRound(task(), { uid: "c9" }, "c9", MINE, "GROUP_MEMBER")).toBe(false);
   });
 });

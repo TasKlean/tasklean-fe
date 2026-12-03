@@ -7,6 +7,7 @@ import {
   taskFieldRefusal,
   taskNotYoursMessage,
   taskRefusalMessage,
+  undoRefusalMessage,
 } from "@/lib/tasks/refusals/refusals";
 
 describe("taskNotYoursMessage", () => {
@@ -145,5 +146,44 @@ describe("claimRefusalMessage", () => {
 
   it("passes anything that is not a refusal of ours", () => {
     expect(claimRefusalMessage(new Error("offline"))).toBeNull();
+  });
+});
+
+describe("undoRefusalMessage", () => {
+  it("says an archived task's history cannot be changed", () => {
+    expect(
+      undoRefusalMessage(
+        new ApiError(409, "An entry on an archived chore cannot be undone", null, "TASK_ARCHIVED"),
+      ),
+    ).toBe("This task is archived, so its history can no longer be changed.");
+  });
+
+  it("reads archived before not-latest, as the endpoint judges them", () => {
+    const archived = new ApiError(409, "nope", null, "TASK_ARCHIVED");
+
+    expect(undoRefusalMessage(archived)).not.toContain("newest");
+  });
+
+  it("says only the newest round goes", () => {
+    expect(undoRefusalMessage(new ApiError(409, "nope", null, "TASK_COMPLETION_NOT_LATEST"))).toBe(
+      "Only the newest round can be undone. Refresh to see what has been recorded since.",
+    );
+  });
+
+  it("names who may undo one, which the backend's own line does not", () => {
+    expect(undoRefusalMessage(new ApiError(403, "Access denied"))).toBe(
+      "This round is not yours to undo. Whoever recorded it, or an admin, can.",
+    );
+  });
+
+  it("blames the round for a 404, never the task", () => {
+    expect(undoRefusalMessage(new ApiError(404, "Task completion not found"))).toBe(
+      "That round has already been undone. Refresh to see the history as it is now.",
+    );
+  });
+
+  it("leaves a 409 it has no words for to the generic line", () => {
+    expect(undoRefusalMessage(new ApiError(409, "nope"))).toBeNull();
+    expect(undoRefusalMessage(new ApiError(500, "boom"))).toBeNull();
   });
 });

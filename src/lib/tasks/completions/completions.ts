@@ -1,7 +1,8 @@
 /**
- * Recording a round of a task. The call is one press and the rules behind it
- * are the backend's: an unassigned task is claimed by whoever records it, a
- * round that is not due yet is refused, and so is a second one.
+ * Recording a round of a task, reading what was recorded, and taking the
+ * newest one back. The rules behind each are the backend's: an unassigned task
+ * is claimed by whoever records it, a round that is not due yet is refused, so
+ * is a second one, and only the newest may be undone.
  */
 
 import "server-only";
@@ -71,6 +72,19 @@ export async function getTaskHistory(uid: string, cursor?: string): Promise<Roun
     nextCursor: page.nextCursor ?? null,
     total: page.total ?? 0,
   };
+}
+
+/**
+ * Takes one recorded round back, putting the task's schedule where it was.
+ *
+ * @param uid The round's own uid. Only the newest may go, and none at all on
+ * an archived task, which the backend judges in that order.
+ * @returns The round as it was, carrying the task's state after the undo.
+ */
+export async function undoRound(uid: string): Promise<TaskCompletion> {
+  return serverApi<TaskCompletion>(`/api/task-completions/${encodeURIComponent(uid)}`, {
+    method: "DELETE",
+  });
 }
 
 /**

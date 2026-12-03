@@ -181,7 +181,7 @@ export function TaskCard({
             then how often it comes back and whether it is photographed. */}
         <span className={FACTS}>
           {due ? (
-            <Tooltip text={due.tone === "later" ? "Due date" : due.title} place="above-start">
+            <Tooltip text={due.title} place="above-start">
               <span className={`${FACT} ${DUE_WORDS[due.tone]}`}>
                 <CalendarClock className="size-3.5 shrink-0" aria-hidden />
                 {/* The colour says it at a glance and this says it outright,
