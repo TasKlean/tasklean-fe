@@ -13,6 +13,7 @@ import {
   PRIORITY_FOR_TOKEN,
   SORT_FOR_TOKEN,
   STATUS_FOR_STATE,
+  TASK_PAGE_SIZES,
   TASK_PRIORITIES,
   TASK_SORTS,
   TASK_STATES,
@@ -43,6 +44,10 @@ export const EDIT_TASK = "1";
 export const UNDONE_ROUND = "1";
 
 export const DEFAULT_SORT: TaskSort = "due-asc";
+
+// The endpoint's own default, so an untouched board asks for nothing and the
+// bare path is what a reader lands on.
+export const DEFAULT_PAGE_SIZE = 20;
 
 // What the endpoint answers when no status is sent, so writing it would be
 // writing the default: the board opens on the tasks still waiting to be done.
@@ -134,6 +139,7 @@ export function taskQuery(params: TaskSearchParams): TaskQuery {
   const states = TASK_STATES.filter((state) => askedStates.has(state));
   const askedPriority = new Set(many(params.priority));
   const page = Number(one(params.page));
+  const size = Number(one(params.size));
 
   return {
     q: one(params.q).trim().slice(0, QUERY_MAX_LENGTH),
@@ -145,6 +151,7 @@ export function taskQuery(params: TaskSearchParams): TaskQuery {
     overdue: one(params.overdue) === "1",
     sort: TASK_SORTS.find((known) => known === one(params.sort)) ?? DEFAULT_SORT,
     page: Number.isInteger(page) && page > 1 ? page : 1,
+    size: TASK_PAGE_SIZES.find((known) => known === size) ?? DEFAULT_PAGE_SIZE,
   };
 }
 
@@ -169,6 +176,7 @@ export function taskQueryParams(query: TaskQuery): URLSearchParams {
   if (query.overdue) params.set("overdue", "1");
   if (query.sort !== DEFAULT_SORT) params.set("sort", query.sort);
   if (query.page > 1) params.set("page", String(query.page));
+  if (query.size !== DEFAULT_PAGE_SIZE) params.set("size", String(query.size));
 
   return params;
 }
@@ -207,6 +215,7 @@ export function taskApiQuery(
   if (query.sort !== DEFAULT_SORT) params.sort = SORT_FOR_TOKEN[query.sort];
   // Zero-based on the wire, one-based everywhere a reader can see it.
   if (query.page > 1) params.page = query.page - 1;
+  if (query.size !== DEFAULT_PAGE_SIZE) params.size = query.size;
 
   return params;
 }
@@ -224,6 +233,19 @@ export function taskApiQuery(
 export function boardHref(path: string, query: TaskQuery, change: Partial<TaskQuery>): string {
   const page = change.page ?? 1;
   const params = taskQueryParams({ ...query, ...change, page });
+
+  return params.size === 0 ? path : `${path}?${params}`;
+}
+
+/**
+ * Builds the URL that takes every filter off the board.
+ *
+ * @returns The path carrying the search and the page size alone. The search has
+ * its own box, where a reader can see it and clear it, and a page size narrows
+ * nothing: a press that says "clear filters" must not quietly resize the board.
+ */
+export function clearFiltersHref(path: string, query: TaskQuery): string {
+  const params = taskQueryParams({ ...taskQuery({}), q: query.q, size: query.size });
 
   return params.size === 0 ? path : `${path}?${params}`;
 }

@@ -35,6 +35,7 @@ function query(overrides: Partial<TaskQuery> = {}): TaskQuery {
     overdue: false,
     sort: "due-asc",
     page: 1,
+    size: 20,
     ...overrides,
   };
 }
@@ -162,6 +163,26 @@ describe("FilterPanel", () => {
     expect(container.querySelector("input[name=q]")).toHaveAttribute("value", "floor");
   });
 
+  it("carries the page size, which the submit would otherwise read as the default", async () => {
+    const { container } = await open({ size: 50 });
+
+    expect(container.querySelector("input[name=size]")).toHaveAttribute("value", "50");
+  });
+
+  it("carries no size while it is the default, which the endpoint applies anyway", async () => {
+    const { container } = await open();
+
+    expect(container.querySelector("input[name=size]")).toBeNull();
+  });
+
+  it("keeps the size through an apply, a filter being no reason to resize", async () => {
+    await open({ size: 50 });
+    await userEvent.click(screen.getByRole("checkbox", { name: "Low" }));
+    await userEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    expect(push).toHaveBeenCalledExactlyOnceWith(`${PATH}?priority=low&size=50`);
+  });
+
   it("counts the axes it is holding back, leaving the search out", async () => {
     render(
       <FilterPanel
@@ -278,6 +299,15 @@ describe("FilterPanel", () => {
     expect(screen.getByRole("link", { name: "Clear filters" })).toHaveAttribute(
       "href",
       `${PATH}?q=floor`,
+    );
+  });
+
+  it("clears the filters without resizing the board", async () => {
+    await open({ size: 100, overdue: true });
+
+    expect(screen.getByRole("link", { name: "Clear filters" })).toHaveAttribute(
+      "href",
+      `${PATH}?size=100`,
     );
   });
 });

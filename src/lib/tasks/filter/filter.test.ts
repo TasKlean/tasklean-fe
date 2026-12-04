@@ -3,6 +3,7 @@ import {
   activeFilterCount,
   boardHref,
   carriedFields,
+  clearFiltersHref,
   editTaskHref,
   openTaskHref,
   roundHref,
@@ -29,6 +30,7 @@ function query(overrides: Partial<TaskQuery> = {}): TaskQuery {
     overdue: false,
     sort: "due-asc",
     page: 1,
+    size: 20,
     ...overrides,
   };
 }
@@ -75,6 +77,17 @@ describe("taskQuery", () => {
     expect(taskQuery({ q: "a".repeat(200) }).q).toHaveLength(100);
   });
 
+  it("opens at the endpoint's own page size, which is what no size means", () => {
+    expect(taskQuery({}).size).toBe(20);
+  });
+
+  it("keeps a size it offers and refuses one it does not", () => {
+    expect(taskQuery({ size: "50" }).size).toBe(50);
+    expect(taskQuery({ size: "37" }).size).toBe(20);
+    expect(taskQuery({ size: "5000" }).size).toBe(20);
+    expect(taskQuery({ size: "0" }).size).toBe(20);
+  });
+
   it("falls back to due soonest for a sort it does not know", () => {
     expect(taskQuery({ sort: "cheapest" }).sort).toBe("due-asc");
   });
@@ -119,6 +132,16 @@ describe("taskQueryParams", () => {
   });
 });
 
+describe("taskQueryParams, on the page size", () => {
+  it("writes nothing for the default, so an untouched board stays bare", () => {
+    expect(taskQueryParams(query()).toString()).toBe("");
+  });
+
+  it("writes any other size", () => {
+    expect(taskQueryParams(query({ size: 100 })).get("size")).toBe("100");
+  });
+});
+
 describe("taskApiQuery", () => {
   it("never sends assignedToUid and unassigned together, which is a 400", () => {
     for (const who of [{ kind: "me" }, { kind: "free" }, { kind: "member", memberUid: "m" }]) {
@@ -158,6 +181,14 @@ describe("taskApiQuery", () => {
 
   it("sends no page for the first one", () => {
     expect(taskApiQuery(query({ page: 1 }), MINE)).toEqual({});
+  });
+
+  it("sends no size for the default, so the endpoint applies its own", () => {
+    expect(taskApiQuery(query(), MINE).size).toBeUndefined();
+  });
+
+  it("sends a size the reader asked for", () => {
+    expect(taskApiQuery(query({ size: 50 }), MINE).size).toBe(50);
   });
 
   it("maps our tokens to the endpoint's enums", () => {
@@ -203,10 +234,32 @@ describe("boardHref", () => {
     expect(boardHref(PATH, query({ overdue: true }), { page: 3 })).toBe(`${PATH}?overdue=1&page=3`);
   });
 
+  it("keeps the size while sending a narrowed board back to the first page", () => {
+    expect(boardHref(PATH, query({ page: 4, size: 50 }), { overdue: true })).toBe(
+      `${PATH}?overdue=1&size=50`,
+    );
+  });
+
   it("keeps the axes it was not asked to change", () => {
     const href = boardHref(PATH, query({ q: "floor", sort: "name" }), { overdue: true });
 
     expect(href).toBe(`${PATH}?q=floor&overdue=1&sort=name`);
+  });
+});
+
+describe("clearFiltersHref", () => {
+  const PATH = "/app/groups/g1";
+
+  it("takes every filter off an otherwise untouched board", () => {
+    expect(clearFiltersHref(PATH, query({ overdue: true, sort: "name", page: 3 }))).toBe(PATH);
+  });
+
+  it("keeps the search, which has its own box to be cleared from", () => {
+    expect(clearFiltersHref(PATH, query({ q: "bins", priority: ["high"] }))).toBe(`${PATH}?q=bins`);
+  });
+
+  it("keeps the size, a press about filters having no business resizing the board", () => {
+    expect(clearFiltersHref(PATH, query({ size: 100, tagUid: "t-7" }))).toBe(`${PATH}?size=100`);
   });
 });
 
@@ -221,6 +274,10 @@ describe("carriedFields", () => {
       { name: "overdue", value: "1" },
       { name: "sort", value: "name" },
     ]);
+  });
+
+  it("carries the size, which the panel's own submit would otherwise default", () => {
+    expect(carriedFields(query({ size: 50 }))).toContainEqual({ name: "size", value: "50" });
   });
 
   it("carries one field per value of a repeated axis", () => {

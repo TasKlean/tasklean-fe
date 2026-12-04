@@ -2461,7 +2461,7 @@ open form at the head of each section is 250px of empty inputs above the thing a
 
 ### The board is read from the URL, and the backend answers all of it
 
-`/app/groups/[uid]` is the tasks. Nine parameters carry the whole of what it shows, so a narrowed
+`/app/groups/[uid]` is the tasks. Ten parameters carry the whole of what it shows, so a narrowed
 board is a link somebody can paste and a reload lands on the same screen. Nothing is filtered,
 ordered or paged in the browser, which is the opposite of what phase 5 originally planned: the
 endpoint took every axis in the end, so a client-side pass would only be a second, disagreeing
@@ -2473,6 +2473,43 @@ only state there is.
 for, and clearing the filters is a bare path. Two of the endpoint's refusals are headed off in
 `taskApiQuery` rather than discovered at runtime: `assignedToUid` with `unassigned` is a 400, which
 is why `?who=` is one field, and `CUSTOM` recurrence is refused, so it is not offered.
+
+**The page size is a URL axis, not a cookie like the layout.** A page number means nothing without
+the size it was counted at, so `?page=3` and `?size=50` are one coordinate and a link somebody sends
+has to carry both or show them different rows. That is the whole difference from the layout, which
+is a cookie precisely because it says nothing about which tasks are on screen. Four sizes are
+offered, 10, 20, 50 and 100: the endpoint binds `@Min(1) @Max(100)`, so a typed `?size=5000` is
+narrowed to the default rather than earning a 400, and the default is the endpoint's own 20, left
+off the URL so an untouched board stays at the bare path. The control is a dropdown of links, the
+shape the trail's menus and the stats window already run, so the server decides which size is on and
+JavaScript only opens the panel. **It opens upward**, being the last thing on the page: a panel
+dropping down from there opens past the end of the list, and a reader on a phone would have to
+scroll to the choice they just asked for. `PANEL_UP` is that anchor, composed from the same box as
+`PANEL` rather than layered over it, since two vertical anchors in one class list are settled by the
+stylesheet. **Changing it returns to the first page**, since page four of ten
+pages is not page four of two, which `boardHref` already did for every other axis.
+
+**Two presses had to be taught to keep it.** The panel's submit is read back through `taskQuery`, so
+an axis the form does not hold comes back as its default: the size rides along as a hidden field,
+exactly as the search does, or applying a filter would quietly resize the board. Its `Clear filters`
+link was the one place the board's URL was written by hand, which is now `clearFiltersHref`, keeping
+the search and the size and dropping the rest. Neither is a filter: one has its own box on the bar
+and the other hides nothing.
+
+**The total is said once, on the bar's rule, and the pager counts nothing.** `Showing 41 to 60 of 83
+tasks` was the pager's own line and it was three facts to read where a reader wanted one, so the
+count moved above the list as `83 tasks` in the smallest label the scale has, and the pager is the
+two steps and the size. It also retires the one reason the board read `size` off the response rather
+than from its own query: that number existed to spell the range honestly. A board that failed to
+load passes `null` rather than `0`, so an outage never reads as an empty household.
+
+**The pager's own pills are 32px**, under the app's 44px floor as a card's own halves are. This row
+is the last thing on the board and the least used thing on it, so at the bar's height it read as a
+second bar competing with the controls that matter. The height came down twice, 44 to 36 to 32, and
+the side padding went the other way on the second pass, 16px to 8 and back to 12: a pill shorter
+than it is wide reads as a pill, where the same height with 8px of padding reads as a tab. The
+chevrons are 14px. The rows the size dropdown opens stay at 44: a menu is where a choice is actually
+made, and those rows are the shared ones every other filter menu draws.
 
 **The controls are one bar, not a row of pills.** Six pills were built first and dropped: the row
 never fit a phone, and setting three things cost three page loads. One `Filter and sort` panel holds
@@ -3532,7 +3569,9 @@ That stretch is worked out by shifting a day off the month's own first, so no mo
 needed and February is clamped to its last day rather than overflowing into March. A range of the
 reader's own gets no trend at all: nothing it could be compared with has a name. A rise is coloured
 and a fall is not: fewer rounds than last week is not a failure, and red there would scold a
-household for a quiet week.
+household for a quiet week. The drift is drawn as well as said, `TrendingUp`, `TrendingDown` or a
+`Minus` for a window that matched the one before, and the arrow is `aria-hidden`: the chip's own
+sentence names the direction, so the mark is for the eye and would otherwise be read twice.
 
 **A title needs a number behind it.** Most minutes, Most rounds, Marathon, Quick draw and Climber are
 drawn only where somebody earned them: the two averages need a second round to average over, Quick
@@ -3562,7 +3601,8 @@ first, second, third. One worker alone draws a single 64px leader instead, which
 `Avatar` gained for the podium and now keeps for this.
 
 **The window is one control in two shapes, and the days are the way into your own.** Four presets as
-a segmented track measure some 380px, which a 360px phone has not got, so from `sm` they are that
+a segmented track measure some 340px, which a 360px phone has not got once the shell's gutter is
+paid, so from `sm` they are that
 track, the same shape the board's layout picker runs on, and below it they collapse into one
 dropdown naming the window it is on. A sideways-scrolling track was the alternative and was dropped:
 a reader would have had to drag a control to find a choice that was never hidden on a desk.
@@ -3579,6 +3619,14 @@ is what the mark on each bar means: an even split, at the share it works out to.
 list said the same thing a second time, and a reader who has understood the line does not need it
 twice. The (i) swaps to what the percentages are of where no split is worth marking, so the press
 always says something.
+
+**Every control on this screen is a 32px pill, under the app's 44px floor.** The track, the days
+pill and the figure toggle choose what the figures are read over; none of them changes anything
+about the household, so they belong beside the heading as chrome rather than competing with the
+cards for attention, which at the bar's own height they did. It is the same size and the same
+reasoning as the board's pager, and it is what brought four segments inside what a narrow screen
+can draw. The rows
+the phone's dropdown opens stay at 44, a menu being where the choice is actually made.
 
 **The look came from a mock, the palette did not.** The design was taken from a Stitch comp whose
 Material names map one to one onto tokens `globals.css` already defines, so the cards, the tiles and

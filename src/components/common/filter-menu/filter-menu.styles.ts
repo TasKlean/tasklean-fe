@@ -22,9 +22,18 @@ export const TRIGGER_ON = "bg-secondary text-secondary-foreground border-transpa
 
 // No horizontal anchor and no width: a 256px panel hanging off the left edge of
 // the right-hand pill runs off a 360px screen, so each menu names its own side,
-// and the one holding a form is wider than the ones holding rows.
-export const PANEL =
-  "bg-card border-border/60 shadow-level-3 py-space-xs absolute top-full z-30 mt-2 overflow-hidden rounded-xl border";
+// and the one holding a form is wider than the ones holding rows. The vertical
+// anchor is the one thing it does set, so the two directions are composed from
+// one box rather than layered: `top-full` beside `bottom-full` would be settled
+// by the stylesheet.
+const PANEL_BOX =
+  "bg-card border-border/60 shadow-level-3 py-space-xs absolute z-30 overflow-hidden rounded-xl border";
+
+export const PANEL = `${PANEL_BOX} top-full mt-2`;
+
+// The same panel above its trigger, for a control at the foot of the page,
+// where a panel dropping down opens past the end of what is on screen.
+export const PANEL_UP = `${PANEL_BOX} bottom-full mb-2`;
 
 export const ROW =
   "text-label-md gap-space-sm px-space-md flex min-h-11 w-full items-center transition-colors";

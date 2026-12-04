@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { RangePicker } from "@/components/app/group/stats/range-picker/range-picker";
@@ -72,5 +72,17 @@ describe("RangePicker", () => {
 
     const form = screen.getByRole("form", { name: "A window of your own" });
     expect(form.querySelector('input[name="by"]')).toBeNull();
+  });
+
+  it("closes the phone's dropdown on the window it was asked for", async () => {
+    render(<RangePicker path={PATH} filter={filter()} shown={SHOWN} />);
+    await userEvent.click(screen.getByRole("button", { name: /^Window:/ }));
+    const menu = screen.getByRole("list", { name: "Window" });
+    await userEvent.click(within(menu).getByRole("link", { name: "This month" }));
+
+    expect(screen.getByRole("button", { name: /^Window:/ })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
   });
 });

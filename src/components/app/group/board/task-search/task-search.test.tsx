@@ -27,6 +27,7 @@ function query(overrides: Partial<TaskQuery> = {}): TaskQuery {
     overdue: false,
     sort: "due-asc",
     page: 1,
+    size: 20,
     ...overrides,
   };
 }

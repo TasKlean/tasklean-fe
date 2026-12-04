@@ -22,6 +22,10 @@ export const TASK_SORTS = ["due-asc", "due-desc", "priority", "newest", "name"] 
 
 export type TaskSort = (typeof TASK_SORTS)[number];
 
+// How many rows a page holds. The endpoint takes 1 to 100 and anything outside
+// that is a 400, so the four on offer are also what a typed URL is held to.
+export const TASK_PAGE_SIZES = [10, 20, 50, 100] as const;
+
 // Who a task is for. `me` and `free` are the two the board answers without
 // naming anybody; anything else is a membership uid typed into the URL.
 export type TaskWho =
@@ -42,6 +46,8 @@ export type TaskQuery = {
   sort: TaskSort;
   // One-based, the way a reader counts. The wire counts from zero.
   page: number;
+  // Rows a page holds, which is one of `TASK_PAGE_SIZES` and nothing else.
+  size: number;
 };
 
 export const STATUS_FOR_STATE: Record<TaskState, readonly TaskStatus[]> = {
@@ -69,7 +75,7 @@ export const SORT_FOR_TOKEN: Record<TaskSort, string> = {
 export type TaskSearchParams = Record<string, string | string[] | undefined>;
 
 // The axes the filter panel offers, which is every field it holds plus the
-// order. `page` is not one: it moves nothing out of sight.
+// order. Neither `page` nor `size` is one: they move nothing out of sight.
 export type FilterAxis = "status" | "who" | "category" | "tag" | "priority" | "overdue" | "sort";
 
 /** Somebody the board can be narrowed to, in the roster's own order. */

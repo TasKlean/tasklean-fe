@@ -280,7 +280,9 @@ src/
                        chip as the press that takes an unheld task), task-menu
                        (view, claim, edit, archive and delete, + .types)) or
                        task-card (+ card-menu, the card's own, which the lanes
-                       to come will share), task-pager,
+                       to come will share), task-pager/ (+ page-size-menu,
+                       the rows a page holds, and .styles, the quieter pill
+                       both its controls wear),
                        task-panel/ (task-panel, the state the reader, the
                        editor and the round are picked by, + .types (the line a
                        press reports), task-reader, task-editor, delete-task,
@@ -326,7 +328,8 @@ src/
                        own), range-track (the four presets from sm),
                        range-menu (the same four as a dropdown below it) and
                        custom-range), stats-hero (+ hero-card, the shell all
-                       three wear), podium (+ lone-leader), share-list
+                       three wear, and trend-chip, which way the rounds went),
+                       podium (+ lone-leader), share-list
                        (+ share-row, former-block), title-cards, no-stats
       group/settings/  settings-section, group-preferences, group-notifications,
                        edit-group-form, invite-code (+ rotate-invite-code),
@@ -718,6 +721,9 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   at the right of its row opened a 246px grid off the screen. **One hanging off a narrow trigger
   also needs `w-max`**: an absolute box shrinks to fit the width its containing block offers, so
   `SwatchSelect`'s grid over a 44px circle came out one cell wide until it said otherwise. Measured.
+  **The vertical anchor is the one thing it does set**, so `PANEL` and `PANEL_UP` are composed from
+  one box: the board's page-size dropdown sits at the foot of the list and opens upward, with an up
+  chevron saying so.
 - **The two ways into a group are a bar on a phone and the title row on a desktop.** `AddGroup` is
   `hidden lg:flex`, `AddGroupBar` is `lg:hidden`. Each half of the bar is `flex-1 min-w-0` and
   **both carry the border**, colour apart. The list pays `pb-space-3xl` below `lg` so the bar clears
@@ -885,10 +891,10 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 - **The board has no heading of its own.** The rail's card carries the group's name, which is this
   screen's `h1`, and a second line saying what a board is told a reader nothing they came for.
 - **A group opens on its board, and the whole of what it shows is the URL.** `?q=`, `?status=`,
-  `?who=`, `?category=`, `?tag=`, `?priority=`, `?overdue=`, `?sort=` and `?page=`, so a filtered
-  board is a pasteable link and nothing is narrowed, ordered or paged on the client. `taskQuery`
-  reads them, `taskQueryParams` writes them and `taskApiQuery` is the one place they become the
-  endpoint's enums.
+  `?who=`, `?category=`, `?tag=`, `?priority=`, `?overdue=`, `?sort=`, `?page=` and `?size=`, so a
+  filtered board is a pasteable link and nothing is narrowed, ordered or paged on the client.
+  `taskQuery` reads them, `taskQueryParams` writes them and `taskApiQuery` is the one place they
+  become the endpoint's enums.
 - **Sending no status is what asks for the to-do list.** The endpoint reads an absent status as
   `TaskStatus.OPEN`, so the default is written as nothing at all rather than as the pair it stands
   for, and clearing the filters means a bare path. The menu offers three states, not four:
@@ -899,8 +905,15 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 - **A filter press returns to the first page.** `boardHref` resets `page` unless the page is what
   changed, since narrowing a board while reading page four otherwise lands on a page that no longer
   exists.
-- **Pages are one-based in the URL and zero-based on the wire**, and the pager counts rows from the
-  size the board answered with rather than from the backend's default written out again.
+- **Pages are one-based in the URL and zero-based on the wire**, and `?size=` is the rows one page
+  holds: 10, 20, 50 or 100, nothing else, since the endpoint refuses anything outside 1 to 100. The
+  default is the endpoint's own 20 and is left off the URL. **The pager is Previous and Next with
+  the size dropdown beside them**, at the right-hand end under the list, and a single page draws
+  the dropdown alone. **Its pills are 32px**, under the app's 44px floor as a card's halves are:
+  paging is the quietest thing on the board and at full height it read as a second bar. They carry
+  12px of side padding, wider than they are tall, so a short pill still reads as one. The rows the
+  dropdown opens keep the menu's own 44. **How many tasks the board holds is said once, on the
+  bar's own rule**, small and quiet above the list rather than under whatever the last page showed.
 - **The open task is `?task=`, and whether it is being edited is not.** The page reads the task by
   uid, so the panel is a link somebody can send, survives a reload and closes with an ordinary
   navigation. Read by uid rather than found in the page, because the filter or the page may not
@@ -1209,7 +1222,9 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   single flex row, the layout on the left and the search and the filter on the right. The grid's
   placement classes do nothing once it is a flex row, so the corners are written once with no
   `sm:` undoing them. Six pills across the top were tried and dropped: the row never fit a phone,
-  and a reader setting three things paid three page loads.
+  and a reader setting three things paid three page loads. **The count sits on the bar's bottom
+  rule**, `text-label-sm` and right-aligned, and a board that failed to load says nothing rather
+  than claiming none.
 - **The layout is one picker at every width: a pill that moves along a track of two.** The chosen
   one carries its name, the other is its icon alone with the name still read out, so the control
   fits a phone without becoming a second component. Two shapes were tried and the phone's
@@ -1470,6 +1485,9 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   keeping the household going now. The window's totals still include their work, so the visible
   percentages add to less than a hundred wherever somebody has left, which that block is what
   explains, and **the fair share is counted over the members who are still here**.
+- **The trend wears the way it went.** `TrendChip` marks it with a drifting arrow, up, down or a
+  bar for no change, beside the sentence that already says which. A rise is the one coloured chip on
+  the page; a fall is grey.
 - **The trend is the first thing given up.** The window before is a second read run in parallel and
   allowed to fail on its own, and it is offered only where the words can honestly name what it is
   measured against: last week, the week before, and for a month **the same stretch of the month
@@ -1493,7 +1511,11 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   which is the `md` avatar size's only caller.
 - **The window is one control in two shapes, and the days are the way into your own.** From `sm` the
   four presets are a segmented track, the same shape the board's layout picker runs on; below it
-  they collapse to one dropdown, four segments measuring some 380px and a phone not having it. Above
+  they collapse to one dropdown, four 32px segments measuring some 340px and a phone not having it
+  once the shell's gutter is paid. **Every control here is that 32px**, under the app's 44px floor
+  as the board's pager is: they pick what the figures are read over rather than doing anything to
+  the household, so the track, the days pill and the figure toggle read as chrome by the heading.
+  Above
   both sits a pill naming the days the window actually covers, which is the one thing a preset's
   name does not say, and **that pill is the custom window's own trigger**: a calendar and the dates
   are one press rather than a fifth segment. Both panels hang off the **control column** rather than

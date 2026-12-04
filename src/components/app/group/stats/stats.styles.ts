@@ -55,17 +55,22 @@ export const CHIP_ON =
 export const TRACK =
   "border-border/60 bg-card gap-1 w-fit max-w-full items-center rounded-full border p-0.5";
 
+// 32px rather than the app's 44px floor, as the board's pager is: these pick
+// what the figures are read over rather than doing anything to the household,
+// so they sit beside the heading as chrome rather than as the page's presses.
+// Wider than they are tall, or a short segment reads as a tab.
 export const SEGMENT =
-  "text-label-md px-space-md focus-visible:ring-ring flex min-h-11 items-center justify-center rounded-full whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none";
+  "text-label-md focus-visible:ring-ring flex min-h-8 items-center justify-center rounded-full px-3 whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none";
 
 // The fill a filter that is on wears everywhere else in the app.
 export const SEGMENT_ON = "bg-secondary text-secondary-foreground";
 
 export const SEGMENT_OFF = "text-muted-foreground hover:bg-muted hover:text-foreground";
 
-// The pill above the track, naming the days the window actually covers.
+// The pill above the track, naming the days the window actually covers. The
+// track's own height, so the control column reads as one control.
 export const PILL =
-  "text-label-md gap-space-xs px-space-md border-border/60 bg-card text-foreground hover:bg-muted focus-visible:ring-ring flex min-h-11 max-w-full items-center rounded-full border transition-colors focus-visible:ring-2 focus-visible:outline-none";
+  "text-label-md gap-space-xs border-border/60 bg-card text-foreground hover:bg-muted focus-visible:ring-ring flex min-h-8 max-w-full items-center rounded-full border px-3 transition-colors focus-visible:ring-2 focus-visible:outline-none";
 
 export const PILL_ON =
-  "text-label-md gap-space-xs px-space-md bg-secondary text-secondary-foreground focus-visible:ring-ring flex min-h-11 max-w-full items-center rounded-full border border-transparent transition-colors focus-visible:ring-2 focus-visible:outline-none";
+  "text-label-md gap-space-xs bg-secondary text-secondary-foreground focus-visible:ring-ring flex min-h-8 max-w-full items-center rounded-full border border-transparent px-3 transition-colors focus-visible:ring-2 focus-visible:outline-none";

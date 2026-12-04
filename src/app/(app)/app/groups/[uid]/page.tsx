@@ -167,6 +167,7 @@ export default async function GroupTasksPage({
         members={members}
         categories={labels}
         tags={tags}
+        totalTasks={failure ? null : (board.totalTasks ?? null)}
       />
 
       {failure ? (
@@ -192,12 +193,10 @@ export default async function GroupTasksPage({
             />
 
             <TaskPager
-              page={query.page}
+              path={path}
+              query={query}
               totalPages={board.totalPages ?? 1}
               totalTasks={board.totalTasks ?? 0}
-              shown={items.length}
-              size={board.size ?? 20}
-              hrefFor={(page) => boardHref(path, query, { page })}
             />
           </div>
 

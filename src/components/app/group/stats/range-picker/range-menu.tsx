@@ -33,7 +33,7 @@ const OWN_DAYS = "Your own days";
 
 /** Renders the pill and, open, a row per preset. */
 export function RangeMenu({ path, filter }: Readonly<RangeMenuProps>) {
-  const { open, toggle, root, trigger } = useDisclosure();
+  const { open, toggle, close, root, trigger } = useDisclosure();
   const name = filter.range ? RANGE_LABELS[filter.range] : OWN_DAYS;
 
   return (
@@ -60,6 +60,10 @@ export function RangeMenu({ path, filter }: Readonly<RangeMenuProps>) {
                 <Link
                   href={statsHref(path, { ...filter, range, from: "", to: "" })}
                   aria-current={on ? "true" : undefined}
+                  // A client navigation keeps this mounted, so the panel is
+                  // told to close rather than sitting over the window it just
+                  // asked for.
+                  onClick={close}
                   className={`${ROW} ${on ? ROW_ON : ROW_OFF}`}
                 >
                   {RANGE_LABELS[range]}

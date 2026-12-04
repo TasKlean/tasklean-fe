@@ -11,11 +11,11 @@ import { Clock, ListChecks, Trophy } from "lucide-react";
 import { LoneLeader } from "@/components/app/group/stats/podium/lone-leader";
 import { Podium } from "@/components/app/group/stats/podium/podium";
 import { HeroCard } from "@/components/app/group/stats/stats-hero/hero-card";
+import { TrendChip } from "@/components/app/group/stats/stats-hero/trend-chip";
 import {
   CAPTION,
   CHIP_ON,
   CHIP_SOFT,
-  CHIP_UP,
   FIGURE,
   UNIT,
 } from "@/components/app/group/stats/stats.styles";
@@ -64,11 +64,7 @@ export function StatsHero({ stats, table, titles, trend, by }: Readonly<StatsHer
         label="Rounds done"
         Icon={ListChecks}
         tile="bg-success-subtle text-success-subtle-foreground"
-        footer={
-          trend ? (
-            <span className={trend.direction === "up" ? CHIP_UP : CHIP_SOFT}>{trend.text}</span>
-          ) : null
-        }
+        footer={trend ? <TrendChip trend={trend} /> : null}
       >
         <p className="gap-space-xs flex items-baseline">
           <span className={FIGURE}>{stats.totalRounds}</span>

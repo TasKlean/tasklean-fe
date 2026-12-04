@@ -28,7 +28,13 @@ import {
   TRIGGER_QUIET,
 } from "@/components/common/filter-menu/filter-menu.styles";
 import { useDisclosure } from "@/hooks/use-disclosure/use-disclosure";
-import { activeFilterCount, boardHref, taskQuery } from "@/lib/tasks/filter/filter";
+import {
+  DEFAULT_PAGE_SIZE,
+  activeFilterCount,
+  boardHref,
+  clearFiltersHref,
+  taskQuery,
+} from "@/lib/tasks/filter/filter";
 import type {
   LabelChoice,
   TaskQuery,
@@ -126,17 +132,19 @@ export function FilterPanel({
               than being cleared by a press that says nothing about it. */}
           {query.q ? <input type="hidden" name="q" value={query.q} /> : null}
 
+          {/* The submit is read back through `taskQuery`, so an axis the form
+              does not hold comes back as its default and the size is lost. */}
+          {query.size === DEFAULT_PAGE_SIZE ? null : (
+            <input type="hidden" name="size" value={query.size} />
+          )}
+
           <div className={FIELDS}>
             <FilterFields query={query} members={members} categories={categories} tags={tags} />
           </div>
 
           <div className={FOOTER}>
             {count > 0 ? (
-              <Link
-                href={query.q ? `${path}?q=${encodeURIComponent(query.q)}` : path}
-                className={CLEAR}
-                onClick={close}
-              >
+              <Link href={clearFiltersHref(path, query)} className={CLEAR} onClick={close}>
                 <X className="size-4 shrink-0" aria-hidden />
                 Clear filters
               </Link>
