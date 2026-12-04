@@ -85,7 +85,7 @@ function sectionItems(uid: string, pathname: string, admin: boolean): CrumbItem[
       .map((item) => ({
         label: item.label,
         icon: item.icon,
-        href: item.soon ? undefined : item.href,
+        href: item.href,
         current: item.href === pathname,
       }))
   );

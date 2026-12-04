@@ -1233,8 +1233,11 @@ device, because that password is also what the backend re-authenticates with. A 
 has none to give and is confirmed by the session alone. Afterwards every session is gone, so the
 action clears our cookie and lands on `/login?deactivated=1`.
 
-Editing the profile is still **not built**: `PUT /api/users/{uid}` is a full replace that requires
-`email`, so a name change would be a rewrite of the record with whatever fields the form carried.
+**Editing the profile reposts the whole record, because `PUT /api/users/{uid}` is a full replace.**
+It requires `email`, which is not editable anywhere, so the form carries the stored address and the
+`photoUid` the account already holds and sends the record as it will then be. The subject comes off
+the session rather than the form: only the subject may write a picture, so an admin editing another
+account must omit the field.
 
 ### The theme is the account's, and the cookie is this browser's copy of it
 
@@ -1555,9 +1558,10 @@ list crumb is otherwise the only control in the header that offers Create and Jo
 other way first, and a test asserting `Join a group` was absent from the group crumb caught it.
 
 **The sections a crumb drops come from `navSections`, not a table of its own.** The rail already
-decides what a section is called, in what order, which three an admin gets and which is not built, so
-a second list would be a second place to forget. The trail filters out the way back, which is the
-rail's own affordance, and links no section the rail marks unbuilt.
+decides what a section is called, in what order and which three an admin gets, so a second list
+would be a second place to forget. The trail filters out the way back, which is the rail's own
+affordance, and links everything else: every section a group has is built, so neither the rail nor
+the trail carries a way to draw one that is not.
 
 **A crumb is keyed by its level.** A group's own page is both the group and its tasks, so those two
 crumbs carry the same href, and React reported duplicate keys on every group landing page. The href
@@ -1596,13 +1600,12 @@ and the thing just pressed is the one worth naming.
 the task pill at `flex-2` beside a `flex-1` pill holding the other two, so the thing the bar exists
 for takes two thirds. "Add task" is wider than a third of a 360px bar, so the pill never gives ground
 and the split measures 2.3:1 there, settling to 2.1:1 by 640px. Each control rests on `bg-muted` and
-turns `bg-secondary` while its panel is open. The task pill wears `bg-primary` even though it is
-disabled, the one place a dead control keeps a live colour: it is the single thing the bar exists
-for, its name still says "coming soon", and the alternative was a grey primary action that teaches
-the wrong shape.
+turns `bg-secondary` while its panel is open. The task pill wears `bg-primary` and is the one
+control here that is not a disclosure: it is a link to the board carrying `?task=new`, the single
+thing the bar exists for.
 
 **The bar's menu renders the same entries as the rail, from the same data.** `NavEntry` is the one
-place an entry becomes a link or a disabled promise, and the band declares where it goes on a phone
+place an entry becomes a link, and the band declares where it goes on a phone
 (`phone: "strip" | "menu"`) rather than the nav guessing from its position. The rail's copy of that
 band is `hidden lg:flex` and the bar is `lg:hidden`, so exactly one is ever in the accessibility
 tree.
@@ -1640,14 +1643,15 @@ Persisting it means a cookie read in the layout, the way the theme is painted, o
 read that flashes the wrong width on first paint. A rail that re-expands costs one press, where
 painting the wrong colour scheme costs more.
 
-**The unbuilt sections are listed as dead buttons, not hidden.** Each renders as a disabled control
-wearing a "Soon" chip, the answer the two-factor page already gives for email and text message. A
-reader can see the shape of what a group will hold, and no entry is ever a link into a 404. Adding
-each entry as its phase lands keeps the nav honest but says nothing about what is coming, and a nav
-that grows under you reads as instability.
-
-**Leaving a group is an entry with no href.** It is an action rather than a screen, so there will
-never be a route to point at, and `GroupNavItem.href` is optional for exactly that case.
+**Every entry in the rail navigates, so the shape for one that does not is gone.** While sections
+were still landing, an unbuilt one rendered as a disabled control wearing a "Soon" chip, which showed
+a reader what a group would hold and kept any entry from linking into a 404. All of them are built
+now, so `GroupNavItem` requires an `href`, `NavEntry` draws a link and nothing else, and the
+breadcrumb's own rows lost the matching dead branch: a flag with no producer is a branch nobody
+tests, and the next unbuilt section can have it back in the three lines it cost. Leaving a group is
+an action rather than a screen and was the other entry with nowhere to point, until it became a link
+to the roster's own band (`#leave-group`), which is the one screen that knows which membership is
+yours.
 
 **The pill is chrome rather than data.** `(app)/layout.tsx` reads `/api/groups/mine` for it and
 swallows every failure, so a backend outage costs the header its pill and never the page the reader
@@ -3727,8 +3731,8 @@ workaround **before** the feature depending on it gets built.
    `dateFrom` and `dateTo`, an actor being a **user** uid, a third namespace from the membership uid
    `entityRef` carries. `dateTo` is exclusive and both dates want an offset.
 9. ~~**No group photo upload.**~~ **Closed.** `GroupRequest.photoUid` names an upload and
-   `/api/uploads` signs one. The user's own `photoUrl` is still Google's URL and is not covered:
-   there is no `AVATAR` purpose, so changing a profile photo remains unbuildable.
+   `/api/uploads` signs one. A profile picture is covered too, by `USER_PHOTO`: an account carries
+   our `photoUid` or Google's `photoUrl`, never both, and clearing ours makes Google's reappear.
 10. ~~**A group's tasks, categories and tags cannot be listed from its uid.**~~ **Closed.** All
     three are uid-scoped now: `GET /api/groups/{uid}/categories`, `/tags` and `/tasks`. The two
     label lists are consumed and the board reads from `/api/tasks`. A **write** to a label carries no

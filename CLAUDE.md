@@ -51,8 +51,8 @@ in both menus, and archiving confirms in place in the task's footer and in both 
   `settings/{details,invite-code,delete}` are an admin's and redirect a member.
 - `labels` is the household's categories and tags, two sections on one screen. Both lists are
   everybody's and the presses are gated one at a time: a category is wholly an admin's, where any
-  member adds a tag and recolours one and only an admin renames or removes it. **Nothing in the
-  rail is a dead entry any more**, so `soon` on a nav item has no caller left.
+  member adds a tag and recolours one and only an admin renames or removes it. **Every entry in the
+  rail navigates**, so `NavEntry` draws a link and nothing else.
 
 **`/app/settings/activity` is the account's own trail**, last under Security: sign-ins, credential
 changes, two-factor and device events, newest first, a page of 20 behind a Load more press. The same
@@ -602,8 +602,8 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   neutral button it stays `text-muted-foreground`, which is why `ConfirmAction` is told its tone.
 - **A control that cannot be used yet stays a disabled button, with the reason beside it**, since
   prose where a button belongs reads as a stray notice. **Where there is no room beside it, the
-  reason goes in its name** ("coming soon"), as in the header, a narrow rail and the bottom bar. The
-  add-task button **keeps its brand colour while disabled**, being the one thing the bar exists for.
+  reason goes in its name** ("coming soon"), as in a group's preferences and notifications and the
+  invite's share press.
 
 ### Data and caching
 

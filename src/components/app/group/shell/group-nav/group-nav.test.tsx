@@ -68,10 +68,10 @@ describe("GroupNav", () => {
     expect(screen.getByRole("heading", { name: "Administration" })).toBeInTheDocument();
   });
 
-  it("leaves no dead entry behind, now that every section it names is built", () => {
+  it("navigates from every entry it draws, none of them a dead control", () => {
     render(<GroupNav uid="g1" collapsed={false} admin />);
 
-    expect(screen.queryAllByRole("button", { name: /coming soon/ })).toEqual([]);
+    expect(screen.queryAllByRole("button")).toEqual([]);
   });
 
   it("links the sections that are built", () => {
