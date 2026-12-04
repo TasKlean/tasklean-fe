@@ -10,6 +10,7 @@ import {
   Activity,
   ArrowLeft,
   Bell,
+  ChartColumn,
   CircleCheckBig,
   Cog,
   Info,
@@ -100,6 +101,7 @@ function openArea(group: string, pathname: string, admin: boolean): GroupNavSect
       // The group's own path: tasks are what a group is for, so they are
       // what opening one shows, and the overview has a route of its own.
       { href: group, label: "Tasks", icon: CircleCheckBig },
+      { href: `${group}/stats`, label: "Stats", icon: ChartColumn },
       { href: `${group}/labels`, label: "Labels", icon: Tags },
     ],
   };

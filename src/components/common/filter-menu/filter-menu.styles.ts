@@ -1,7 +1,8 @@
 /**
- * The paint a trail's filter menus share: the pill that opens one, the panel it
- * drops and the rows inside it. One file, because the panels are the same box
- * swapped for each other, so a row in any of them has to measure the same.
+ * The paint a filtered list's menus share: the pill that opens one, the panel
+ * it drops, the rows inside it and the two days a range of the reader's own is
+ * typed into. One file, because the panels are the same box swapped for each
+ * other, so a row in any of them has to measure the same.
  */
 
 // Full width on a phone, where the two menus split the row between them, so a
@@ -38,3 +39,11 @@ export const DRILL =
   "text-muted-foreground hover:bg-muted hover:text-foreground flex min-h-11 w-11 shrink-0 items-center justify-center transition-colors";
 
 export const DIVIDER = "bg-border/60 my-space-xs h-px";
+
+export const DAY_FIELD =
+  "text-body-md bg-muted text-foreground focus-visible:ring-ring px-space-sm min-h-11 w-full rounded-md focus-visible:ring-2 focus-visible:outline-none";
+
+export const DAY_LABEL = "text-label-sm text-muted-foreground gap-space-xs flex flex-col";
+
+export const APPLY =
+  "text-label-md px-space-md bg-primary text-primary-foreground hover:bg-primary/90 min-h-11 w-full rounded-full transition-colors";

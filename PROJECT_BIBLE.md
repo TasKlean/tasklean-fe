@@ -3473,6 +3473,118 @@ keeps the fixed box. The catch is in the spec and was measured rather than assum
 **`rows` stops applying**, so an empty description collapsed from 94px to 50px, a single line where a
 multi-line field should be. `min-h-24` is the floor that fixes it, landing an empty field at 96px.
 
+### The share is one read, and the window is a token in the URL
+
+`GET /api/groups/{uid}/task-stats` answers with every active member, a former one who did something
+in the window, and the totals, sorted by minutes and then by membership uid. That is the whole page:
+the percentages, the places and the titles are worked out from those rows, so nothing here costs a
+second call and nothing is summed twice.
+
+**The window is a preset's name, not a pair of dates.** `?range=last-week` resolves against the
+reader's own today, so a link somebody sends still means last week when it is opened next week, where
+`?from=2026-11-23&to=2026-11-29` would have frozen. The custom range is the exception and carries its
+two days, either end able to stand alone because the endpoint opens the other.
+
+**The default window is written out rather than left off.** Sending neither end asks for the current
+**UTC** week, which is a different week from the reader's for most of the world, so `statsWindow`
+always resolves one and `statsQuery` always sends both ends. A week runs Monday to Sunday and a month
+to its last day rather than stopping at today: nothing is recorded ahead, so a ceiling in the future
+costs nothing and the words stay true all week.
+
+**Both ends carry an offset.** This endpoint binds `OffsetDateTime` where most of ours take UTC with
+no marker, and a bare local time binds too and then shifts the window by the server's own offset
+without failing anything, so `toApiOffsetDate` is used rather than `toApiDate`. `dateTo` is
+exclusive, so the ceiling is sent as the start of the day after the last one, exactly as the trail's
+range is.
+
+**The places are read off the backend's order until the reader asks for the other figure.** Equal
+figures take equal places and the place after is skipped (`=1`, `=1`, `3`), because the backend
+breaks that tie by membership uid, which is no reason to call one of them the winner. Ranking by
+rounds sorts a copy rather than asking the endpoint again, and the sort is stable, so members who
+did the same number of rounds keep the order the backend sent and the result is still deterministic.
+A leaderboard headed "By rounds" that was not ordered by rounds would read as a bug, which is why
+this is the one place the backend's order is set aside.
+
+**Somebody who has left is not placed.** They sit in a collapsed block at the foot of the list with
+their figures kept, because a place is about who is keeping the household going now, and a roster
+that has seen a few people through would otherwise read as a list of leavers. The window's totals
+still include their work, so the visible percentages add to less than a hundred wherever somebody
+has gone: that is what the block is for, and the fair share is counted over the members who are
+still here, since a household cannot share with somebody who left.
+
+**The figure the rankings are read by is a second axis in the URL.** `?by=rounds` is a link like
+every window, so the server decides what is current and the pair is one pasteable page. It governs
+the podium as well as the list, the two being one ranking: a leader on the card and a different
+leader in the rows under it is the kind of disagreement nobody could unsee. Minutes stay the default
+and are left off the URL, since time is what a household actually spends; rounds answer the other
+question, which is who keeps turning up.
+
+**The trend is the first thing given up.** The window before is a second read of the same endpoint,
+run in parallel and allowed to fail on its own: a page about this week must not fail over last week.
+It is offered only where the words can honestly name what it is measured against: last week, the
+week before, and for a month **the same stretch of the month before**, since four days of December
+against the whole of November would read as a collapse rather than as a month that has just begun.
+That stretch is worked out by shifting a day off the month's own first, so no month arithmetic is
+needed and February is clamped to its last day rather than overflowing into March. A range of the
+reader's own gets no trend at all: nothing it could be compared with has a name. A rise is coloured
+and a fall is not: fewer rounds than last week is not a failure, and red there would scold a
+household for a quiet week.
+
+**A title needs a number behind it.** Most minutes, Most rounds, Marathon, Quick draw and Climber are
+drawn only where somebody earned them: the two averages need a second round to average over, Quick
+draw is withheld where one person would hold it and Marathon both, and nobody at zero gets anything.
+A row with rounds and no minutes reads as "9 rounds, no time recorded", never as 0%: the minutes are
+a snapshot of each round's own estimate, so a task nobody estimated is work that happened and was
+never timed.
+
+**The page is in Workspace, not the overview.** Who is pulling their weight is daily reading beside
+the board rather than administration, and the entry is called Stats because Share is already the
+invite control's word. The rail needed no new area: anything that is not `overview` or `settings` is
+Workspace, so the breadcrumb and the strip picked it up for nothing.
+
+**The podium is the third hero card, and the brand colour is spent there.** The page reads as three
+cards, the time and the rounds plainly and whoever is ahead in a filled one, because who is winning
+is what a household opens this screen for. The three go across only from `xl`, because at `lg` the
+rail takes 256px and a three-up grid leaves each card 232px: below that the podium takes the width
+of two, which keeps every card at 290px or more at every width we draw.
+
+**Every step of the podium wears the same picture, and it is a small one.** Inside a card near
+290px a column comes out at 84px, so the pictures are 40px and the crown and the taller block say
+who won. A step names its member by their **first name**
+alone for the same reason, with the whole name and the place in an `sr-only` line, since the list
+below says it in full. Two steps drop the grid to two columns rather than leaving a third empty, and
+the steps are drawn in rank order with CSS placing the winner in the middle, so a reader hears
+first, second, third. One worker alone draws a single 64px leader instead, which is the size
+`Avatar` gained for the podium and now keeps for this.
+
+**The window is one control in two shapes, and the days are the way into your own.** Four presets as
+a segmented track measure some 380px, which a 360px phone has not got, so from `sm` they are that
+track, the same shape the board's layout picker runs on, and below it they collapse into one
+dropdown naming the window it is on. A sideways-scrolling track was the alternative and was dropped:
+a reader would have had to drag a control to find a choice that was never hidden on a desk.
+
+Above both sits a pill naming the days the window actually covers, which is the one thing a preset's
+name does not say, and that pill is the custom window's own trigger rather than a fifth segment: a
+calendar and two dates are the same thought. Both panels hang off the control column rather than off
+the pill, exactly as a field's own bubble hangs off its row, because a 288px box anchored to a 90px
+pill runs off a phone.
+
+**The list says what it is in its heading's own (i), not in a line under the bars.** Member
+contributions carries the (i) every section of this app names itself with, and the sentence behind it
+is what the mark on each bar means: an even split, at the share it works out to. A legend under the
+list said the same thing a second time, and a reader who has understood the line does not need it
+twice. The (i) swaps to what the percentages are of where no split is worth marking, so the press
+always says something.
+
+**The look came from a mock, the palette did not.** The design was taken from a Stitch comp whose
+Material names map one to one onto tokens `globals.css` already defines, so the cards, the tiles and
+the segmented tracks are ours and nothing new was added to the palette. Its resting card shadows
+were dropped, borders being what this app separates surfaces with everywhere else; three of its
+pieces were dropped for a better reason, which is that the data does not exist. "Most active day"
+needs a per-day series this endpoint does not send, a comparison to episodes of television is
+invented arithmetic dressed as a fact, and its per-member personality chips are nothing any field
+could derive. A row wears a title it **earned** instead, so not every row gets one.
+
 ### Roles and access
 
 Two role namespaces that behave completely differently:
@@ -3526,7 +3638,8 @@ The full catalog is the spec. This is what a _client_ needs that the spec can't 
 | Groups            | `/api/groups`                  | `GET /mine` is the one to build on: it returns `myRole`, `memberCount` and `dateJoined` per group, takes `q`, a repeatable `role` and a `sort`, and refuses an unknown value with a `400`. `GET /{uid}` carries the first two as well. `POST /join` takes `{ inviteCode }`. `POST /{uid}/invite-code` rotates and **invalidates every outstanding invite**. `inviteCode` is sent only to that group's admin. |
 | Group members     | `/api/group-members`           | The roster is `GET /api/groups/{uid}/members`, not here: `?groupId=` is gone. Addressed by the membership's own `uid`. Role change is `PATCH /{memberUid}/role` with `{ role }` in the **body**. `DELETE /{memberUid}` is both "remove" and "leave". `POST` is SUPER_ADMIN-only platform tooling, so a group admin cannot add anyone. |
 | Tasks             | `/api/tasks`                   | `GET` needs `?groupId=`. Addressed by `uid`. Creating one requires `groupId`, `createdById` (a GroupMember id), `name`, `status`. `priority` was required and is not any more. |
-| Task completions  | `/api/task-completions`        | `GET` needs `?taskId=`, or `/member/{groupMemberId}`. Addressed by `uid`: `GET /{uid}` reads one round and `DELETE /{uid}` undoes it, putting the task's schedule back and deleting the round's photo. It refuses a round on an archived task with a `409 TASK_ARCHIVED`, checked first, anything but the newest with a `409 TASK_COMPLETION_NOT_LATEST`, a round that is not the caller's with a `403`, and one already undone with a `404`. The spec documents none of those three statuses. |
+| Task completions  | `/api/task-completions`        | A task's own rounds are `GET /api/tasks/{uid}/completions`, cursor-paged, not a list here: there is no `?taskId=` and no per-member route. Addressed by `uid`: `GET /{uid}` reads one round and `DELETE /{uid}` undoes it, putting the task's schedule back and deleting the round's photo. It refuses a round on an archived task with a `409 TASK_ARCHIVED`, checked first, anything but the newest with a `409 TASK_COMPLETION_NOT_LATEST`, a round that is not the caller's with a `403`, and one already undone with a `404`. The spec documents none of those three statuses. |
+| Task stats        | `/api/groups/{uid}/task-stats` | Member-only. `dateFrom` and `dateTo` bind `OffsetDateTime`, so both carry an offset and `dateTo` is **exclusive**; sending neither asks for the current **UTC** week. Counts `DONE` rounds attributed to somebody, windowed on when they were recorded rather than when they were due, minutes falling back to the task's own estimate and then to zero. Archived and deleted tasks still count. Answers every active member, a former one who worked in the window, and the totals, sorted by minutes then membership uid. `to` on or before `from` is a `400` carrying no code. |
 | Categories / Tags | `/api/categories`, `/api/tags` | Listed from the group's path, addressed by their own `uid`. Duplicate name in a group is a `409`. |
 | Notifications     | `/api/notifications`           | Read-only plus `PATCH /{id}/read`. All GETs need `?userId=`. `/unread/count` is cheap enough to poll for a badge. |
 | User settings     | `/api/user-settings`           | The caller's own theme and language. `GET` answers the defaults (`SYSTEM`, `EN`) when nothing was saved, so there is no empty state. `PUT` is a **full replace** and `@NotNull` on both fields, so a screen editing one sends the other back unchanged. |
@@ -3780,7 +3893,8 @@ gap_ is still open does not get started; the gap gets raised with the backend in
 | 9     | **Notifications**          | Inbox, unread badge, mark read. | Pinging a member is _blocked on API gap 4_. |
 | 10    | **PWA**                    | Manifest, icons, service worker, install prompt, offline shell. | Deliberately late: a capability layered onto a working app, and an offline shell for screens that do not exist yet is wasted work. |
 | 11    | **Push notifications**     | Device registration and the permission flow. The device list landed in phase 3. | Needs the PWA service worker from phase 10. |
-| 12    | **Photos**                 | Task photos and completion photo proof. | _Still blocked on API gap 3_: `UploadPurpose` holds `GROUP_PHOTO` alone, so a task photo has nothing to attach to. |
+| 12    | **Photos** ✅ done | Task photos and completion photo proof. | Unblocked when `UploadPurpose` grew `TASK_PHOTO` and `COMPLETION_PHOTO`, so it shipped inside phase 5 with the form and the round that carry them. |
+| 13    | **The share** ✅ done | `/app/groups/[uid]/stats`: the window's totals, a podium, the ranked list and the titles, off one `task-stats` read. | Taken during phase 5, like phase 7 before it: the endpoint and the rounds behind it already existed, and "who is actually doing this" is the question a household asks the moment the board works. |
 
 **Cross-cutting work**, slotted where it earns its place rather than done up front:
 

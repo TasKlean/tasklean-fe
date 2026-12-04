@@ -23,13 +23,18 @@ type AvatarProps = {
   photoUrl?: string | null;
   name?: string | null;
   lastName?: string | null;
-  size?: "xs" | "sm" | "lg";
+  size?: "xs" | "sm" | "md" | "lg";
 };
 
-const PIXELS = { xs: 32, sm: 40, lg: 96 } as const;
-const BOX = { xs: "size-8", sm: "size-10", lg: "size-24" } as const;
-const TEXT = { xs: "text-label-sm", sm: "text-label-lg", lg: "text-headline-md" } as const;
-const ICON = { xs: "size-4", sm: "size-5", lg: "size-10" } as const;
+const PIXELS = { xs: 32, sm: 40, md: 64, lg: 96 } as const;
+const BOX = { xs: "size-8", sm: "size-10", md: "size-16", lg: "size-24" } as const;
+const TEXT = {
+  xs: "text-label-sm",
+  sm: "text-label-lg",
+  md: "text-title-lg",
+  lg: "text-headline-md",
+} as const;
+const ICON = { xs: "size-4", sm: "size-5", md: "size-7", lg: "size-10" } as const;
 
 /** Renders a profile photo, the wearer's initials, or a neutral placeholder. */
 export function Avatar({ photoUid, photoUrl, name, lastName, size = "sm" }: Readonly<AvatarProps>) {
@@ -59,7 +64,7 @@ export function Avatar({ photoUid, photoUrl, name, lastName, size = "sm" }: Read
           and the placeholder sitting below the circle's centre. */}
       <span aria-hidden={uploaded ? true : undefined} className="grid size-full place-items-center">
         {letters ? (
-          <span className={`${TEXT[size]} text-foreground font-semibold`}>{letters}</span>
+          <span className={`${TEXT[size]} text-foreground`}>{letters}</span>
         ) : (
           <User className={ICON[size]} aria-hidden />
         )}

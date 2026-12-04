@@ -19,7 +19,7 @@ Built: the API layer, the session, the public home page, `/login`, `/register`, 
 **Groups are partly built.** `/app` lists them behind a search, a role filter and a sort, all held in
 the URL and all answered by the backend. Creating one and joining by code work. `/app/groups/[uid]`
 is a shell: a rail that stands still beside a scrolling section. The group's own path is the
-**board**, and **Labels beside it is built**.
+**board**, and **Stats and Labels beside it are built**.
 
 **The board reads, creates, edits and deletes.** `/app/groups/[uid]` lists a page of tasks, as rows
 or as cards, behind a search and one `Filter and sort` panel holding every axis at once. The filter
@@ -41,6 +41,12 @@ in both menus, and archiving confirms in place in the task's footer and in both 
   admin's. The kinds are Group, Members, Tasks, Categories and Tags, and the last four drill down
   to one of them. It is one timeline cut into days, in the reader's own zone, with what an update
   moved behind a press, and a row names the task, member, category or tag it is about.
+- `stats` is who did how much, over a window a segmented track picks and a dropdown picks on a
+  phone: three cards (the time, the rounds, and the podium in a filled one), then every member who
+  is still here ranked with the even split marked on their bar and named in that card's own (i),
+  whoever has left in a block under them, and the titles the window earned. `?by=minutes|rounds` is what the rankings are read by,
+  and it governs the podium as well as the list. One `task-stats` read, and one more for the trend
+  on a week or a month.
 - `settings/{preferences,notifications}` are everybody's, disabled with the reason beside them.
   `settings/{details,invite-code,delete}` are an admin's and redirect a member.
 - `labels` is the household's categories and tags, two sections on one screen. Both lists are
@@ -185,6 +191,9 @@ src/
                        in its task picker, and page.helpers.ts for the reads:
                        the first page, the roster its rows read by, the three
                        lists its pickers offer, and the refusals
+          stats/       who did how much of the work over one window, with
+                       page.helpers.ts for its two reads and the days they
+                       came to
           settings/    page.tsx redirects to preferences/; actions/ serves the
                        admin sections; settings.helpers.ts is the shared read.
                        One directory per section: preferences/, notifications/,
@@ -311,6 +320,14 @@ src/
                        (+ category-row, category-form), tag-list
                        (+ tag-row, tag-form), color-picker, icon-picker (both
                        one circle over swatch-select), labels.styles.ts
+      group/stats/     stats.styles, metric-toggle (the figure the rankings are
+                       read by), range-picker/ (range-picker, then range-days
+                       (the days a window covers, and the way into one of your
+                       own), range-track (the four presets from sm),
+                       range-menu (the same four as a dropdown below it) and
+                       custom-range), stats-hero (+ hero-card, the shell all
+                       three wear), podium (+ lone-leader), share-list
+                       (+ share-row, former-block), title-cards, no-stats
       group/settings/  settings-section, group-preferences, group-notifications,
                        edit-group-form, invite-code (+ rotate-invite-code),
                        delete-group
@@ -375,6 +392,11 @@ src/
     preferences/       preferences.ts (/api/user-settings), theme-cookie.ts,
                        theme-attribute.ts (client-safe)
     qr/                qr-code.ts (the encoder, server only) + types
+    stats/             stats.ts (the one read), stats.types.ts,
+                       window/ (URL <-> days <-> the endpoint's instants, the
+                       window before one, and the figure the rankings are read
+                       by), share/ (the places, the shares, the titles, and the
+                       words all three read in)
     tasks/             tasks/ (the eight calls), tasks.types.ts,
                        completions/ (the three writes and the two reads, the
                        types, and the words a round reads in), due/ (how a due
@@ -395,8 +417,8 @@ src/
                        for, which a trail's lines and a task's panel both read)
     time/              api-date/ (API timestamps <-> Date), since/ (how long ago,
                        in words), day/ (a day's name, its key, the clock, the
-                       date in digits, and the instant a wall time reads in one
-                       zone), zone/ (the zone cookie's name and shape, and
+                       date in digits, a day key spelled out, and the instant a
+                       wall time reads in one zone), zone/ (the zone cookie's name and shape, and
                        zone-cookie.ts, the read)
     uploads/           uploads.ts (the presigns), uploads.types.ts (caps the
                        browser reads too), put-object/ (the browser's PUT),
@@ -448,7 +470,8 @@ feature's knowledge, moves to `components/common/`. **Tests sit beside the code*
 imports `server-only`**: `config/env`, `api/client`, `api/server`, `api/action-failure`,
 `auth/session`, `auth/device`, `auth/signin/*`, `auth/tokens/refresh`, `auth/two-factor-challenge`,
 `account/`, `audit/audit.ts`, `devices/devices`, `users/`, `groups/groups.ts`, `groups/members`,
-`labels/categories`, `labels/tags`, `tasks/tasks`, `tasks/view`, `uploads/uploads.ts`,
+`labels/categories`, `labels/tags`, `stats/stats.ts`, `tasks/tasks`, `tasks/view`,
+`uploads/uploads.ts`,
 `qr/qr-code` (not for a secret: it keeps the encoder out of the browser bundle),
 `notifications/settings`, `preferences/preferences.ts`, `preferences/theme-cookie`.
 
@@ -1418,6 +1441,68 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   reader anything they came for; a failed roster or label read costs a filter menu. The rows carry
   their own tags and assignee, so the category list is the only one a row needs.
 
+### The share
+
+- **One read answers the whole page.** `GET /api/groups/{uid}/task-stats` carries every active
+  member, a former one who worked in the window, and the totals, so the percentages, the places and
+  the titles are worked out from those rows and nothing costs a second call.
+- **The window is a token, not a pair of dates.** `?range=week|last-week|month|all` resolves against
+  the reader's own today, so a link still means this week next week. A range of the reader's own is
+  the exception and carries `?from=&to=` as calendar days, either end able to stand alone because
+  the endpoint opens the other. The default week is the bare path, so where a reader lands and what
+  the track points at are one URL.
+- **The default is written out rather than left off.** Sending neither end asks for the current
+  **UTC** week, which is a different week for most of the world, so `statsWindow` always resolves
+  one. A week runs Monday to Sunday and a month to its last day: nothing is recorded ahead, so a
+  ceiling in the future costs nothing and the words stay true all week.
+- **Both ends carry an offset**, this endpoint binding `OffsetDateTime` where most of ours take UTC
+  with no marker, so `statsQuery` sends `toApiOffsetDate(dayStart(...))` and **`dateTo` is
+  exclusive**, as the trail's range is. A pair reading backwards is dropped rather than sent: the
+  endpoint answers it with a 400 carrying no code.
+- **`?by=` is the second axis, and it governs every ranking on the page.** The rows arrive busiest
+  by minutes and that order is kept until the reader asks for rounds, which sorts a copy with the
+  backend's own order as the tie-break, so the sort is still deterministic. The podium follows it
+  too: one leader on the card and another in the rows below would be a bug nobody could unsee. The
+  default is minutes and it is left off the URL, and each control keeps the other's value, so a
+  window pressed while reading by rounds stays by rounds.
+- **Equal figures take equal places**, `=1`, `=1`, `3`. **A former member is not placed at all**:
+  they sit in a block at the foot of the list with their figures, since a place is about who is
+  keeping the household going now. The window's totals still include their work, so the visible
+  percentages add to less than a hundred wherever somebody has left, which that block is what
+  explains, and **the fair share is counted over the members who are still here**.
+- **The trend is the first thing given up.** The window before is a second read run in parallel and
+  allowed to fail on its own, and it is offered only where the words can honestly name what it is
+  measured against: last week, the week before, and for a month **the same stretch of the month
+  before**, since four days of December against the whole of November would read as a collapse. A
+  rise is coloured and a fall is not.
+- **A title needs a number behind it**, so the two averages need a second round, Quick draw is
+  withheld where one person would hold it and Marathon both, and nobody at zero gets one. A row with
+  rounds and no minutes reads as "9 rounds, no time recorded", never as 0%. `titleFor` is the one
+  place a member's own title is found, which the podium's footer and a row's chip both read.
+- **The page is three cards, a list and a quiet strip.** Time recorded and rounds done are plain
+  cards, each with its mark in the corner and a footer under a rule holding the average and the
+  trend; **the podium takes the third, brand-filled**, which is the one place the brand colour is
+  spent on this screen. The three go across only from `xl`: at `lg` the rail leaves each card 232px,
+  so below that the podium takes the width of two and no card is ever under 290px. The titles are
+  the page's footnotes rather than its figures, so they are a quieter block at the end.
+- **Every podium step wears the same 40px picture** inside that card, and the crown and the taller
+  block say who won; two steps drop the grid to two columns. The steps are drawn in rank order and
+  placed by CSS, so a reader hears first, second, third while the eye sees the winner in the middle.
+  A step shows the **first name** alone, a column being 84px at the narrowest, with the whole name
+  and the place in its own `sr-only` line. One worker alone draws a single 64px leader instead,
+  which is the `md` avatar size's only caller.
+- **The window is one control in two shapes, and the days are the way into your own.** From `sm` the
+  four presets are a segmented track, the same shape the board's layout picker runs on; below it
+  they collapse to one dropdown, four segments measuring some 380px and a phone not having it. Above
+  both sits a pill naming the days the window actually covers, which is the one thing a preset's
+  name does not say, and **that pill is the custom window's own trigger**: a calendar and the dates
+  are one press rather than a fifth segment. Both panels hang off the **control column** rather than
+  off the pill, a 288px box anchored to a 90px pill running off a phone.
+- **Everything but opening a panel works with no JavaScript.** Every preset and both figures are
+  links, so the server decides what is current, and the custom window is a GET form posting two
+  days to the page's own path. The figure rides along as a hidden field: a GET form posts only what
+  it holds, so without it a window of your own would quietly put the page back to minutes.
+
 ### Labels
 
 - **A category is the household's filing system; a tag is a member's label.** A task has one
@@ -1873,8 +1958,9 @@ backend bugs. Reasoning in [the bible](PROJECT_BIBLE.md).
   the already-a-member refusal on join, which is a different thing with the same status.
 - **List endpoints need a scope parameter**: `?groupId=`, `?userId=`, `?taskId=`. Missing one is a
   `400`, not an empty list. **The group and membership routes are the exception**, carrying their
-  scope in the path, as do a group's categories and tags (`GET /api/groups/{uid}/categories`,
-  `/tags`), though tasks and audit logs still take `?groupId=`. **A write to a label carries no
+  scope in the path, as do a group's categories, tags and share
+  (`GET /api/groups/{uid}/categories`, `/tags`, `/task-stats`), though tasks and audit logs still
+  take `?groupId=`. **A write to a label carries no
   group at all**: it addresses one by its own uid, and a create names the group in the body.
 - **No pagination exists, and only some lists filter, sort and search.** `GET /api/groups/mine`
   takes `q`, a repeatable `role` and a `sort`, the board takes the whole filter, and a group's tags

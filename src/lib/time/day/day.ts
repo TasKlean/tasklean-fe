@@ -182,3 +182,20 @@ export function isDayKey(value: string): boolean {
 
   return !Number.isNaN(at.getTime()) && dayKey(at, "UTC") === value;
 }
+
+/**
+ * Spells a calendar day out, for a range a reader typed.
+ *
+ * @param key The day, as `YYYY-MM-DD`.
+ * @returns The day, the month and the year. Formatted in UTC on purpose: a
+ * calendar day has no zone of its own, so reading one in the reader's would
+ * shift it by their offset.
+ */
+export function dayName(key: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(`${key}T00:00:00Z`));
+}

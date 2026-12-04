@@ -11,6 +11,7 @@ import { GroupNav } from "@/components/app/group/shell/group-nav/group-nav";
 
 const WORKSPACE = [
   ["Tasks", "/app/groups/g1"],
+  ["Stats", "/app/groups/g1/stats"],
   ["Labels", "/app/groups/g1/labels"],
   ["Overview", "/app/groups/g1/overview"],
   ["Group settings", "/app/groups/g1/settings"],
@@ -93,7 +94,7 @@ describe("GroupNav", () => {
   it("holds one entry per section and nothing else", () => {
     render(<GroupNav uid="g1" collapsed={false} admin />);
 
-    expect(screen.getAllByRole("listitem")).toHaveLength(5);
+    expect(screen.getAllByRole("listitem")).toHaveLength(6);
   });
 
   it("keeps every entry named once the rail is collapsed", () => {

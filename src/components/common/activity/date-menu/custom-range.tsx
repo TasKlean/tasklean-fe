@@ -7,7 +7,14 @@
 
 import { ChevronLeft } from "lucide-react";
 import { type RefObject, useState } from "react";
-import { DIVIDER, ROW, ROW_OFF } from "@/components/common/filter-menu/filter-menu.styles";
+import {
+  APPLY,
+  DAY_FIELD,
+  DAY_LABEL,
+  DIVIDER,
+  ROW,
+  ROW_OFF,
+} from "@/components/common/filter-menu/filter-menu.styles";
 import type { AuditFilter } from "@/lib/audit/filter/filter.types";
 
 type CustomRangeProps = {
@@ -18,14 +25,6 @@ type CustomRangeProps = {
   onBack: () => void;
   back: RefObject<HTMLButtonElement | null>;
 };
-
-const FIELD =
-  "text-body-md bg-muted text-foreground focus-visible:ring-ring px-space-sm min-h-11 w-full rounded-md focus-visible:ring-2 focus-visible:outline-none";
-
-const FIELD_LABEL = "text-label-sm text-muted-foreground gap-space-xs flex flex-col";
-
-const APPLY =
-  "text-label-md px-space-md bg-primary text-primary-foreground hover:bg-primary/90 min-h-11 w-full rounded-full transition-colors";
 
 /** Renders the two days and the press that applies them. */
 export function CustomRange({ path, filter, onBack, back }: Readonly<CustomRangeProps>) {
@@ -61,7 +60,7 @@ export function CustomRange({ path, filter, onBack, back }: Readonly<CustomRange
         {filter.ref ? <input type="hidden" name="ref" value={filter.ref} /> : null}
         {filter.actor ? <input type="hidden" name="actor" value={filter.actor} /> : null}
 
-        <label className={FIELD_LABEL}>
+        <label className={DAY_LABEL}>
           <span>From</span>
           {/* Capped at the other end, so the pair the endpoint refuses with a
               400 cannot be submitted. */}
@@ -71,11 +70,11 @@ export function CustomRange({ path, filter, onBack, back }: Readonly<CustomRange
             value={from}
             max={to || undefined}
             onChange={(event) => setFrom(event.target.value)}
-            className={FIELD}
+            className={DAY_FIELD}
           />
         </label>
 
-        <label className={FIELD_LABEL}>
+        <label className={DAY_LABEL}>
           <span>To</span>
           <input
             type="date"
@@ -83,7 +82,7 @@ export function CustomRange({ path, filter, onBack, back }: Readonly<CustomRange
             value={to}
             min={from || undefined}
             onChange={(event) => setTo(event.target.value)}
-            className={FIELD}
+            className={DAY_FIELD}
           />
         </label>
 
