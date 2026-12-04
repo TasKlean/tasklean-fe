@@ -214,6 +214,31 @@ function subject(entry: AuditEntry, viewerUid: string | null | undefined): strin
 }
 
 /**
+ * Writes the part of a line that is about a kind of thing.
+ *
+ * @returns The phrase, or null where the pair has no template or nothing can
+ * say what the entry is about. The round is read first, because an entry that
+ * names which round it concerns is phrased from its own map rather than from
+ * the one for the thing alone.
+ */
+function thingLine(
+  entry: AuditEntry,
+  named: AuditNamedEntity | undefined,
+  type: string | undefined,
+  ref: string | null | undefined,
+  timeZone: string,
+): AuditToken[] | null {
+  const thing = thingPhrase(type, named, ref);
+  const round = roundValue(entry);
+  const template =
+    (round ? ROUND_PHRASES[pairKey(entry)] : undefined) ?? THING_PHRASES[pairKey(entry)];
+
+  if (!thing || !template) return null;
+
+  return fill(template, { thing, round: round ? [valueToken(auditDate(round, timeZone))] : [] });
+}
+
+/**
  * Writes the line for one entry.
  *
  * @param entry The entry, whose action, entity and actor may all be absent.
@@ -256,20 +281,8 @@ export function auditSentence(
     }
   }
 
-  const thing = thingPhrase(type, named, ref);
-  const round = roundValue(entry);
-  // Keyed on the round as well as the pair: an entry naming which round it is
-  // about says so in the line, where one with none reads as the kind alone.
-  const template = (round ? ROUND_PHRASES[key] : undefined) ?? THING_PHRASES[key];
-
-  if (thing && template) {
-    const said = fill(template, {
-      thing,
-      round: round ? [valueToken(auditDate(round, timeZone))] : [],
-    });
-
-    return [who, plainToken(" "), ...said];
-  }
+  const said = thingLine(entry, named, type, ref, timeZone);
+  if (said) return [who, plainToken(" "), ...said];
 
   const phrase = PHRASES[key];
   if (phrase) return [who, plainToken(` ${phrase}`)];

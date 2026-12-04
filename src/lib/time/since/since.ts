@@ -18,7 +18,9 @@ const DATED_AFTER = 30;
 
 /** Words a count with the right singular. */
 function counted(amount: number, unit: string): string {
-  return `${amount} ${amount === 1 ? unit : `${unit}s`} ago`;
+  const word = amount === 1 ? unit : `${unit}s`;
+
+  return `${amount} ${word} ago`;
 }
 
 /**

@@ -10,13 +10,14 @@
 "use client";
 
 import { SkipForward } from "lucide-react";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useState } from "react";
 import { skipRoundAction, type SkipRoundState } from "@/app/(app)/app/groups/[uid]/actions/actions";
 import { SKIP_INFO } from "@/components/app/group/board/task-panel/skip-form/skip-form.labels";
 import { FIELDS, FOOTER } from "@/components/app/group/board/task-panel/task-form/task-form.styles";
 import { FormNotice } from "@/components/common/form-notice";
 import { SidePanel } from "@/components/common/side-panel/side-panel";
 import { TextArea } from "@/components/common/text-area/text-area";
+import { useAnswerOnce } from "@/hooks/use-answer-once/use-answer-once";
 import { validateSkipRound } from "@/lib/validation/forms/skip-round.schema/skip-round.schema";
 import { TASK_NOTE_MAX_LENGTH } from "@/lib/validation/rules/rules";
 
@@ -47,16 +48,9 @@ export function SkipForm({ groupUid, taskUid, label, onCancel, onDone }: Readonl
 
   const errors = validateSkipRound({ note });
 
-  // Reported once: the panel takes this view away on a success, and a render
-  // would otherwise say so again on the way out.
-  const told = useRef<SkipRoundState>(INITIAL);
-
-  useEffect(() => {
-    if (state === told.current) return;
-    told.current = state;
-
-    if (state.done) onDone(state.done);
-  }, [state, onDone]);
+  useAnswerOnce(state, INITIAL, (answer) => {
+    if (answer.done) onDone(answer.done);
+  });
 
   return (
     <SidePanel

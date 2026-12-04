@@ -170,8 +170,8 @@ export function shareTitles(stats: TaskStats, previous: TaskStats | null = null)
     titles.push(title("marathon", "Marathon", averaged[0], perRoundLabel(averaged[0])));
   }
 
-  if (averaged.length > 1) {
-    const quickest = averaged[averaged.length - 1];
+  const quickest = averaged.length > 1 ? averaged.at(-1) : undefined;
+  if (quickest) {
     titles.push(title("quick", "Quick draw", quickest, perRoundLabel(quickest)));
   }
 

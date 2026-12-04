@@ -10,14 +10,7 @@
 "use client";
 
 import { Camera } from "lucide-react";
-import {
-  startTransition,
-  useActionState,
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-} from "react";
+import { startTransition, useActionState, useState, type FormEvent } from "react";
 import {
   completeTaskAction,
   type CompleteTaskState,
@@ -30,6 +23,7 @@ import { FormNotice } from "@/components/common/form-notice";
 import { ImagePicker } from "@/components/common/image-picker/image-picker";
 import { SidePanel } from "@/components/common/side-panel/side-panel";
 import { TextArea } from "@/components/common/text-area/text-area";
+import { useAnswerOnce } from "@/hooks/use-answer-once/use-answer-once";
 import { useImageUpload } from "@/hooks/use-image-upload/use-image-upload";
 import {
   validateCompleteTask,
@@ -81,16 +75,9 @@ export function CompleteForm({
   const busy = image.busy || saving;
   const missingPhoto = requiresProof && submitted && !image.staged;
 
-  // Reported once: the panel takes this view away on a success, and a render
-  // would otherwise say so again on the way out.
-  const told = useRef<CompleteTaskState>(INITIAL);
-
-  useEffect(() => {
-    if (state === told.current) return;
-    told.current = state;
-
-    if (state.done) onDone(state.done);
-  }, [state, onDone]);
+  useAnswerOnce(state, INITIAL, (answer) => {
+    if (answer.done) onDone(answer.done);
+  });
 
   /** Picks one of the stretches, or clears the one already on. */
   function pickMinutes(minutes: string) {

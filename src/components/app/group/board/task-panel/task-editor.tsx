@@ -43,7 +43,10 @@ import { FIELD_INFO } from "@/components/app/group/board/task-panel/task-form/ta
 import { PhotoProofCard } from "@/components/app/group/board/task-panel/task-form/photo-proof-card/photo-proof-card";
 import { PriorityPills } from "@/components/app/group/board/task-panel/task-form/priority-pills";
 import { TagEditor } from "@/components/app/group/board/task-panel/task-form/tag-editor/tag-editor";
-import { isPreset } from "@/components/app/group/board/task-panel/task-form/task-form.helpers";
+import {
+  attachPhoto,
+  isPreset,
+} from "@/components/app/group/board/task-panel/task-form/task-form.helpers";
 import {
   FIELDS,
   FOOTER,
@@ -63,6 +66,7 @@ import { RECURRENCE_TYPES } from "@/lib/tasks/tasks/tasks.types";
 import { uploadedImageSrc } from "@/lib/uploads/image-src/image-src";
 import { validateTask, type TaskValues } from "@/lib/validation/forms/task.schema/task.schema";
 import { TASK_DESCRIPTION_MAX_LENGTH, TASK_NAME_MAX_LENGTH } from "@/lib/validation/rules/rules";
+import { shownError } from "@/lib/validation/shown/shown";
 
 type TaskEditorProps = {
   // Which action runs, and what the presses are called.
@@ -178,8 +182,11 @@ export function TaskEditor({
   }, [saved, onSaved]);
 
   const refused = edited ? undefined : state.fieldErrors;
-  const nameShown =
-    (submitted || (touched && fields.name !== "") ? errors.name : undefined) ?? refused?.name;
+  const nameShown = shownError(
+    submitted || (touched && fields.name !== ""),
+    errors.name,
+    refused?.name,
+  );
 
   /** Changes one field, and marks the form edited so a refusal stops applying. */
   function set(change: Partial<TaskValues>) {
@@ -228,17 +235,7 @@ export function TaskEditor({
 
     setSubmitted(true);
     if (Object.keys(errors).length > 0) return;
-
-    data.delete("photoUid");
-
-    if (image.staged) {
-      const uid = await image.upload();
-      // The picker is already showing why, and a save would clear the picture.
-      if (!uid) return;
-      data.set("photoUid", uid);
-    } else if (kept) {
-      data.set("photoUid", kept);
-    }
+    if (!(await attachPhoto(data, Boolean(image.staged), image.upload, kept))) return;
 
     startTransition(() => formAction(data));
   }

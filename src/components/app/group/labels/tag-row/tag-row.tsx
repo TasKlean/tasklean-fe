@@ -6,22 +6,20 @@
 
 "use client";
 
-import { Loader2, Palette, Pencil, Trash2 } from "lucide-react";
+import { Palette, Pencil, Trash2 } from "lucide-react";
 import { useActionState, useCallback, useState } from "react";
 import {
   deleteTagAction,
   type LabelActionState,
 } from "@/app/(app)/app/groups/[uid]/labels/actions/actions";
+import { ConfirmDelete } from "@/components/app/group/labels/confirm-delete/confirm-delete";
 import {
-  CONFIRM_BUTTON,
-  CONFIRM_QUESTION,
   DESTRUCTIVE_BUTTON,
   QUIET_BUTTON,
   ROW,
   ROW_ACTIONS,
   ROW_ERROR,
   ROW_LINE,
-  SPINNER,
 } from "@/components/app/group/labels/labels.styles";
 import { TagForm } from "@/components/app/group/labels/tag-form/tag-form";
 import { LabelChip } from "@/components/common/label-chip/label-chip";
@@ -36,6 +34,12 @@ type TagRowProps = {
 
 const INITIAL: LabelActionState = { error: null };
 
+// What the press that opens the editor is, per reader.
+const OPENS = {
+  admin: { Mark: Pencil, word: "Edit", named: "Edit" },
+  member: { Mark: Palette, word: "Colour", named: "Change the colour of" },
+};
+
 /** Renders one tag and the presses that change it. */
 export function TagRow({ groupUid, tag, admin }: Readonly<TagRowProps>) {
   const [state, remove, removing] = useActionState(deleteTagAction, INITIAL);
@@ -43,6 +47,10 @@ export function TagRow({ groupUid, tag, admin }: Readonly<TagRowProps>) {
   const [confirming, setConfirming] = useState(false);
 
   const close = useCallback(() => setEditing(false), []);
+
+  // Named for what it does rather than "Edit": for a member the editor holds
+  // the palette and nothing else.
+  const opens = admin ? OPENS.admin : OPENS.member;
 
   if (editing) {
     return (
@@ -59,47 +67,24 @@ export function TagRow({ groupUid, tag, admin }: Readonly<TagRowProps>) {
 
         <div className={ROW_ACTIONS}>
           {confirming ? (
-            <>
-              <span className={CONFIRM_QUESTION}>
-                Delete {tag.name}? It comes off every task carrying it.
-              </span>
-
-              <form action={remove}>
-                <input type="hidden" name="groupUid" value={groupUid} />
-                <input type="hidden" name="uid" value={tag.uid} />
-                <button
-                  type="submit"
-                  disabled={removing}
-                  aria-busy={removing}
-                  className={CONFIRM_BUTTON}
-                >
-                  {removing ? <Loader2 className={SPINNER} aria-hidden /> : null}
-                  {removing ? "Deleting" : "Delete"}
-                </button>
-              </form>
-
-              <button
-                type="button"
-                onClick={() => setConfirming(false)}
-                disabled={removing}
-                className={QUIET_BUTTON}
-              >
-                Cancel
-              </button>
-            </>
+            <ConfirmDelete
+              question={`Delete ${tag.name}? It comes off every task carrying it.`}
+              groupUid={groupUid}
+              uid={tag.uid}
+              remove={remove}
+              removing={removing}
+              onCancel={() => setConfirming(false)}
+            />
           ) : (
             <>
-              {/* Named for what it does rather than "Edit": for a member the
-                  editor holds the palette and nothing else. */}
               <button
                 type="button"
                 onClick={() => setEditing(true)}
                 className={QUIET_BUTTON}
-                aria-label={admin ? `Edit ${tag.name}` : `Change the colour of ${tag.name}`}
+                aria-label={`${opens.named} ${tag.name}`}
               >
-                {admin ? <Pencil className="size-4" aria-hidden /> : null}
-                {admin ? null : <Palette className="size-4" aria-hidden />}
-                {admin ? "Edit" : "Colour"}
+                <opens.Mark className="size-4" aria-hidden />
+                {opens.word}
               </button>
 
               {admin ? (

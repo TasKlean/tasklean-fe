@@ -6,23 +6,21 @@
 
 "use client";
 
-import { Loader2, Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useActionState, useCallback, useState } from "react";
 import {
   deleteCategoryAction,
   type LabelActionState,
 } from "@/app/(app)/app/groups/[uid]/labels/actions/actions";
 import { CategoryForm } from "@/components/app/group/labels/category-form/category-form";
+import { ConfirmDelete } from "@/components/app/group/labels/confirm-delete/confirm-delete";
 import {
-  CONFIRM_BUTTON,
-  CONFIRM_QUESTION,
   DESTRUCTIVE_BUTTON,
   QUIET_BUTTON,
   ROW,
   ROW_ACTIONS,
   ROW_ERROR,
   ROW_LINE,
-  SPINNER,
 } from "@/components/app/group/labels/labels.styles";
 import { CategoryIcon } from "@/components/common/category-icon/category-icon";
 import { LabelChip } from "@/components/common/label-chip/label-chip";
@@ -65,32 +63,14 @@ export function CategoryRow({ groupUid, category, canManage }: Readonly<Category
         {canManage ? (
           <div className={ROW_ACTIONS}>
             {confirming ? (
-              <>
-                <span className={CONFIRM_QUESTION}>Delete {category.name}?</span>
-
-                <form action={remove}>
-                  <input type="hidden" name="groupUid" value={groupUid} />
-                  <input type="hidden" name="uid" value={category.uid} />
-                  <button
-                    type="submit"
-                    disabled={removing}
-                    aria-busy={removing}
-                    className={CONFIRM_BUTTON}
-                  >
-                    {removing ? <Loader2 className={SPINNER} aria-hidden /> : null}
-                    {removing ? "Deleting" : "Delete"}
-                  </button>
-                </form>
-
-                <button
-                  type="button"
-                  onClick={() => setConfirming(false)}
-                  disabled={removing}
-                  className={QUIET_BUTTON}
-                >
-                  Cancel
-                </button>
-              </>
+              <ConfirmDelete
+                question={`Delete ${category.name}?`}
+                groupUid={groupUid}
+                uid={category.uid}
+                remove={remove}
+                removing={removing}
+                onCancel={() => setConfirming(false)}
+              />
             ) : (
               <>
                 <button

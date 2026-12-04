@@ -50,13 +50,8 @@ export default async function GroupStatsPage({
   const { stats, previous, shown, failure } = await loadShare(uid, filter, now, timeZone);
   const table = shareTable(stats, filter.by);
   const titles = shareTitles(stats, previous);
-  const trend = previous
-    ? roundsTrend(
-        stats.totalRounds,
-        previous.totalRounds,
-        filter.range ? TREND_AGAINST[filter.range] : undefined,
-      )
-    : null;
+  const against = filter.range ? TREND_AGAINST[filter.range] : undefined;
+  const trend = previous ? roundsTrend(stats.totalRounds, previous.totalRounds, against) : null;
 
   return (
     <section className={`gap-space-lg flex flex-col ${SECTION_COLUMN}`}>

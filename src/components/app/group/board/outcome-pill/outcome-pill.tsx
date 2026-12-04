@@ -7,7 +7,7 @@
  * kind of fact from a finished one.
  */
 
-import { CircleAlert, CircleCheck, CircleSlash } from "lucide-react";
+import { CircleAlert, CircleCheck, CircleSlash, type LucideIcon } from "lucide-react";
 import { outcomeLabel } from "@/lib/tasks/completions/completions.helpers";
 import type { TaskOutcome } from "@/lib/tasks/completions/completions.types";
 
@@ -27,21 +27,21 @@ const TONE: Record<string, string> = {
 
 const DONE = "bg-success-subtle text-success-subtle-foreground";
 
+const MARK: Record<string, LucideIcon> = {
+  SKIPPED: CircleSlash,
+  MISSED: CircleAlert,
+};
+
 const ICON = "size-4 shrink-0";
 
 /** Renders one round's outcome as a pill. */
 export function OutcomePill({ outcome }: Readonly<OutcomePillProps>) {
   const tone = outcome ? (TONE[outcome] ?? DONE) : DONE;
+  const Mark = outcome ? (MARK[outcome] ?? CircleCheck) : CircleCheck;
 
   return (
     <span className={`${PILL} ${tone}`}>
-      {outcome === "MISSED" ? (
-        <CircleAlert className={ICON} aria-hidden />
-      ) : outcome === "SKIPPED" ? (
-        <CircleSlash className={ICON} aria-hidden />
-      ) : (
-        <CircleCheck className={ICON} aria-hidden />
-      )}
+      <Mark className={ICON} aria-hidden />
       {outcomeLabel(outcome)}
     </span>
   );

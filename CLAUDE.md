@@ -179,7 +179,8 @@ src/
         page.tsx       every group the caller is in, split admin / joined
         groups/        new/ and join/ (page.tsx + actions/ each), and [uid]/:
                        layout.tsx (the rail), page.tsx (the board a group opens
-                       on) + page.helpers.ts (its five reads),
+                       on) + page.helpers.ts (its seven reads, and what the
+                       open task's panel is drawn from),
                        actions/ (the one press, the layout cookie),
                        group.helpers.ts (the shared read)
           labels/      the household's categories and tags, with page.helpers.ts
@@ -220,7 +221,8 @@ src/
     not-found.tsx      the 404
   assets/              images components import; next/image reads their size
   proxy.ts             the auth boundary (Next 16 renamed Middleware -> Proxy)
-  hooks/               use-disclosure (a popup's open state and the ways out),
+  hooks/               use-answer-once (what an action answered, reported once),
+                       use-disclosure (a popup's open state and the ways out),
                        use-image-upload (a picked image on its way to the bucket),
                        use-long-press (a held finger, and the click it ends in)
   components/
@@ -268,7 +270,10 @@ src/
                        show-menu, sort-menu, no-matches), add-group,
                        add-group-bar, no-groups, create-group-form,
                        join-group-form
-      group/board/     the tasks a group opens on: board.styles.ts, label-mark
+      group/board/     the tasks a group opens on: board.styles.ts,
+                       menu-presses/ (what both task menus do once pressed, as
+                       a hook, + .types), menu-question/ (the question either
+                       one turns into), label-mark
                        (a category's icon, or the dot that stands in), outcome-pill
                        (what became of one round, read by a history row and by
                        the round itself), status-pill
@@ -278,31 +283,37 @@ src/
                        due-digits, due-chip, task-marks (repeat and photo
                        proof), priority-mark, assignee-chip, claim-chip (that
                        chip as the press that takes an unheld task), task-menu
-                       (view, claim, edit, archive and delete, + .types)) or
-                       task-card (+ card-menu, the card's own, which the lanes
-                       to come will share), task-pager/ (+ page-size-menu,
+                       (+ menu-rows: view, claim, edit, archive and delete,
+                       + .types)) or
+                       task-card (+ card-menu (+ card-rows, .types), the card's
+                       own, which the lanes to come will share),
+                       task-pager/ (+ page-size-menu,
                        the rows a page holds, and .styles, the quieter pill
                        both its controls wear),
                        task-panel/ (task-panel, the state the reader, the
                        editor and the round are picked by, + .types (the line a
                        press reports), task-reader, task-editor, delete-task,
                        archive-task,
-                       complete-button/ (one press, and the menu that leads to
-                       the longer way and to the skip), complete-form/ (the
+                       complete-button/ (which press this task earns, drawn
+                       one file each: record-form, proof-press, dead-press and
+                       other-ways, the menu that leads to the longer way and to
+                       the skip, over one .styles), complete-form/ (the
                        round's own view, + .labels), skip-form/ (the round
                        nobody did, + .labels), round-panel/ (round-panel and round-view: one
                        recorded round, read), undo-round/ (the press that takes
                        one back, in that panel and on the newest row), task-view/ (task-view, .helpers,
                        fact-card, fact-row, description-block,
-                       history/ (history-list, a page at a time, and
-                       history-row)) and
+                       history/ (history-list, a page at a time,
+                       history-row (+ .helpers, the line it is read out as) and
+                       round-marks)) and
                        task-form/ (category-pills, priority-pills, due-fields,
                        estimate-field, photo-proof-card/, tag-editor/ (+
                        add-tag-panel), create-header and edit-header (a bar
                        each, and the words both own), form-row,
                        .styles, .labels (what each field is for, in one line
                        each), .helpers (the stretches both the field and the
-                       editor read))), board-bar (+ view-picker (one pill on a
+                       editor read, and the picture a save posts))),
+                       board-bar (+ view-picker (one pill on a
                        track of two, at every width, + view.labels),
                        task-search, filter-panel (+ filter-fields: sort, then
                        assignee, category, tag, priority, status, due; field
@@ -320,7 +331,8 @@ src/
       group/labels/    label-section (the heading, the card, and the add press
                        that opens a form at the top of it), category-list
                        (+ category-row, category-form), tag-list
-                       (+ tag-row, tag-form), color-picker, icon-picker (both
+                       (+ tag-row, tag-form), confirm-delete (the question
+                       either row asks), color-picker, icon-picker (both
                        one circle over swatch-select), labels.styles.ts
       group/stats/     stats.styles, metric-toggle (the figure the rankings are
                        read by), range-picker/ (range-picker, then range-days
@@ -432,7 +444,8 @@ src/
                        <form>.schema.ts each, plus upload-request, audit-page,
                        account-page, round-page, undo-round and task-search,
                        which no form posts),
-                       password/ (policy.ts, strength.ts), code-length.ts
+                       password/ (policy.ts, strength.ts), code-length.ts,
+                       shown/ (which complaint a field shows)
   test/                msw.ts, server-only-stub.ts, password-policy-vectors.json
                        (mirrored from the backend, run by policy.contract.test.ts)
 ```
@@ -560,7 +573,7 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 - **A `labelAction` renders after the input, not before it**, placed back with `absolute`, so tab
   leads into the field rather than past it.
 - **The client's complaint wins while it is visible; the backend's stands until the field is
-  edited**: `shown = (visible ? clientError : undefined) ?? (edited ? undefined : serverError)`.
+  edited**: `shownError` is the one place that order is written, five forms reading it.
   Reading it as `visible ? clientError : serverError` swallows every refusal of a well-formed value,
   because `submitted` is true from the press onwards. Forms carrying it reset `edited` when a new
   action state arrives, in render rather than an effect.
@@ -1428,6 +1441,11 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   test of its own, holding the delete and the gate rather than inheriting the row's. The two are
   drawn in different places and will drift, and the lane board to come opens this one, so the
   panel's paint is written twice on purpose.
+- **What the two menus do is shared; what they look like is not.** `useMenuPresses` holds the
+  question that is up, the archive, the delete and the claim, and `MenuQuestion` draws whichever
+  question that is, where `MenuRows` and `CardRows` stay a file each: a row offers Edit and a card
+  has it as a press of its own. The behaviour was written out twice and stayed identical only by
+  hand, which is the half worth sharing.
 - **The name is the card's link, stretched over the whole of it with `after:inset-0`**, which is
   what lets the menu be a real button over the picture rather than a control nested in an anchor.
   The card carries the focus ring for it with `has-[a:focus-visible]:`, and the menu sits above the
@@ -1452,9 +1470,13 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   date in its own brackets, the word being the day. The panel's pill is the one place a due date is
   drawn with no bubble to put the rest in, so "Overdue" alone never said when, and `dueLabel` is
   the one place all four are worded: the row's bubble and the card's are the same string.
-- **Five reads, run together and reported separately.** Only the board's own failure costs the
-  reader anything they came for; a failed roster or label read costs a filter menu. The rows carry
-  their own tags and assignee, so the category list is the only one a row needs.
+- **Seven reads at the most, run together and reported separately.** The board, the roster, the two
+  label lists, and the open task with its first page of rounds and the round `?round=` names. Only
+  the board's own failure costs the reader anything they came for; a failed roster or label read
+  costs a filter menu. The rows carry their own tags and assignee, so the category list is the only
+  one a row needs. **A 404 on what `?task=` or `?round=` named is that uid, not the group**, so
+  those three reads have their own catch: `isGroupUnavailable` answers for 403 and 404 alike, and
+  sharing the group's one bounced a stale link out of the group altogether.
 
 ### The share
 

@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import { loadGroup } from "@/app/(app)/app/groups/[uid]/group.helpers";
-import { loadBoard } from "@/app/(app)/app/groups/[uid]/page.helpers";
+import {
+  categoryChoices,
+  loadBoard,
+  openTaskFacts,
+} from "@/app/(app)/app/groups/[uid]/page.helpers";
 import { BoardBar } from "@/components/app/group/board/board-bar/board-bar";
 import { TaskList } from "@/components/app/group/board/task-list/task-list";
 import { TaskPager } from "@/components/app/group/board/task-pager/task-pager";
@@ -14,11 +18,7 @@ import { LoadError } from "@/components/common/load-error";
 import { loadRoundPageAction } from "@/app/(app)/app/groups/[uid]/actions/actions";
 import { getGroup } from "@/lib/groups/groups";
 import { groupLabel } from "@/lib/groups/labels/labels";
-import {
-  canRecordRound,
-  canSkipRound,
-  roundAlreadyDone,
-} from "@/lib/tasks/completions/completions.helpers";
+import { canRecordRound } from "@/lib/tasks/completions/completions.helpers";
 import {
   boardHref,
   EDIT_TASK,
@@ -32,18 +32,11 @@ import {
   undoneHref,
 } from "@/lib/tasks/filter/filter";
 import type { TaskSearchParams } from "@/lib/tasks/filter/filter.types";
-import {
-  assignedElsewhere,
-  canArchiveTask,
-  canClaimTask,
-  canEditTask,
-  canUndoRound,
-} from "@/lib/tasks/permissions/permissions";
+import { canArchiveTask, canClaimTask, canUndoRound } from "@/lib/tasks/permissions/permissions";
 import { readBoardView } from "@/lib/tasks/view/view";
 import { taskValues } from "@/lib/tasks/write/write";
 import { dayKey } from "@/lib/time/day/day";
 import { readTimeZone } from "@/lib/time/zone/zone-cookie";
-import { fullName } from "@/lib/users/name/name";
 
 /**
  * Titles the tab with the group's own name.
@@ -108,29 +101,15 @@ export default async function GroupTasksPage({
   const items = board.items ?? [];
   const closeHref = boardHref(path, query, { page: query.page });
   const taskHref = open?.uid ? openTaskHref(path, query, open.uid) : closeHref;
-  const editable = open ? canEditTask(open, myMemberUid, group.myRole) : false;
-  // Named rather than merely flagged, so the dead press says whose task it is.
-  // A name the roster could not resolve still blocks the press.
-  const heldBy =
-    open && assignedElsewhere(open, myMemberUid)
-      ? fullName(open.assignedTo?.name, open.assignedTo?.lastName) || "somebody else"
-      : null;
-
-  // A round recorded ahead of schedule holds the next one back, so the press
-  // says which round is done instead of refusing a form somebody filled in.
-  const doneFor = open && history ? roundAlreadyDone(open, history.rounds, now, timeZone) : null;
-
-  // A round still ahead cannot be written off: nobody has missed it yet, which
-  // is the one thing the endpoint allows early completion for and not a skip.
-  const skippable = open ? !doneFor && !heldBy && canSkipRound(open, now, timeZone) : false;
-
-  // The newest round, which is the only one the endpoint takes back. The
-  // first page is read whenever a task is open, so this costs no extra call.
-  const newest = history?.rounds[0] ?? null;
-  const newestUid = newest?.uid ?? null;
-  const undoable =
-    open && newest ? canUndoRound(open, newest, newestUid, myMemberUid, group.myRole) : false;
   const undoneAt = undoneHref(taskHref);
+  const { editable, heldBy, doneFor, skippable, newestUid, undoable } = openTaskFacts(
+    open,
+    history,
+    myMemberUid,
+    group.myRole,
+    now,
+    timeZone,
+  );
 
   // Only where the task is the reader's to change: the panel would otherwise
   // open a form on a task every save of which the backend refuses.
@@ -141,18 +120,7 @@ export default async function GroupTasksPage({
   const undone = one(asked.undone) === UNDONE_ROUND;
 
   const creating = asking === NEW_TASK;
-  const labels = categories.flatMap((category) =>
-    category.uid && category.name
-      ? [
-          {
-            uid: category.uid,
-            name: category.name,
-            color: category.color,
-            icon: category.icon,
-          },
-        ]
-      : [],
-  );
+  const labels = categoryChoices(categories);
 
   return (
     // The cards layout gives up the app's column so a wide screen fits more

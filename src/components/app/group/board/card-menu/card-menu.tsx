@@ -12,33 +12,14 @@
 
 "use client";
 
-import { Archive, Eye, HandHelping, Loader2, MoreVertical, Trash2 } from "lucide-react";
-import Link from "next/link";
+import { MoreVertical } from "lucide-react";
 import { useEffect, useState } from "react";
-import {
-  archiveTaskAction,
-  claimTaskAction,
-  deleteTaskAction,
-} from "@/app/(app)/app/groups/[uid]/actions/actions";
 import { CARD_ACTION, CARD_FILL } from "@/components/app/group/board/board.styles";
+import type { CardMenuProps } from "@/components/app/group/board/card-menu/card-menu.types";
+import { CardRows } from "@/components/app/group/board/card-menu/card-rows";
+import { useMenuPresses } from "@/components/app/group/board/menu-presses/menu-presses";
+import { MenuQuestion } from "@/components/app/group/board/menu-question/menu-question";
 import { useDisclosure } from "@/hooks/use-disclosure/use-disclosure";
-
-type CardMenuProps = {
-  groupUid: string;
-  taskUid: string;
-  // The task's own name, which is what the press is announced as: a grid of
-  // identical "More" buttons names nothing a reader could choose between.
-  name: string;
-  viewHref: string;
-  // False where the task is not the reader's to change, leaving the menu with
-  // View alone. UX only: the delete behind it handles its own 403.
-  canEdit: boolean;
-  // True where nobody holds the task and a round is open: taking one is every
-  // member's, where editing it is the author's and an admin's.
-  canClaim: boolean;
-  // False where the task is archived already, or is not the reader's.
-  canArchive: boolean;
-};
 
 const PANEL =
   "bg-card border-border/60 shadow-level-3 p-space-xs gap-space-xs absolute right-0 z-30 flex w-max min-w-44 max-w-[calc(100vw-2rem)] flex-col rounded-xl border";
@@ -49,20 +30,10 @@ const HANGS = { down: "top-full mt-1", up: "bottom-full mb-1" };
 // their most, the band the phone's bar reserves and a margin.
 const ROOM = 280;
 
-const ITEM =
+// The rows wear their own paint, in `card-rows`. This is the one row the menu
+// itself draws: the way out of a question.
+const KEEP =
   "text-label-md gap-space-sm px-space-sm text-foreground hover:bg-muted flex min-h-11 w-full items-center rounded-lg text-left transition-colors";
-
-const DANGER = "text-destructive hover:bg-destructive-subtle";
-
-const CONFIRM =
-  "bg-destructive text-destructive-foreground focus-visible:ring-ring text-label-md gap-space-xs px-space-sm flex min-h-11 w-full items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-70 focus-visible:ring-2 focus-visible:outline-none";
-
-const QUESTION = "text-label-sm text-muted-foreground px-space-sm pt-1";
-
-// Neutral rather than red: the task and its rounds stay, and all that is lost
-// is its place on the board.
-const RETIRE =
-  "bg-secondary text-secondary-foreground focus-visible:ring-ring text-label-md gap-space-xs px-space-sm flex min-h-11 w-full items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-70 focus-visible:ring-2 focus-visible:outline-none";
 
 const ICON = "size-4 shrink-0";
 
@@ -77,11 +48,8 @@ export function CardMenu({
   canArchive,
 }: Readonly<CardMenuProps>) {
   const { open, toggle, close, root, trigger } = useDisclosure();
-  // Which question is up, rather than whether one is: both of them ask in the
-  // panel's own body, so only one may hold it.
-  const [asking, setAsking] = useState<"archive" | "delete" | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const presses = useMenuPresses(groupUid, taskUid, close);
+  const { asking, busy, error } = presses;
   const [up, setUp] = useState(false);
 
   useEffect(() => {
@@ -90,44 +58,6 @@ export function CardMenu({
     const box = root.current?.getBoundingClientRect();
     if (box) setUp(window.innerHeight - box.bottom < ROOM);
   }, [open, root]);
-
-  /** Deletes the task, or reports why it is still there. */
-  async function remove() {
-    setBusy(true);
-    const answer = await deleteTaskAction(groupUid, taskUid);
-
-    // Nothing to navigate to on a success: the action revalidates the board,
-    // so the card this menu hangs off goes away with it.
-    if (!answer.error) return;
-
-    setBusy(false);
-    setAsking(null);
-    setError(answer.error);
-  }
-
-  /** Retires the task, or reports why it is still on the board. */
-  async function archive() {
-    setBusy(true);
-    const answer = await archiveTaskAction(groupUid, taskUid);
-
-    // As with a delete, the revalidated board is what takes the card away:
-    // under every filter but the one asking for archived tasks.
-    if (!answer.error) return;
-
-    setBusy(false);
-    setAsking(null);
-    setError(answer.error);
-  }
-
-  /** Takes the task, or reports why somebody else has it. */
-  async function claim() {
-    setBusy(true);
-    const answer = await claimTaskAction(groupUid, taskUid);
-    setBusy(false);
-
-    if (answer.error) setError(answer.error);
-    else close();
-  }
 
   return (
     // Raised while the panel is open: the next card's own menu sits at the
@@ -148,98 +78,23 @@ export function CardMenu({
 
       {open ? (
         <div className={`${PANEL} ${up ? HANGS.up : HANGS.down}`}>
-          {asking === "delete" ? (
+          {asking ? (
             <>
-              <p className={QUESTION}>Delete this task? Nothing brings it back.</p>
+              <MenuQuestion asking={asking} busy={busy} onConfirm={presses.confirm} />
 
-              <button
-                type="button"
-                onClick={() => void remove()}
-                disabled={busy}
-                className={CONFIRM}
-              >
-                {busy ? (
-                  <Loader2 className={`${ICON} motion-safe:animate-spin`} aria-hidden />
-                ) : (
-                  <Trash2 className={ICON} aria-hidden />
-                )}
-                Delete for good
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setAsking(null)}
-                disabled={busy}
-                className={ITEM}
-              >
-                Keep it
-              </button>
-            </>
-          ) : asking === "archive" ? (
-            <>
-              <p className={QUESTION}>Archive this task? It leaves the board for good.</p>
-
-              <button
-                type="button"
-                onClick={() => void archive()}
-                disabled={busy}
-                className={RETIRE}
-              >
-                {busy ? (
-                  <Loader2 className={`${ICON} motion-safe:animate-spin`} aria-hidden />
-                ) : (
-                  <Archive className={ICON} aria-hidden />
-                )}
-                Archive it
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setAsking(null)}
-                disabled={busy}
-                className={ITEM}
-              >
+              <button type="button" onClick={presses.cancel} disabled={busy} className={KEEP}>
                 Keep it
               </button>
             </>
           ) : (
-            <>
-              <Link href={viewHref} onClick={close} className={ITEM}>
-                <Eye className={ICON} aria-hidden />
-                View
-              </Link>
-
-              {canClaim ? (
-                <button type="button" onClick={() => void claim()} disabled={busy} className={ITEM}>
-                  {busy ? (
-                    <Loader2 className={`${ICON} motion-safe:animate-spin`} aria-hidden />
-                  ) : (
-                    <HandHelping className={ICON} aria-hidden />
-                  )}
-                  Claim
-                </button>
-              ) : null}
-
-              {canEdit ? (
-                <>
-                  {canArchive ? (
-                    <button type="button" onClick={() => setAsking("archive")} className={ITEM}>
-                      <Archive className={ICON} aria-hidden />
-                      Archive
-                    </button>
-                  ) : null}
-
-                  <button
-                    type="button"
-                    onClick={() => setAsking("delete")}
-                    className={`${ITEM} ${DANGER}`}
-                  >
-                    <Trash2 className={ICON} aria-hidden />
-                    Delete
-                  </button>
-                </>
-              ) : null}
-            </>
+            <CardRows
+              viewHref={viewHref}
+              canEdit={canEdit}
+              canClaim={canClaim}
+              canArchive={canArchive}
+              presses={presses}
+              close={close}
+            />
           )}
 
           {error ? (

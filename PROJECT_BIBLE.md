@@ -1424,6 +1424,42 @@ wrong way round first and its own test caught it.
 Each form holding this resets `edited` when a new action state arrives, in render rather than in an
 effect, which is what React prescribes for state derived from a prop change.
 
+The order now lives in `validation/shown`, as `shownError(visible, live, refused)`. Five forms held
+the same expression character for character, and a rule that is silent when written backwards is
+one worth having in a single place with a test of its own: a copy drifting is a bug nobody sees
+until a backend refusal stops appearing. The visibility itself stays with each form, which counts
+it differently depending on whether it tracks one field or a map of them.
+
+### What an action answered is reported once, and that rule has one home
+
+A Server Action's state outlives every render after it. A component that reads `state.done` and
+reports it directly says the same thing again on the next keystroke anywhere near it, and a view
+that has already been taken away says it on the way out. The guard is a ref holding whichever
+answer has been told, compared by identity.
+
+Three places on the board had written that out by hand: the Complete press, the round's own view
+and the skip. `hooks/use-answer-once` is the one copy now. The report is recreated on every render
+by every caller, which costs nothing: the state's identity is what the guard reads, not the
+function's.
+
+### Cognitive complexity is a gate, and a page is allowed to be wiring
+
+Sonar's cognitive complexity counts JSX ternaries with nesting increments, so a component with
+four gated branches scores past the threshold without being hard to read. The pass that cleared
+those findings took them one at a time and asked whether the extraction improved the file, rather
+than moving code to move a number.
+
+What came out of it was duplication rather than complexity: both task menus had kept the same
+presses byte for byte, both label rows the same confirm step, three panels the same report-once
+ref, five forms the same complaint order. Each of those is now one module with one test.
+
+Two were left deliberately. The board's own `page.tsx` gave up its derivations to
+`openTaskFacts` and `categoryChoices` in `page.helpers`, which are facts about a task and a
+narrowing, and kept the panel assembly: pushing that under the threshold means a component taking
+some twenty props, which is a worse file than the page. The Complete press went the other way and
+was worth splitting, because each branch is a real control: a dead press, a press that only leads
+to a photo, and the form that records a round, which now owns its own action state.
+
 ### A dropdown is ours, not the platform's
 
 The language picker started as a native `select`, on the reasoning that it is the control a phone
@@ -2803,10 +2839,17 @@ nothing at all. One picker replaces both: a pill that moves along a track of two
 layout carrying its name and the other drawn as its icon alone, with the name still read out. It
 fits a phone, it is the same control everywhere, and nothing in it closes anything.
 
-**Five reads, run together and reported separately.** Only the board's own failure costs the reader
-anything they came for; a failed roster or label read costs a filter field. The open task is read
-by uid rather than found in the page, because `?task=` may name one the current filter or page does
-not hold, and a uid that is gone opens the board rather than an error.
+**Seven reads at the most, run together and reported separately.** Only the board's own failure
+costs the reader anything they came for; a failed roster or label read costs a filter field. The
+open task is read by uid rather than found in the page, because `?task=` may name one the current
+filter or page does not hold, and a uid that is gone opens the board rather than an error.
+
+**A read of what the URL named cannot share the group's own catch.** `isGroupUnavailable` is true
+for 403 and 404 together, deliberately, because a group that is not yours and one that does not
+exist must read alike. The task, its history and the round are addressed by uid, so a 404 there is
+that thing being gone, and routing them through the same helper sent a reader following a link to
+a deleted task out of the group entirely, to "that group is not available". They have their own
+catch instead: a 404 is null, a 403 still bounces.
 
 **The panel is not modal, because nothing behind it is dimmed.** A dimmed page is what makes an
 overlay modal in fact, and the panel started that way; without the dim the board behind is plainly
@@ -3092,10 +3135,17 @@ which is already where a refused delete lands. Each press tells the panel once, 
 holding the state it last reported: an action's answer outlives every unrelated render, and
 reporting it from the render itself would say it again on every keystroke elsewhere in the panel.
 
-**Five reads, run together and reported separately.** Only the board's own failure costs the reader
-anything they came for; a failed roster or label read costs a filter field. The open task is read
-by uid rather than found in the page, because `?task=` may name one the current filter or page does
-not hold, and a uid that is gone opens the board rather than an error.
+**Seven reads at the most, run together and reported separately.** Only the board's own failure
+costs the reader anything they came for; a failed roster or label read costs a filter field. The
+open task is read by uid rather than found in the page, because `?task=` may name one the current
+filter or page does not hold, and a uid that is gone opens the board rather than an error.
+
+**A read of what the URL named cannot share the group's own catch.** `isGroupUnavailable` is true
+for 403 and 404 together, deliberately, because a group that is not yours and one that does not
+exist must read alike. The task, its history and the round are addressed by uid, so a 404 there is
+that thing being gone, and routing them through the same helper sent a reader following a link to
+a deleted task out of the group entirely, to "that group is not available". They have their own
+catch instead: a 404 is null, a 403 still bounces.
 
 **The author is a pill, like the assignee.** Who added the task and who it is for are both a
 membership with a picture, so `MemberChip` draws them and `AssigneeChip` keeps only its own empty

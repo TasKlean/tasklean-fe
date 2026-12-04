@@ -47,7 +47,10 @@ export function EstimateField({
 }: Readonly<EstimateFieldProps>) {
   return (
     <>
-      <div role="group" aria-label={label} className="gap-space-xs grid grid-cols-5">
+      {/* `min-w-0` is load-bearing on a fieldset, as it is in the filter
+          panel: its own floor is `min-content` and the row would outgrow the
+          panel rather than letting a pill shrink. */}
+      <fieldset aria-label={label} className="gap-space-xs grid min-w-0 grid-cols-5">
         {ESTIMATE_PRESETS.map((preset) => {
           const on = !custom && value === String(preset);
 
@@ -76,7 +79,7 @@ export function EstimateField({
           onChange={(event) => onType(event.target.value)}
           className={`${CUSTOM_BOX} ${custom ? CHOICE_ON : CHOICE_OFF}`}
         />
-      </div>
+      </fieldset>
 
       {custom ? null : <input type="hidden" name={name} value={value} />}
     </>

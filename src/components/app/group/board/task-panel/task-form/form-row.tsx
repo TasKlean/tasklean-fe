@@ -39,6 +39,9 @@ export function FormRow({
   infoBelow,
   children,
 }: Readonly<FormRowProps>) {
+  const beside = infoEnd ? "above-end" : "above";
+  const place = infoBelow ? "below" : beside;
+
   return (
     <div className="flex flex-col gap-1.5">
       <div className="relative flex items-center gap-1">
@@ -50,13 +53,7 @@ export function FormRow({
             *
           </span>
         ) : null}
-        {info ? (
-          <InfoTip
-            label={label}
-            text={info}
-            place={infoBelow ? "below" : infoEnd ? "above-end" : "above"}
-          />
-        ) : null}
+        {info ? <InfoTip label={label} text={info} place={place} /> : null}
       </div>
 
       {children}

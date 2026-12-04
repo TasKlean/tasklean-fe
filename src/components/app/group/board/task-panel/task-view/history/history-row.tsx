@@ -11,19 +11,19 @@
 
 "use client";
 
-import { ChevronRight, ImageIcon, StickyNote } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { AssigneeChip } from "@/components/app/group/board/assignee-chip/assignee-chip";
 import { ROW_DUE } from "@/components/app/group/board/board.styles";
 import { OutcomePill } from "@/components/app/group/board/outcome-pill/outcome-pill";
+import { roundLabel } from "@/components/app/group/board/task-panel/task-view/history/history-row.helpers";
+import { RoundMarks } from "@/components/app/group/board/task-panel/task-view/history/round-marks";
 import { minutesLabel } from "@/components/app/group/board/task-panel/task-view/task-view.helpers";
 import { UndoRound } from "@/components/app/group/board/task-panel/undo-round/undo-round";
-import { outcomeLabel } from "@/lib/tasks/completions/completions.helpers";
 import type { TaskCompletion } from "@/lib/tasks/completions/completions.types";
 import { parseApiDateOrNull } from "@/lib/time/api-date/api-date";
-import { dayLabel, numericDate, shortDate, timeOfDay } from "@/lib/time/day/day";
-import { fullName } from "@/lib/users/name/name";
+import { dayLabel, numericDate, timeOfDay } from "@/lib/time/day/day";
 
 type HistoryRowProps = {
   round: TaskCompletion;
@@ -57,12 +57,6 @@ const DIGITS = "text-body-lg-strong text-foreground tabular-nums";
 
 const SAID = "text-label-sm text-muted-foreground col-start-2 row-start-2 truncate";
 
-// A circle rather than a bare glyph, so a note and a photo read as marks on
-// the round rather than as icons somebody forgot to label.
-const MARK = "bg-muted text-muted-foreground grid size-6 shrink-0 place-items-center rounded-full";
-
-const MARK_ICON = "size-3.5 shrink-0";
-
 const ICON = "size-4 shrink-0 text-muted-foreground";
 
 const SIDE = "row-span-2 row-start-1 self-center";
@@ -86,23 +80,11 @@ export function HistoryRow({
 
   const recorded = parseApiDateOrNull(round.dateCompleted ?? round.dateCreated);
   const due = parseApiDateOrNull(round.dueDate);
-  const who = fullName(round.attributedTo?.name, round.attributedTo?.lastName);
   const said = recorded
     ? `${dayLabel(recorded, now, timeZone)}, ${timeOfDay(recorded, timeZone)}`
     : "Date not recorded";
   const took = round.minutes ? minutesLabel(round.minutes) : null;
-
-  const name = [
-    outcomeLabel(round.outcome),
-    due ? `for ${shortDate(due, timeZone)}` : null,
-    said,
-    took,
-    who,
-    round.completionNote ? "with a note" : null,
-    round.completionPhotoUid ? "with a photo" : null,
-  ]
-    .filter(Boolean)
-    .join(", ");
+  const name = roundLabel(round, said, due, timeZone);
 
   return (
     <div className={ROW}>
@@ -117,17 +99,10 @@ export function HistoryRow({
           <Link href={href} aria-label={name} className={MAIN}>
             <OutcomePill outcome={round.outcome} />
 
-            {round.completionNote ? (
-              <span className={MARK}>
-                <StickyNote className={MARK_ICON} aria-hidden />
-              </span>
-            ) : null}
-
-            {round.completionPhotoUid ? (
-              <span className={MARK}>
-                <ImageIcon className={MARK_ICON} aria-hidden />
-              </span>
-            ) : null}
+            <RoundMarks
+              note={Boolean(round.completionNote)}
+              photo={Boolean(round.completionPhotoUid)}
+            />
           </Link>
 
           <span className={SAID}>{took ? `${said} · ${took}` : said}</span>

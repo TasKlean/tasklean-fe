@@ -41,7 +41,7 @@ export function CategoryPills({ categories, value, onPick }: Readonly<CategoryPi
           onChange={() => onPick("")}
           className="sr-only"
         />
-        No category
+        <span>No category</span>
       </label>
 
       {categories.map((category) => {

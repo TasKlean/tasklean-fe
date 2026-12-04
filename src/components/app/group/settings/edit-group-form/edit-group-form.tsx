@@ -30,6 +30,7 @@ import {
   type EditGroupValues,
 } from "@/lib/validation/forms/edit-group.schema/edit-group.schema";
 import { GROUP_DESCRIPTION_MAX_LENGTH, GROUP_NAME_MAX_LENGTH } from "@/lib/validation/rules/rules";
+import { shownError } from "@/lib/validation/shown/shown";
 
 type EditGroupFormProps = {
   groupUid: string;
@@ -71,8 +72,11 @@ export function EditGroupForm({
   }
 
   const refused = edited ? undefined : state.fieldErrors;
-  const nameShown =
-    (submitted || (touched && fields.name !== "") ? errors.name : undefined) ?? refused?.name;
+  const nameShown = shownError(
+    submitted || (touched && fields.name !== ""),
+    errors.name,
+    refused?.name,
+  );
 
   /** Sends the staged picture, then the form, since the uid is what it posts. */
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {

@@ -34,6 +34,7 @@ import {
   type CategoryValues,
 } from "@/lib/validation/forms/category.schema/category.schema";
 import { LABEL_NAME_MAX_LENGTH } from "@/lib/validation/rules/rules";
+import { shownError } from "@/lib/validation/shown/shown";
 
 type CategoryFormProps = {
   groupUid: string;
@@ -86,8 +87,11 @@ export function CategoryForm({
   }, [state.saved, onSaved]);
 
   const refused = edited ? undefined : state.fieldErrors;
-  const nameShown =
-    (submitted || (touched && fields.name !== "") ? errors.name : undefined) ?? refused?.name;
+  const nameShown = shownError(
+    submitted || (touched && fields.name !== ""),
+    errors.name,
+    refused?.name,
+  );
 
   const change = useCallback((patch: Partial<CategoryValues>) => {
     setEdited(true);

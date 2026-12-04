@@ -7,7 +7,7 @@
  * the other pills and has to measure like them.
  */
 
-import { Archive, Circle, CircleCheck, CircleDashed } from "lucide-react";
+import { Archive, Circle, CircleCheck, CircleDashed, type LucideIcon } from "lucide-react";
 import { statusLabel } from "@/lib/tasks/status/status";
 
 type StatusPillProps = {
@@ -36,23 +36,24 @@ const TONE: Record<string, string> = {
 // Archived, in progress and anything a later backend adds.
 const QUIET = "bg-muted text-muted-foreground";
 
+const MARK: Record<string, LucideIcon> = {
+  TODO: CircleDashed,
+  COMPLETED: CircleCheck,
+  ARCHIVED: Archive,
+};
+
+const PLAIN = Circle;
+
 const ICON = "size-3.5 shrink-0";
 
 /** Renders where a task has got to. */
 export function StatusPill({ status, compact = false }: Readonly<StatusPillProps>) {
   const tone = status ? (TONE[status] ?? QUIET) : QUIET;
+  const Mark = status ? (MARK[status] ?? PLAIN) : PLAIN;
 
   return (
     <span className={`${PILL} ${compact ? ROOM.tight : ROOM.full} ${tone}`}>
-      {status === "COMPLETED" ? (
-        <CircleCheck className={ICON} aria-hidden />
-      ) : status === "TODO" ? (
-        <CircleDashed className={ICON} aria-hidden />
-      ) : status === "ARCHIVED" ? (
-        <Archive className={ICON} aria-hidden />
-      ) : (
-        <Circle className={ICON} aria-hidden />
-      )}
+      <Mark className={ICON} aria-hidden />
       <span className={compact ? "sr-only sm:not-sr-only" : undefined}>{statusLabel(status)}</span>
     </span>
   );

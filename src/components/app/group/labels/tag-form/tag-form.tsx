@@ -33,6 +33,7 @@ import { TextField } from "@/components/common/text-field/text-field";
 import { DEFAULT_SWATCH } from "@/lib/labels/palette/palette";
 import { validateTag, type TagValues } from "@/lib/validation/forms/tag.schema/tag.schema";
 import { LABEL_NAME_MAX_LENGTH } from "@/lib/validation/rules/rules";
+import { shownError } from "@/lib/validation/shown/shown";
 
 type TagFormProps = {
   groupUid: string;
@@ -89,8 +90,11 @@ export function TagForm({
   }, [state.saved, onSaved]);
 
   const refused = edited ? undefined : state.fieldErrors;
-  const nameShown =
-    (submitted || (touched && fields.name !== "") ? errors.name : undefined) ?? refused?.name;
+  const nameShown = shownError(
+    submitted || (touched && fields.name !== ""),
+    errors.name,
+    refused?.name,
+  );
 
   const change = useCallback((patch: Partial<TagValues>) => {
     setEdited(true);
