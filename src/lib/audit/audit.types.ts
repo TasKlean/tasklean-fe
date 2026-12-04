@@ -34,6 +34,10 @@ export type AuditEntity = {
   // Null when the thing the entry is about is gone: the trail outlives what it
   // describes, so a ref that resolves to nothing is normal, not a failure.
   ref?: string | null;
+  // The name it carries now, so a renamed thing reads as what it is called
+  // today. Null for a person, whom the backend leaves unnamed on purpose, and
+  // for a target that is wholly gone.
+  name?: string | null;
 };
 
 export type AuditEntry = {
@@ -55,9 +59,9 @@ export type AuditEntry = {
   dateCreated?: string;
 };
 
-// What a screen could resolve about the thing one entry is about. A ref is an
-// identifier, and the backend sends no label with it, so a name is read from
-// the screen the entity belongs to or not at all.
+// What a screen could resolve about the thing one entry is about. The entry
+// names its own target, so this carries the two things it cannot: a person's
+// name, and the person behind a membership.
 export type AuditNamedEntity = {
   name: string;
   // The person behind a membership, so a row whose actor is also its subject
@@ -65,9 +69,22 @@ export type AuditNamedEntity = {
   userUid?: string;
 };
 
-// Keyed by the `ref` an entry's entity carries, so a feed resolves a row's
-// name with one lookup and an unresolved ref simply has none.
+// Keyed by `nameKey`, which is an entry's entity type and its ref together, so
+// a feed resolves a row's name with one lookup and an unresolved ref simply has
+// none.
 export type AuditNames = Record<string, AuditNamedEntity>;
+
+// One thing of a kind a feed can be pinned to: a task, a category or a tag.
+// Read from the list that owns it, since a picker has to offer what a trail's
+// rows are about rather than only what is still live.
+export type EntityChoice = {
+  // The identifier the endpoint pins the feed by, which is that thing's uid.
+  ref: string;
+  name: string;
+  // True for one the group has deleted, which the picker sorts last and heads
+  // with a divider, exactly as it does the people who have left.
+  former?: boolean;
+};
 
 // One member a feed can be pinned to, in the order the roster gave them.
 export type MemberChoice = {
@@ -129,8 +146,8 @@ export type AuditPageLoader = (fields: AuditPageRequest) => Promise<AuditPageRes
 
 export type AuditQuery = {
   entityType?: AuditEntityType;
-  // The identifier the rest of the API addresses that entity by, which is the
-  // uid for a task, group, membership or user and the numeric id for the rest.
+  // The identifier the rest of the API addresses that entity by, which is its
+  // uid, in whichever namespace that kind of thing is numbered.
   entityRef?: string;
   // A user uid. Only a group admin may name anybody but themselves, and the
   // refusal is a 403 carrying no code.

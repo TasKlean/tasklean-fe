@@ -31,7 +31,7 @@ different product.
 **The frontend is the whole product surface.** The backend is a stateless REST API with no UI, so
 every part a person touches gets built here.
 
-**Mobile-first, genuinely.** The core interaction is someone standing in a kitchen marking a chore
+**Mobile-first, genuinely.** The core interaction is someone standing in a kitchen marking a task
 done: two taps from a cold start, one hand, 375px.
 
 A native app is a possible future sibling. It would talk to Spring **directly** with Bearer tokens
@@ -310,7 +310,7 @@ KB and full `zod` measured +30 KB, so the figure quoted online is the mini one a
 over-states real usage. The weight lands on the first *client* import, because `validation/` is
 deliberately client-importable.
 
-**A field shows only its first unmet rule.** Zod emits one issue per failed check, so `"choresaaa"`
+**A field shows only its first unmet rule.** Zod emits one issue per failed check, so `"tasksaaa"`
 yields three messages where the hand-written validator returned one sentence. Keeping that sentence
 needs custom aggregation, which cancels the saving; showing the first needs none and asks for one
 fix at a time. The order of the checks in `rules.ts` is therefore the order a user is asked to fix
@@ -400,7 +400,7 @@ records but nobody can create one. And tags exist as group-scoped entities with 
 no task field references them. Both are in the backend's MVP list, so the copy is a promise with a
 date rather than an invention, but it is still a promise.
 
-**The copy uses the product's nouns: group and task, not household and chore.** The warmer words
+**The copy uses the product's nouns: group and task, not household and task.** The warmer words
 read better on a landing page and worse everywhere after it, because the app says "group" and the
 API says `Group`. "Household" and "home" survive only as human description.
 
@@ -1061,6 +1061,40 @@ size. `next.config.ts` allowlists the hosts the optimizer may fetch, currently o
 `next/image` throws on an unconfigured host and takes the whole page down, and allowlisting every
 host would turn our optimizer into an open image proxy.
 
+### A device and a round are addressed by their uid, and a device has two identifiers
+
+The backend's V39 migration gave `device` and `task_completion` a `uid` and took the numeric `id`
+out of every response, so the two resources this app still addressed by a database key moved onto
+the same string every other one uses. Only notifications are left.
+
+**A device's `uid` and its `X-Device-Id` are not the same thing and never were.** The uid is the
+server's own name for the row and goes in the path of the three single-device routes. `X-Device-Id`
+is the value Proxy mints into `tasklean_device`, rides in a header on every call, survives a
+rotation and is what the backend resolves `currentDevice` and the forwarded client IP from. Sending
+one where the other belongs does not fail loudly: the backend would take the header value as an
+unknown device and open a second row at the next sign-in, splitting the session in two. The posted
+field is therefore `deviceUid`, and `deviceId` is left to mean the header value alone, so the two
+cannot be confused at a call site.
+
+**A 404 on rename, sign out or remove means the device is already gone, and the screen says
+nothing.** The lookup behind all three is scoped to the caller's own active rows, so an unknown uid,
+somebody else's and one already removed are one answer rather than three; before the migration those
+presses quietly succeeded. There is no notice to show, because the row the press sat on leaves with
+the list the action refreshes, which is the honest report. `devices/refusals` is the one place that
+reads the status, as `tasks/refusals` is for a task.
+
+**A uid is opaque, and the 64-character cap stays.** The columns hold 500 characters and the
+backend promises no format, so nothing of ours parses one, sorts by one or measures one against a
+UUID, and every uid becoming a path segment is encoded. `uidRule`'s `UID_MAX_LENGTH` of 64 is kept
+all the same: it bounds a hidden field before it reaches the API, it already governs every group,
+task, member and label uid in the app, and one rule for every uid is worth more than an unbounded
+exception for two resources. If the backend ever issues something longer, that constant is the one
+line to change.
+
+**The history cursor costs us nothing when it changes.** `cursorRule` trims and length-caps it and
+nothing of ours reads inside it, so the keyset moving from the numeric id to the uid and the created
+date is a backend change with no frontend counterpart.
+
 ### What the devices screen offers, and what it refuses to
 
 Five operations exist on the backend and all five are worth exposing: rename a device, end one
@@ -1199,8 +1233,11 @@ device, because that password is also what the backend re-authenticates with. A 
 has none to give and is confirmed by the session alone. Afterwards every session is gone, so the
 action clears our cookie and lands on `/login?deactivated=1`.
 
-Editing the profile is still **not built**: `PUT /api/users/{uid}` is a full replace that requires
-`email`, so a name change would be a rewrite of the record with whatever fields the form carried.
+**Editing the profile reposts the whole record, because `PUT /api/users/{uid}` is a full replace.**
+It requires `email`, which is not editable anywhere, so the form carries the stored address and the
+`photoUid` the account already holds and sends the record as it will then be. The subject comes off
+the session rather than the form: only the subject may write a picture, so an admin editing another
+account must omit the field.
 
 ### The theme is the account's, and the cookie is this browser's copy of it
 
@@ -1387,7 +1424,43 @@ wrong way round first and its own test caught it.
 Each form holding this resets `edited` when a new action state arrives, in render rather than in an
 effect, which is what React prescribes for state derived from a prop change.
 
-### The one dropdown in the app is ours
+The order now lives in `validation/shown`, as `shownError(visible, live, refused)`. Five forms held
+the same expression character for character, and a rule that is silent when written backwards is
+one worth having in a single place with a test of its own: a copy drifting is a bug nobody sees
+until a backend refusal stops appearing. The visibility itself stays with each form, which counts
+it differently depending on whether it tracks one field or a map of them.
+
+### What an action answered is reported once, and that rule has one home
+
+A Server Action's state outlives every render after it. A component that reads `state.done` and
+reports it directly says the same thing again on the next keystroke anywhere near it, and a view
+that has already been taken away says it on the way out. The guard is a ref holding whichever
+answer has been told, compared by identity.
+
+Three places on the board had written that out by hand: the Complete press, the round's own view
+and the skip. `hooks/use-answer-once` is the one copy now. The report is recreated on every render
+by every caller, which costs nothing: the state's identity is what the guard reads, not the
+function's.
+
+### Cognitive complexity is a gate, and a page is allowed to be wiring
+
+Sonar's cognitive complexity counts JSX ternaries with nesting increments, so a component with
+four gated branches scores past the threshold without being hard to read. The pass that cleared
+those findings took them one at a time and asked whether the extraction improved the file, rather
+than moving code to move a number.
+
+What came out of it was duplication rather than complexity: both task menus had kept the same
+presses byte for byte, both label rows the same confirm step, three panels the same report-once
+ref, five forms the same complaint order. Each of those is now one module with one test.
+
+Two were left deliberately. The board's own `page.tsx` gave up its derivations to
+`openTaskFacts` and `categoryChoices` in `page.helpers`, which are facts about a task and a
+narrowing, and kept the panel assembly: pushing that under the threshold means a component taking
+some twenty props, which is a worse file than the page. The Complete press went the other way and
+was worth splitting, because each branch is a real control: a dead press, a press that only leads
+to a photo, and the form that records a round, which now owns its own action state.
+
+### A dropdown is ours, not the platform's
 
 The language picker started as a native `select`, on the reasoning that it is the control a phone
 already knows how to present. That held until the screen was looked at: the OS menu cannot be
@@ -1395,6 +1468,9 @@ themed, so the one control on a settings page wore the platform's surfaces while
 it wore ours. `LocaleSelect` replaced it with a button and a `role="listbox"`, following the ARIA
 select-only combobox pattern: focus never leaves the button and `aria-activedescendant` names the
 active row, so there is no focus to move between options and no focus trap to build.
+
+`SwatchSelect` is the second control built this way and lays the same contract out as a grid, for a
+choice with nothing to read. The two details below are what both of them turn on.
 
 Two details are the whole implementation, and both look like noise until they are missing. The popup
 cancels `mousedown`, because a press on a row otherwise blurs the button first, which closes the
@@ -1495,8 +1571,9 @@ uses, so "which group is this path about" has one answer.
 `grid-cols-1 grid-rows-[auto_minmax(0,1fr)]` around a plain `<main>`, and the group shell asks for
 `lg:min-h-full`, which carries the rail's `border-r` from the header to the bottom of the window. A
 flex column was the first attempt and it was wrong twice over, both measured in gotcha 29. The
-section inside the row keeps its own `max-w-app` column, so prose never stretches across a 2560px
-display.
+section inside the row applies its own `max-w-app` column, so prose never stretches across a 2560px
+display. It applies it rather than inheriting it because the board's cards layout is the one screen
+that wants the whole width.
 
 **The pill is two controls in one border.** Its left half is a link into the group you are in, its
 right half the button that opens the list, with a rule between them. Pressing the name is the move
@@ -1517,9 +1594,10 @@ list crumb is otherwise the only control in the header that offers Create and Jo
 other way first, and a test asserting `Join a group` was absent from the group crumb caught it.
 
 **The sections a crumb drops come from `navSections`, not a table of its own.** The rail already
-decides what a section is called, in what order, which three an admin gets and which is not built, so
-a second list would be a second place to forget. The trail filters out the way back, which is the
-rail's own affordance, and links no section the rail marks unbuilt.
+decides what a section is called, in what order and which three an admin gets, so a second list
+would be a second place to forget. The trail filters out the way back, which is the rail's own
+affordance, and links everything else: every section a group has is built, so neither the rail nor
+the trail carries a way to draw one that is not.
 
 **A crumb is keyed by its level.** A group's own page is both the group and its tasks, so those two
 crumbs carry the same href, and React reported duplicate keys on every group landing page. The href
@@ -1558,13 +1636,12 @@ and the thing just pressed is the one worth naming.
 the task pill at `flex-2` beside a `flex-1` pill holding the other two, so the thing the bar exists
 for takes two thirds. "Add task" is wider than a third of a 360px bar, so the pill never gives ground
 and the split measures 2.3:1 there, settling to 2.1:1 by 640px. Each control rests on `bg-muted` and
-turns `bg-secondary` while its panel is open. The task pill wears `bg-primary` even though it is
-disabled, the one place a dead control keeps a live colour: it is the single thing the bar exists
-for, its name still says "coming soon", and the alternative was a grey primary action that teaches
-the wrong shape.
+turns `bg-secondary` while its panel is open. The task pill wears `bg-primary` and is the one
+control here that is not a disclosure: it is a link to the board carrying `?task=new`, the single
+thing the bar exists for.
 
 **The bar's menu renders the same entries as the rail, from the same data.** `NavEntry` is the one
-place an entry becomes a link or a disabled promise, and the band declares where it goes on a phone
+place an entry becomes a link, and the band declares where it goes on a phone
 (`phone: "strip" | "menu"`) rather than the nav guessing from its position. The rail's copy of that
 band is `hidden lg:flex` and the bar is `lg:hidden`, so exactly one is ever in the accessibility
 tree.
@@ -1602,14 +1679,15 @@ Persisting it means a cookie read in the layout, the way the theme is painted, o
 read that flashes the wrong width on first paint. A rail that re-expands costs one press, where
 painting the wrong colour scheme costs more.
 
-**The unbuilt sections are listed as dead buttons, not hidden.** Each renders as a disabled control
-wearing a "Soon" chip, the answer the two-factor page already gives for email and text message. A
-reader can see the shape of what a group will hold, and no entry is ever a link into a 404. Adding
-each entry as its phase lands keeps the nav honest but says nothing about what is coming, and a nav
-that grows under you reads as instability.
-
-**Leaving a group is an entry with no href.** It is an action rather than a screen, so there will
-never be a route to point at, and `GroupNavItem.href` is optional for exactly that case.
+**Every entry in the rail navigates, so the shape for one that does not is gone.** While sections
+were still landing, an unbuilt one rendered as a disabled control wearing a "Soon" chip, which showed
+a reader what a group would hold and kept any entry from linking into a 404. All of them are built
+now, so `GroupNavItem` requires an `href`, `NavEntry` draws a link and nothing else, and the
+breadcrumb's own rows lost the matching dead branch: a flag with no producer is a branch nobody
+tests, and the next unbuilt section can have it back in the three lines it cost. Leaving a group is
+an action rather than a screen and was the other entry with nowhere to point, until it became a link
+to the roster's own band (`#leave-group`), which is the one screen that knows which membership is
+yours.
 
 **The pill is chrome rather than data.** `(app)/layout.tsx` reads `/api/groups/mine` for it and
 swallows every failure, so a backend outage costs the header its pill and never the page the reader
@@ -1803,8 +1881,8 @@ is already showing reads as a mistake. One place per width.
 
 ### Tasks are what opening a group shows, and the overview earned a route
 
-**`/app/groups/[uid]` renders Tasks.** A group exists to share chores, so the screen a group opens on
-is the chores, not a description of the group. The overview moved to `/overview` and the rail's
+**`/app/groups/[uid]` renders Tasks.** A group exists to share tasks, so the screen a group opens on
+is the tasks, not a description of the group. The overview moved to `/overview` and the rail's
 Workspace band starts at the group's own path, which is also why Tasks is the entry marked current on
 a bare group URL.
 
@@ -2020,23 +2098,126 @@ backend later reads properly before we have mapped it. An unmapped field name is
 way rather than dropped, because a line saying something changed and naming nothing is worse than an
 awkward word.
 
-**A row borrows its subject's name from the roster, and the roster reaches everyone who ever was a
-member.** The trail hands out a ref and no label, so a name has to come from a screen that holds one,
-and for a group that is only the roster: a task, a category or a tag has no screen to borrow from
-yet, so those rows name their kind. The read is `?status=ALL`, which is one row per person forever
-(rejoining revives the row, so nothing needs de-duplicating) and therefore names a departure as
-readily as a current member, a removal being exactly what a trail is full of. It replaced resolving
-the misses one at a time through `GET /api/group-members/{uid}`, capped at 10 per page: that bought
-up to ten round trips for names one list call now carries, and it could only ever name the refs a
-loaded page happened to mention. The roster is read alongside the feed, since neither answers
-anything about the other, and the paging action reads it again for its own page. The map is keyed by
-the ref rather than by the entity type, so a later read can name a task by adding a phrase for the
-pair and nothing else. One read serves three consumers: the names, the memberships a feed can be
-pinned to, and the people whose actions it can be narrowed to.
+**An entry names its own subject, and only a person is still looked up.** The trail used to hand out
+a ref and no label, so a name had to come from a screen that held one: the roster for a member, a
+page of the board for a task, and the household's lists for a label. Four reads ran beside the feed,
+each swallowing its own failure, and the known cost was written down here: a deleted task, category
+or tag was in no list, so its rows read as the kind. The backend has since filled `name` on
+`AuditEntityResponse`, resolved per page through the **unfiltered** lookup it already used for the
+ref, which is the answer this document asked for and better than the one it proposed: filling it at
+write time would have frozen the name, where resolving it at read time reaches a soft-deleted row and
+names it as it stands.
 
-**The people who have left are offered in both pickers, under a labelled divider.** Leaving them out
-would hide exactly the names a trail keeps mentioning. They sort last, so one `FormerDivider` heads
-the block instead of a tag on every row, which reads the same whether one person left or nine. Colour
+So three of the four reads are gone from the naming path, and what is left is the roster. The backend
+leaves `GROUP_MEMBER` and `USER` unnamed deliberately, those lines naming nobody ("Member removed
+from group"), and a membership also has to carry the `userUid` behind it, which the wire has no field
+for and which decides whether a row reads "joined the group" or "added themselves". **The wire name
+wins over the map**, which is a render old. **The paging press now costs one read instead of four.**
+
+**A pinned pill is named from three places, cheapest first.** The pickers' own lists are in memory
+anyway, so they name a pinned thing for nothing; the page's own entries name one beyond those caps,
+every row of a pinned feed being about the very thing pinned; and past both, the pill says the kind.
+Only a pinned feed that came back empty can reach that last case.
+
+**The pickers ask for what is deleted; every other screen does not.** A trail outlives what it
+describes, so a picker offering live things alone could not reach half of its own feed: the label
+lists take `status=ALL` and `GET /api/groups/{uid}/task-names` reaches both by design. **That
+endpoint exists because the board cannot do this job**: it answers live tasks with assignees, tags
+and photos to fill a dropdown, and it will never return a deleted one. **An empty `status=` is a
+400**, binding to null server side, so the parameter is left off rather than sent blank. A screen
+that files a task under a label still offers the live ones only, since picking a deleted label would
+be a write nobody could undo from the picker.
+
+**What is gone is sorted last and headed once, whatever kind it is.** The roster already did this for
+the people who have left, so a deleted task or label reuses the mechanism rather than inventing a
+second one: the list sorts them last, `FormerDivider` heads the block, and the row carries the
+wording in its `aria-label` because the divider is hidden. The words differ by kind and `goneWords`
+is the one place for them, a person having left the group where a thing was deleted. **Rows read
+today's name**, which is what the press beside them filters by, so the row and the filter cannot
+disagree; the backend's `actionMessage` keeps the name as it was and stays what it already was, the
+fallback for a pair we have no line of our own for.
+
+**Parsing the name out of `actionMessage` stays rejected**, for the reason the line itself is ours: it
+is English the backend composes and not a contract, so a reword there would quietly empty the trail's
+names. **The map is keyed by the type and the ref together**, which `nameKey` is the one place for,
+two refs being separate namespaces. **A task keeps the first group of its uid in brackets where
+nothing could name it**, which is now only a target that is wholly gone, so two such rows are still
+told apart, while a category or a tag prints nothing, a bare uid saying less than the kind does. The
+roster read is `?status=ALL`, one row per person forever (rejoining revives the row, so nothing needs
+de-duplicating), and it replaced resolving the misses one at a time through
+`GET /api/group-members/{uid}`: that bought up to ten round trips for names one list call carries.
+One read serves three consumers: the names, the memberships a feed can be pinned to, and the people
+whose actions it can be narrowed to.
+
+**A completion is a row about a task now, and the type it used to have is gone.** The backend moved a
+recorded round onto `AuditEntityType.TASK` and dropped `TASK_COMPLETION` from the enum, which
+`AuditEntityType.ALL` validates a filter against, so our `completion` token had become a 400 on the
+whole feed rather than an empty one: the option is deleted, and with it the two phrases that keyed
+off that type. **Rows written by the old build still render**, because `entity.type` is read as a
+plain string and an unknown pair falls to the backend's own sentence, which is where
+`ND Task "..." done.` came from: a `COMPLETE:TASK_COMPLETION` row with no copy of ours, standing
+alone because a whole sentence cannot be pinned to a subject.
+
+**A row about a round names the round, because the backend now says which one.** It carries the
+round's own due date as a **shown** field, `dueDate` with no value it moved from, on `COMPLETE`,
+`TASK_SKIPPED`, `TASK_MISSED` and `COMPLETION_UNDONE`: the entry is filed on the task rather than on
+the round it wrote, so without it a line could only say "a round", and the time the entry was written
+cannot stand in, a round being recordable early, late, or in a batch by the sweeper. It is a field
+because an entry has no other slot, which is why the line **consumes** it rather than letting the
+change card print "Due date set to" under a sentence that just said it. It reads as a **value in a
+pill** rather than a name: a round is a fact, where a name is a thing a reader can go and filter by.
+And it is drawn through `auditDate`, the one place a trail words a date, in the reader's zone like
+every other, so a round recorded at a local end of day reads as that day rather than the next one.
+
+**A name in a row is a filter control, because the row is where the reader already is.** The
+dropdowns ask somebody to find a thing they are looking straight at, so a name is a link that
+narrows the feed to it: the actor by `?actor=`, which is a **user** uid, and whatever the row is
+about by `?type=` and `?ref=` together, which for a member is their membership uid. The two
+namespaces meeting in one line is exactly why the pin is a tagged union rather than a bare uid.
+Pressing one changes that axis and carries the rest over, like every other control here, so a
+reader can go from one task to one person's work on it without touching a menu.
+
+**A link that would do nothing is not drawn**, which is four cases: the feed is already pinned to
+that thing, the entity is a kind the filter cannot ask for (a dropped type a past build wrote), the
+row has no actor because the system acted, or the reader is a member naming somebody else as an
+actor. That last one is the real trap: the endpoint refuses it with a 403 carrying no code, which
+`isGroupUnavailable` cannot tell from the group being gone, and `allowedActor` therefore clears it
+before it is sent, so the press would land on the whole trail and read as broken. The page passes
+`onlyActor`, the one actor this reader may ask for, rather than a role, since the painter has no
+business knowing what an admin is.
+
+**A value is never a link, and a trail with no filter draws none at all.** A round's date is a fact
+rather than something to go and read about, so `valueToken` is left alone wherever it appears; and
+the account's own trail has no axes to narrow, so it hands the feed no scope and every name stays
+bold text. That is also why the pin lives on the token rather than being worked out while painting:
+the line is built once, server side, and each painter decides for itself whether a pin is drawable.
+
+**It is underlined words with a hover colour, and deliberately nothing else.** A row is a sentence,
+so a border, a pill or a fill in the middle of one reads as chrome and breaks the prose. The focus
+ring is the one addition, because a link with no focus style cannot be reached from a keyboard, and
+an inline link is the one control here exempt from the 44px floor: growing it would break the line
+it sits in, and the accessible name stays the name itself rather than an `aria-label`, which would
+make the sentence unreadable when linearised.
+
+**`TASK_ASSIGNED` still names nobody, and that is settled rather than open.** The action covers an
+assignment and a release alike and its one changed field is tracked with `AuditChanges.track`, which
+keeps neither value, so the line reads "changed who holds the Bins task". Making it name the assignee
+would mean keeping a membership uid in an append-only trail, which the backend's own rule forbids, and
+that trade was declined.
+
+**Each kind the filter offers drills down the way the members already did, and only the tasks are
+searched.** A household's categories and tags are whole lists, so the panel offers all of them, while
+the tasks come capped at 25 by their own endpoint: the picker offers that list and a box that asks a
+Server Action 300ms after typing stops, which is the pause the board's own search already waits. One
+`EntityList` draws all four lists rather than one component per kind, because the four differ only in
+the box the props carry and in what their gone rows are called, and a row in any of them has to
+measure the same. A kind the reads came back empty for keeps its own row and loses the press beside
+it, which would otherwise open an empty panel.
+
+**The people who have left are offered in both pickers, under a labelled divider, and so is anything
+deleted.** Leaving them out would hide exactly the names a trail keeps mentioning. They sort last, so
+one `FormerDivider` heads the block instead of a tag on every row, which reads the same whether one
+person left or nine, and a deleted task or label wears the same mechanism under its own word. Colour
 alone could not carry it: an unpicked row is already `text-muted-foreground`, so the only tone left
 below it would be an opacity class, which this app uses for dead controls while these rows are
 perfectly pressable. The divider is `aria-hidden` and each row says it in its own `aria-label`
@@ -2213,6 +2394,1004 @@ five lines that cannot be localized. `LOGIN` is phrased, which does lose whether
 password, by Google or behind a second factor: the backend writes all three as one action with a
 different sentence, and no field tells them apart.
 
+### Labels are one screen, and the permissions split per control
+
+A category and a tag are not the same kind of thing, which is why they share a screen rather than a
+component. A category is the household's filing system: a task has one, it is referenced by
+`categoryUid`, and it cannot be deleted while tasks are filed under it. A tag is a member's label: a
+task carries up to five, they are referenced **by name**, and one can be deleted whenever, which
+quietly takes it off every task carrying it. Two sections, two lists, one route.
+
+**The gate is per press, not per screen.** Group settings redirects a member out of the sections
+that are not theirs, and that is wrong here: both lists are everybody's and only some of the presses
+are not. A category is wholly an admin's; a tag is added and recoloured by any member and renamed or
+removed only by an admin. So a member sees both lists in full, a Colour press on a tag, and nothing
+else. A control they will never have is **not drawn**, where one that is merely unbuilt stays a
+disabled button saying so: "coming soon" is a promise, and a permission is not one. The reason sits
+in the section's heading instead of beside a button that is not there.
+
+**The add press is in the heading, not under the list.** It sat at the foot of the card, which is
+the order the screen is read in but means a household with forty labels scrolls the whole list to
+add the forty-first and then scrolls back to see it. The press moved to the top right of the
+section and the form it opens to the top of the card, so neither is below the list. That puts the
+two halves of one disclosure in the section's heading and in its card, which is why `LabelSection`
+owns the state and builds the two forms itself: a Server Component cannot hand a client form the
+`onCancel` that closes it.
+
+**Only the reader who may not press something is told why.** Each section carried a line naming what
+the reader could do, in both roles. For an admin that line restated the presses next to it, so it is
+gone: a note is now a member's only, explaining an absence rather than announcing a permission. The
+press itself moved onto the title's row and wears the brand colour, being the thing the section is
+for.
+
+**A label is addressed by a uid, and the frontend never saw the change coming on its own.** Both were
+addressed by their primary key until the backend gave them a `uid` column and swapped `id` out of
+both responses: `CategoryResponse` and `TagResponse` carry a uid, the routes are `/{uid}`, the task
+read and write carry `categoryUid`, the board filter takes `?categoryUid=` and `?tagUid=`, and the
+trail's own `?ref=` resolves one. What forced it was the tag rather than the category: a
+`TagResponse` is embedded in **every** task on the board, so each read handed the browser a database
+key. **It is a replace, not an addition**, so the two repositories had to move together: nothing in
+between works, which is why the migration and this change belong in one release.
+
+The frontend's half is mostly deletions. `labelIdRule` and `optionalLabelIdRule` are gone, a label
+being an ordinary uid now, so `optionalUidRule` takes its own message and its old hard-coded one
+("That picture cannot be used.") stops being said about an assignee. `labelId` in the board's filter
+is gone the same way, and `roundId` now parses its own digits, which is the honest shape of it: a
+completion is the one thing left that the API addresses by a number. And the trail keeps **both**
+spellings of the changed field, `categoryId` and `categoryUid`, because an audit row is kept for
+good and the ones written before this still carry the old name.
+
+**One link shape changed and nothing was done about it.** A board narrowed by a label is a pasteable
+URL, so `?category=12` from before this reads as a uid nothing is filed under and opens an empty
+board. Nothing is published and nobody holds such a link, so no compatibility branch was written: a
+"if it is all digits, ignore it" rule in the filter would have outlived the problem by years.
+
+**One PUT is refused by its body rather than by the call.** `PUT /api/tags/{uid}` is gated on
+membership, and `TagService` then compares the name: a non-admin who sent a different one gets a
+403, and the comparison is exact, so changing only the case is still a rename. A rule about one
+field of a body cannot be a `@PreAuthorize`, which is one boolean evaluated before the call. The
+consequence here is that a member's save **reposts the stored name as a hidden field** rather than
+omitting it, since the request replaces the whole tag either way.
+
+**Creating a taken name revives; renaming onto one is refused.** A deleted label keeps its name and
+its rows, so creating that name again brings the original back with its id, its colour and the tasks
+still filed under it, while a rename onto the same name is a 409. That asymmetry is why the refusal
+is **one sentence**, "That name is already taken", and says nothing about deleted labels: on a
+create the collision can only be with a live label a reader can see, and on a rename nothing is
+revived. Nothing in either response distinguishes a revival from a create, so the screen cannot call
+it restored; that would need a flag from the backend.
+
+### A label's colour is data, and only its recipe is a token
+
+Every other colour in the app is a token named by role. A label's is a `#RRGGBB` stored on the row,
+chosen by a person and sent to the backend, so it has to stay exactly what it was when it was picked
+even if the design moves underneath it. `labels/palette` therefore holds ten hex codes as data, and
+that is a deliberate exception to the no-hex-outside-`globals.css` rule rather than an oversight.
+
+What is still a token is how the colour is **painted**. `label-tint` in `globals.css` reads
+`--label-color` off an inline style and mixes it into the background, 16% in light and 26% in dark
+where the same percentage reads as no colour at all. That keeps the recipe in the one place colours
+are defined while the value stays dynamic, and it is why the chip tints rather than fills: the text
+stays the normal foreground, so no swatch can come out unreadable in either scheme. The palette is
+ten mid-tones for the same reason, since a 16% mix of anything near black or white is no colour.
+
+### The pickers are listboxes, and an absolute panel needs a width
+
+A colour and an icon are each one circle that opens a grid. A popup that **posts a value** is a
+listbox by the same reasoning `LocaleSelect` settled, not a disclosure: focus stays on the button,
+`aria-activedescendant` names the active cell, the panel cancels `mousedown` so a press is not
+preceded by the blur that closes it, and Enter and Space cancel the default or the browser fires a
+second toggle. `useDisclosure` is for a popup that navigates, and it carries none of that contract.
+The grid has five **fixed** columns so the up and down arrows can move by a row, which a wrapping
+row could not offer: the column count would depend on the viewport and the keyboard cannot read it.
+
+The trap, measured in a browser rather than reasoned about: an absolutely positioned box shrinks to
+fit the width its **containing block** offers, and that block is the 44px trigger, so the grid came
+out one cell wide until it said `w-max`. The panel's padding is what the chosen cell's ring and its
+offset need, or the ring is clipped at the edge.
+
+**Nothing on this screen works without JavaScript**, which is a step down from the rest of the app
+and taken knowingly. Revealing the add form, a row that swaps into an editor and the confirm step
+are all client state. The list reads first and the fields appear on a press, because a permanently
+open form at the head of each section is 250px of empty inputs above the thing a reader came to see.
+
+### The board is read from the URL, and the backend answers all of it
+
+`/app/groups/[uid]` is the tasks. Ten parameters carry the whole of what it shows, so a narrowed
+board is a link somebody can paste and a reload lands on the same screen. Nothing is filtered,
+ordered or paged in the browser, which is the opposite of what phase 5 originally planned: the
+endpoint took every axis in the end, so a client-side pass would only be a second, disagreeing
+implementation. **React Query never earned its place here** for the same reason, the URL being the
+only state there is.
+
+**Sending no status is what asks for the to-do list.** The endpoint reads an absent status as
+`TaskStatus.OPEN`, so the default is written as nothing at all rather than as the pair it stands
+for, and clearing the filters is a bare path. Two of the endpoint's refusals are headed off in
+`taskApiQuery` rather than discovered at runtime: `assignedToUid` with `unassigned` is a 400, which
+is why `?who=` is one field, and `CUSTOM` recurrence is refused, so it is not offered.
+
+**The page size is a URL axis, not a cookie like the layout.** A page number means nothing without
+the size it was counted at, so `?page=3` and `?size=50` are one coordinate and a link somebody sends
+has to carry both or show them different rows. That is the whole difference from the layout, which
+is a cookie precisely because it says nothing about which tasks are on screen. Four sizes are
+offered, 10, 20, 50 and 100: the endpoint binds `@Min(1) @Max(100)`, so a typed `?size=5000` is
+narrowed to the default rather than earning a 400, and the default is the endpoint's own 20, left
+off the URL so an untouched board stays at the bare path. The control is a dropdown of links, the
+shape the trail's menus and the stats window already run, so the server decides which size is on and
+JavaScript only opens the panel. **It opens upward**, being the last thing on the page: a panel
+dropping down from there opens past the end of the list, and a reader on a phone would have to
+scroll to the choice they just asked for. `PANEL_UP` is that anchor, composed from the same box as
+`PANEL` rather than layered over it, since two vertical anchors in one class list are settled by the
+stylesheet. **Changing it returns to the first page**, since page four of ten
+pages is not page four of two, which `boardHref` already did for every other axis.
+
+**Two presses had to be taught to keep it.** The panel's submit is read back through `taskQuery`, so
+an axis the form does not hold comes back as its default: the size rides along as a hidden field,
+exactly as the search does, or applying a filter would quietly resize the board. Its `Clear filters`
+link was the one place the board's URL was written by hand, which is now `clearFiltersHref`, keeping
+the search and the size and dropping the rest. Neither is a filter: one has its own box on the bar
+and the other hides nothing.
+
+**The total is said once, on the bar's rule, and the pager counts nothing.** `Showing 41 to 60 of 83
+tasks` was the pager's own line and it was three facts to read where a reader wanted one, so the
+count moved above the list as `83 tasks` in the smallest label the scale has, and the pager is the
+two steps and the size. It also retires the one reason the board read `size` off the response rather
+than from its own query: that number existed to spell the range honestly. A board that failed to
+load passes `null` rather than `0`, so an outage never reads as an empty household.
+
+**The pager's own pills are 32px**, under the app's 44px floor as a card's own halves are. This row
+is the last thing on the board and the least used thing on it, so at the bar's height it read as a
+second bar competing with the controls that matter. The height came down twice, 44 to 36 to 32, and
+the side padding went the other way on the second pass, 16px to 8 and back to 12: a pill shorter
+than it is wide reads as a pill, where the same height with 8px of padding reads as a tab. The
+chevrons are 14px. The rows the size dropdown opens stay at 44: a menu is where a choice is actually
+made, and those rows are the shared ones every other filter menu draws.
+
+**The controls are one bar, not a row of pills.** Six pills were built first and dropped: the row
+never fit a phone, and setting three things cost three page loads. One `Filter and sort` panel holds
+every axis and applies in a single press, as a GET form posting to the board's own path, so the
+whole screen still works with no JavaScript. The panel never posts the page, which is how a new
+filter starts at the first one.
+
+**The cards layout gives up the app's column, and the list keeps it.** 1200px is the width the whole
+app is framed at, which leaves a 1920px display about 336px of the content area unused. A card is
+worth about 300px, so that space is another column of tasks, where a list row spanning 1536px is
+only harder to read. The cap therefore moved off the shell's wrapper and onto each section as
+`SECTION_COLUMN`, which the board drops in the cards layout and nothing else does. The shell still
+owns the padding, so a section only chooses its own ceiling.
+
+**The columns are a container query, not a breakpoint.** A window breakpoint cannot see the rail
+standing beside the board, so four columns at 1920 would have been squeezed into the width the rail
+leaves rather than dropped to three. The list's wrapper is an `@container` and the steps read the
+board's own inline size, so a collapsed rail is answered without anything being threaded down.
+The steps are 576, 1024 and 1280px, chosen to keep a card near 300px and wider: that is what fits
+its priority mark and due chip on one line rather than stacking them.
+
+**The board carries no heading.** It had an `h2` and a line under it saying what a board is, which
+is a sentence a reader reads once. The rail's card already holds the group's name as the `h1`, and
+the screen opens on the tasks instead.
+
+**One panel does every job, and the URL says which task and whether it is a new one.** Reading a
+task, editing it and creating one are the same shape of thing in the same place, so they are one
+panel rather than a panel plus a route plus a modal. `?task=<uid>` reads and `?task=new` creates,
+which keeps the board's rule that what is on screen is the URL: each is a link somebody can send,
+each survives a reload, and the way out of either is an ordinary navigation. `new` is safe as a
+reserved value for the same reason the `new` and `join` group segments are, a uid being a UUID.
+
+**Editing is state, though, and that is a reversal.** `?edit=1` was the URL's job until it was not
+worth what it cost: editing is something the reader is doing rather than a place they are, and every
+press of Discard was a navigation, a server round trip and a history entry to walk back through. As
+state it is instant, the facts come straight back, and the task's own link still means the task.
+The two things it gives up are a link that opens the editor and an editor that survives a reload,
+neither of which anybody asked for.
+
+**Creating is not state, and the reason is the navigation it crosses.** Taking it out of the URL was
+tried, for the symmetry: a flag in a provider in the signed-in shell, set by either Add task press
+and read by the board, since the presses are in the chrome and cannot reach the panel. It does not
+work, and not for a reason tuning would fix. The flag has to be cleared when the panel is done with
+it, and clearing it on unmount is what the App Router's Strict Mode turns against you: in dev it
+mounts, unmounts and remounts, so the cleanup clears the request between the two mounts and the
+remount reads nothing. Not clearing it leaves an empty form springing open on the next visit to the
+board, and clearing it in an effect on arrival is the cascading render React's own lint rules refuse
+outright. The URL has none of these problems, which is rather the point of it: a request that has to
+outlive a navigation is what a URL is for. Editing crosses no navigation, so it keeps none of the
+cost.
+
+**A created task's facts arrive with the URL that names them.** The save answers with a uid, which
+the panel replaces `?task=new` with, so `creating` and the task's facts change in the same render:
+the form stays up until they are there and nothing flashes in between.
+
+**Only a panel the URL holds wears a cross.** The editor's leading press was a cross too, and it
+read as a lie: it put the facts back and then navigated away from them, so a reader saw the task
+they had been editing appear and vanish. It leads back into the panel rather than out of it, so it is
+an arrow, and the facts behind it keep the one cross. A task being created has nothing behind it,
+so there it is a cross again, and a real link, the URL being what holds it.
+
+**The panel is an overlay, not a column.** It was in flow beside the list, which cost the board
+22rem and left the cards grid reasoning about a width it could not see. As an overlay it costs
+nothing, and the grid is the same whether a task is open.
+
+**The form posts every field, because the endpoint replaces the task.** `PUT /api/tasks/{uid}` takes
+the task as it will then be, so a form holding ten of its eleven fields would quietly clear the
+eleventh on every save. That is the whole reason creating and editing are one component: a create
+form missing a field is merely incomplete, where an edit form missing one is destructive. The two
+modes differ by which action runs and whether a `taskUid` rides along, and nothing else.
+
+**The due date is two fields for the reader and one instant on the wire.** A task due Tuesday needs
+no time, and asking for one makes everybody type a number they do not mean. So the form holds a day
+and an optional clock time, and an empty time means the end of that day, which is also what makes
+overdue read correctly: due Tuesday is overdue on Wednesday, not at Tuesday midnight. Turning that
+into the offset instant the endpoint wants needs the reader's zone, which only a cookie knows, so the
+action reads it and `taskWriteRequest` takes it as an argument like every other zone-aware call here.
+Reading it back blanks a 23:59 time, because nobody typed it and showing it would invite them to
+change a value that means "no time".
+
+**A repeating task needs a date, settled in the schema.** The backend refuses that pair with a 400
+carrying no code, which is indistinguishable from any other malformed request, so the rule is a
+refine on the object reporting itself on `dueDate` rather than a line the reader only sees after a
+round trip.
+
+**A task no longer has to carry a priority, and a radio is what makes that awkward.** The backend
+dropped it from the fields a write requires, leaving the name as the only one, so the schema takes
+an empty value and the form starts a new task with nothing on the track rather than defaulting it
+to Medium, which was only ever there because the write would have been refused without it. A radio
+group has no way back to nothing, so the press on the one already ticked clears it, which hangs
+off the click rather than the change, a value that has not moved firing none. A fourth pill for
+nothing was the alternative and reads as a fourth priority.
+
+**Neither write redirects.** An action that redirected would have to be handed a path by the request,
+which is an open redirect waiting to happen, or build one itself and lose the board's filter. The
+form already holds the path and the query, so it navigates to the task it saved; without JavaScript
+the panel simply reports the save, and the task is saved either way.
+
+**Two rules about optional fields came out of this.** A rule for a field nobody filled has to accept
+the empty string, which `dayRule` did not: it checked the shape first, so the `|| undefined` written
+after it could never run for an empty value. And a rule a component also runs has to take the shape
+the component holds, not only the text a form posts, since `validateTask` runs the same schema on
+live state where a tickbox is a real boolean.
+
+**The assignee dropdown names the reader once.** It offered `Me` and then the whole roster, the
+reader included, so two rows meant the same board and the second one won on nothing. The two answers
+that name nobody now sit above a rule and the people below it, the reader first as `Me (their name)`.
+The row keeps posting `me` rather than their membership uid: that token is what makes a filtered
+board a link anybody can open as themselves. A typed URL may still name their own uid, which means
+the same board, so `whoValue` folds it onto that row rather than showing Anyone for a filter that is
+on. The rule is a property of the row below it rather than an option of its own, so the listbox's
+keyboard arithmetic is untouched, and it is drawn as decoration rather than as a `separator`,
+because a listbox may own nothing but options and a row it cannot own is a row screen readers may
+report wrongly.
+
+**One declaration for what the controls offer.** `WhoChoice` and `LabelChoice` existed four times,
+once in the page helper and once in each of three components, and they had already drifted: the
+page's `LabelChoice` had no `color`, so the tag strip drew every swatch in the default colour while
+the component that drew it declared a field the page never filled. They live in
+`tasks/filter/filter.types` now, which is the one module both the page and the controls can import.
+
+**A label's pill wears its own colour, and picking one deepens it.** A dot beside a name made a
+strip of categories read as words with punctuation, where a household picks a colour and an icon
+per category precisely so it can be recognised without reading. Filling the picked pill with the
+stored hex was rejected for the reason `LabelChip` was never filled either: the palette is chosen
+for labels, not for text to sit on, and any hex a member picks would eventually make a word
+disappear. So the same mix goes from 16% to 38%, the border goes to the colour itself, and the
+text keeps the foreground token, which leaves the picked pill obvious and readable in both
+schemes. It is one utility with `:has(:checked)` inside it rather than two behind a variant,
+because two utilities setting the same two properties are settled by the stylesheet's order rather
+than by the class list. Rendered in both schemes before it was kept.
+
+**The dot comes back for a tag, on the picked pill alone.** A tag carries no icon, so the dot is
+the only mark it could have, and on every pill at once it is the punctuation the category strip
+was rid of. On the picked one it earns its place: it says which pill is on outright, rather than
+asking the reader to tell two strengths of one mix apart, which is all the deepened tint says by
+itself. `markOn` gates it, the input being the `peer` and the mark hidden until it is checked, so
+the panel still needs no JavaScript for it. The wrapper is `flex` and not `block`, a block one
+laying the sized dot out inline and drawing it at no size at all. The task's own tag chips wear
+the dot unconditionally, their tint being the pale 16% one and no pick to speak of.
+
+**A strip is scrolled by the wheel and by hand, because its scrollbar is 6px at the foot of a
+panel.** A trackpad already swipes it; a mouse had nothing but that bar. The wheel listener is
+ours rather than React's `onWheel`, which is registered passive and so cannot stop the panel
+scrolling vertically at the same time, and it hands the wheel back at either end so the reader is
+never stuck on a strip that has no further to go. The drag is a mouse only, a finger having
+scrolled it natively all along, and it costs the click it ends with: a pill sits under the cursor
+the whole way, so without swallowing that click a drag would also change the filter. Five pixels
+of slack keeps an ordinary press a press, and the click is cancelled in the capture phase, the one
+phase that runs before a label hands the press to the input inside it.
+
+**Each field collapses, and a collapsed one is hidden rather than unmounted.** Six axes open at
+once made the panel a wall that scrolled before Apply on a phone, so the legend became the press
+that shows and hides its own choices. The trap is that unmounting the choices takes their inputs out
+of the form, so tidying the panel would silently clear whatever was already filtered: the body is
+`display: none` instead, which a form submission ignores. A field opens on arrival only where
+something is picked, read from `appliedAxes`, which is also what the trigger counts, so no applied
+filter is ever hidden behind a plus. The hiding itself cannot be tested here, jsdom loading no CSS,
+so the tests pin `aria-expanded` and the fact that a collapsed field still posts, and the collapse
+is measured in a browser: all six closed, the panel fits a 390x844 phone without scrolling.
+
+**The panel writes the URL itself, because a native GET posts empty fields.** Every axis is a form
+field, and a field nobody touched still posts: applying a filter on priority alone left
+`?category=&tag=&who=` on the URL, narrowing nothing and saying it did. So the submit is taken over,
+the form read back through `taskQuery` and written out through `boardHref`, which is the one place
+the board's URL is composed. Stripping the empty values on the way would have worked too and was
+rejected: it would be a second implementation of what is a default and what is not, and it would
+drift from every link the board already builds. The native post stays for a browser with no
+JavaScript, where an empty parameter is read as absent anyway.
+
+**The panel is a sheet where the phone's bar is, and a dropdown where it is not.** `GroupBar` is
+`fixed` over the end of the page below `lg`, so a panel hanging off its trigger put its own footer
+under the bar on a short phone, with Apply unreachable. No cap fixes that: the panel's distance to
+the bar depends on where the page is scrolled, which CSS cannot read. Pinning it above the bar
+instead is correct at any scroll position, and it puts the controls where a thumb is. The band the
+bar reserves is `--spacing-shelf`, written once beside `--spacing-header`. The one trap is that
+`container-type` makes an element the containing block for a fixed descendant, so the cards grid's
+`@container` has to stay off this panel's ancestors; it sits in the sibling below the bar.
+
+**A dropdown inside a scrolling panel goes in flow.** `FilterSelect`'s list was absolute, which the
+fields box clipped: most of it was drawn under the panel's footer with no way to scroll to it. An
+in-flow list extends the box's scroll content instead, so it is always reachable, and the fields
+below it being pushed down costs nothing when every answer is one line. The ARIA contract is
+unchanged, the list being a listbox either way.
+
+**The layout is a cookie, the filter is the URL.** `tasklean_view` holds `list` or `cards` because
+it is the reader's own preference and should follow them into the next group, where a filter should
+not. Only an action may write a cookie, so the control is a form whose submit buttons carry the
+value, and it works without JavaScript in both of its shapes: pills where there is room, a dropdown
+on a phone.
+
+**The search replaces the URL and never submits its form.** `requestSubmit()` on a GET form is a
+document navigation, so every settled keystroke reloaded the page and the arriving document put its
+own older `q` back in the box. The group list's search avoided that by calling `router.replace` in a
+transition, and the board now does the same, keeping the form only for a browser with no
+JavaScript. Its debounce is 600ms against the group list's 300, a task being searched for by
+phrase rather than by one word.
+
+**Who may change a task is a third permission model.** `canEdit` on the backend is the author or a
+group admin, where every member may view, complete, skip and claim. It is read per row rather than
+per screen, and like every role check here it is UX: each press still handles its own 403.
+
+**A row carries two lines, because one line could not hold the answers a reader scans for.** When
+a task is wanted leads the row, what it is goes on the upper line and how it behaves on the
+lower: the date, then the name, the category, the status and the priority; the repeat and the
+photo proof below. One flex row had already run out of width at a desk once a category's full name
+was in it, and a phone had nothing left for the assignee. A grid is what lets one tree draw both
+shapes, the pills riding beside the name where there is room and dropping under it where there is
+not. The date, the assignee and the menu **span both lines and are centred down them**, each
+answering for the whole task rather than for its upper line.
+
+**The date is digits in a fixed slot, kept even where there is no date.** A column this narrow
+cannot also say "tomorrow", so the wording went to the title and the bubble over it. It is drawn in
+the task's own name's size: a muted date beside a full-strength name read as a footnote to it
+rather than as the first thing on the row.
+
+**The digits keep one colour, and the warning is a rule under them.** Colouring the date itself
+made a board read as three kinds of date rather than one column of them, and the two warning tones
+are the quietest text on the card at 16px. Now the digits are the foreground colour at Semi-Bold
+and a 2px rule under them carries the tone, full strength rather than subtle, since 2px of colour
+has nothing to be read against. Nothing is drawn under an ordinary date, so a board of them is a
+clean column and the two that matter are the only marks on it. `--text-body-lg-strong` is a new
+token: the design's own task card asks for a Semi-Bold title at that size and its scale has no
+entry for one, and a `font-semibold` beside `text-body-lg` would have been two utilities fighting
+over one property. The width is fixed rather than the content's, or
+every name down the board starts at a different left edge, and the year is left off unless it is
+not the one being read in, which only a yearly task reaches. The camera that led the row before
+now sits with the repeat on the lower line, where there is room for its word.
+
+**The open menu has to outrank the rows under it, and a sheet on a phone.** Every row is
+positioned, so the rows below paint later: the menu's own wrapper is raised from `z-10` to `z-30`
+while it is open, or the next row's three dots sit on top of the panel hanging over them. Pinning
+it to the foot of the screen was tried twice, first below `lg` and then on the phone alone, and
+was wrong both times: a menu belongs under the thing that opened it, which is the dots where they
+are drawn and the row itself where the hold is. What the foot of the screen was protecting against
+is real, the group bar being fixed over it up to `lg`, so the panel measures the room under itself
+as it opens and hangs upwards where there is not enough, which is the one part of this CSS cannot
+answer.
+
+**The marks are written once and placed twice, which is the one duplication here.** They belong at
+the end of the pills on a phone and on a line of their own at a desk, and no single container can
+be both: the pills are nowrap at a desk so a long name truncates beside them, where a wrapping
+container pushes the pills onto a line of their own instead. One copy is `sm:hidden` and icon
+only, the other `hidden sm:flex` with the words, and a hidden copy leaves the accessible tree, so
+nothing is announced twice.
+
+**The three dots are a desktop control, and a phone holds the row instead.** A 44px press on every
+row is width a phone has not got, and keeping it for assistive tech alone would leave a focus ring
+on something invisible. Nothing is lost by dropping it, because the open task carries Edit and
+Delete of its own, which is the path for anybody who cannot hold a finger down. `useLongPress` is
+touch and pen only, a mouse having the dots and a held mouse meaning to select; it gives up once
+the finger moves, every scroll starting as a press, and it **swallows the click the press ends
+in**, which would land on the stretched link and open the task over the menu just asked for.
+
+**The row became a client component for that hold alone.** The handlers belong on the row's own
+element and cannot be pushed further down, so `RowPress` takes the cells as `children` instead and
+every one of them is still rendered on the server. It holds the menu's state too, two things
+opening it.
+
+**Every reader gets the menu, so View is in it.** Drawn for the author or an admin alone, a hold
+would do nothing on most rows of most boards. View is the row's own link, so the menu is never
+empty, while Edit and Delete stay gated.
+
+**An unassigned task is drawn exactly like an assigned one.** A small "Anyone" pill beside a
+column of avatars read as a different kind of thing and the eye stopped on it. `Avatar` already
+falls back to a person where it is given no name and no picture, so the pool wears the same
+circle.
+
+**A row's Edit is the one thing allowed to ask for the editor from outside, and it needs the
+URL.** Editing is the panel's own state precisely because it crosses no navigation, but a press on
+the board does cross one: the panel is not open yet. `?edit=1` is that request, the same reasoning
+`?task=new` already rests on, and it is taken back out of the URL on a discard or a save, so a
+reload never reopens a form nobody is in. The panel resets that state when the task or the flag
+changes, or Edit on a second row would show the first one's facts, which is what the plain
+`useState` did.
+
+**A whole-row link and a menu inside it cannot both be elements.** A button nested in an anchor is
+invalid, and a menu outside the anchor leaves most of the row unclickable. The link is therefore
+stretched over the row with `after:inset-0` and the menu sits above it on `z-10`, which is the one
+arrangement where the row opens the task, the menu opens the menu, and there is still exactly one
+link per row. The row wears the focus ring on the link's behalf with `has-[a:focus-visible]:`.
+
+**The layout picker had to become one control, because the phone's could never have worked.** Two
+shapes shared the choice: pills from `sm`, a dropdown below it. The dropdown's rows were the
+submit buttons of a form inside the panel, and each one closed the panel as it was pressed. React
+flushes a discrete event's state update before the browser performs the click's default action, so
+the form was out of the document by then, and **a form taken out of the document during a click
+never submits**. Verified against Chrome on a page of plain HTML doing the same thing: the
+navigation never starts. The cookie was therefore never written, and the phone's picker did
+nothing at all. One picker replaces both: a pill that moves along a track of two, the chosen
+layout carrying its name and the other drawn as its icon alone, with the name still read out. It
+fits a phone, it is the same control everywhere, and nothing in it closes anything.
+
+**Seven reads at the most, run together and reported separately.** Only the board's own failure
+costs the reader anything they came for; a failed roster or label read costs a filter field. The
+open task is read by uid rather than found in the page, because `?task=` may name one the current
+filter or page does not hold, and a uid that is gone opens the board rather than an error.
+
+**A read of what the URL named cannot share the group's own catch.** `isGroupUnavailable` is true
+for 403 and 404 together, deliberately, because a group that is not yours and one that does not
+exist must read alike. The task, its history and the round are addressed by uid, so a 404 there is
+that thing being gone, and routing them through the same helper sent a reader following a link to
+a deleted task out of the group entirely, to "that group is not available". They have their own
+catch instead: a 404 is null, a 403 still bounces.
+
+**The panel is not modal, because nothing behind it is dimmed.** A dimmed page is what makes an
+overlay modal in fact, and the panel started that way; without the dim the board behind is plainly
+usable, so every piece of modality had to go with it. A focus trap behind a page that looks
+interactive is worse than no trap, since nothing on screen explains why Tab will not leave. A
+transparent full-screen link would swallow presses on a board the reader can see. Freezing the
+page's scroll stops them reading the list the task came from, which is the point of leaving it
+visible. What is left is a named `role="dialog"` that takes focus on arrival, because it arrives by
+navigation, and closes on the one press in its header, on Escape, or on a press anywhere outside
+it.
+
+**The last two are the reader's only, because the editor has work to lose.** A press outside is how
+an overlay is dismissed, and nothing behind this one is dimmed, so a reader pressing the board
+plainly means to leave the task. The same press over a half-typed task would throw it away with
+no warning, which is why `dismissable` is a flag the caller sets rather than something the panel
+does. It listens on `pointerdown` rather than `click`, so a press on a row behind the panel closes
+the task it holds and still follows the link to the one pressed.
+
+**Escape is the same flag, because in the editor the key already means something else.** It was
+bound unconditionally at first, which read as the standard for a dialog. Inside the form it is the
+key that closes the colour grid and the tag box, and neither stops it bubbling to the document, so
+one press closed the picker and discarded the whole task with it. Nor is there an undo: the form
+is state, and what was typed is gone. A dialog with visible ways out and no scrim loses little by
+leaving Escape to the panel that has nothing unsaved, and the two dismissals then say one thing
+rather than disagreeing.
+
+**Taking focus is tied to arrival, not to the close href.** The effect that focuses the panel also
+held the Escape listener, so its dependencies were the href and the router, and it ran again on
+every render: each keystroke in the editor moved focus back to the panel and the next character
+went nowhere. Only the first letter of a task's name ever landed. Splitting the two effects is the
+fix, and it is the right shape anyway, since focus belongs to opening rather than to the target of
+a press. A test caught it only because the router mock returned a fresh object per render, which is
+what the real one must never do.
+
+**The header carries the way out and what the mode puts beside it.** A title there had about 300px
+on a 390px phone next to a 44px press, where a task's name runs to 100 characters, so the name is
+the body's own heading instead and the bar holds the presses: Complete and Edit while reading,
+Discard and Save while editing. That the editor's Save sits outside its `<form>` is what `form=`
+exists for, and it beats lifting the whole form's state up a level to reach it.
+
+**The facts are one card, and the task's own state is pills above the name.** Status, priority and
+category are what a reader checks first and they fit on one line, where assigned to, due date,
+repeat, estimated time and photo proof are five labelled rows that only make sense read down. Tiles
+in a row were tried for all of it and dropped: four of them need about 120px each, which a phone
+cannot give, so half the panel's facts reflowed to two by two and the grouping stopped meaning
+anything.
+
+**A new tag is written before the task is.** A task's save posts tag names alone, so a colour can
+only be kept by the tag existing in the household, and the choice was between creating it on the
+press or creating it on save. The press wins because the reader sees the tag in its colour straight
+away, and the cost is honest: a discard leaves the tag behind, exactly as adding it on the labels
+screen would. A name the household already holds needs no call at all, and the 409 that says it was
+taken is treated as the tag being there rather than as a failure, a create being the only thing
+that revives a deleted label.
+
+**Deleting is permanent, and so is archiving, which is why the two read differently.** The backend
+has both and neither can be walked back, so the difference has to be in the wording rather than in
+the mechanics: a delete takes the task and its rounds, where an archive keeps both and only takes
+its place on the board. Both confirm in place, the way every other irreversible press here does,
+and only the delete is painted red.
+
+**One press is the whole of finishing a task.** `POST /api/tasks/{uid}/complete` takes an empty
+body, and omitting `minutes` makes the backend snapshot the task's own estimate, so the common case
+has nothing worth typing and a round nobody timed is never counted as zero. Everything else a
+completion can carry is a way off that press rather than a second press beside it: a chevron in the
+same pill, one menu row, and the primary action stays one thing. It is a real `<form>` posting the
+same action the longer view posts, which is one write path and works with no JavaScript.
+
+**A task asking for proof has no one-press path at all.** With `requiresPhotoProof` the backend
+refuses a round carrying no photo, so offering the simple press there would be a press that always
+fails: both presses read `Complete with proof` and open the view instead. The photo is offered on
+**every** task, not only those that demand one, because somebody may want to show the work whether
+or not the household insists and an empty field costs nothing.
+
+**The round's own view is the panel's third mode, not a dialog.** Editing is panel state so a
+discard leaves no history entry, and recording a round is the same kind of thing: a half-typed note
+must not survive in the URL and backing out must put the facts straight back. `COMPLETION_PHOTO`
+presigns against the **task** rather than the group, which the backend's own `UploadSecurity` says
+(`canView` on the target uid), and unlike a task being created the task here always exists, so the
+submit only has to wait for the bytes.
+
+**Not due yet was questioned, and the backend changed instead.** The rule had been kept once, on
+the grounds that recording early rolls the schedule forward. It was wrong for the product: a due
+date is a deadline, not a start date, and somebody who mopped the floor on Thursday for a Saturday
+task had no way to record work that really happened, where late was allowed all along. The backend
+now takes a round against a date still ahead, leaves the repeat on the task's own day, and caps it
+at one run ahead per period with `TASK_ROUND_ALREADY_AHEAD`. Skipping early is still refused, a skip
+being a statement that a round went by and nobody did it.
+
+**The dated refusal went with it.** `TASK_ROUND_NOT_DUE` is now reachable only on a skip, which does
+not exist here, so the read of the task that existed to date that one line is gone and
+`recordableFrom` with it: it will come back with skip, where it means something again. The line
+itself stays, phrased without a date, because an older backend build is plausible and the sentence
+costs nothing.
+
+**The double tap is ours to stop, not the backend's to report.** The cap on running ahead is what
+answers a second request, but it answers it as a refusal, and a refusal after a success reads as
+something having gone wrong. The two presses are two forms with two pending flags, so `TaskReader`
+holds one `recording` flag and hands each press the other's state. Swallowing the refusal instead
+was turned down: it hides the genuine case, somebody pressing again a minute later, where the
+sentence is true and the facts beside it have already moved.
+
+**A past due date is the picker's job and the field's refusal.** The endpoint refuses a new task
+dated before the caller's own today, judged in the offset we send, which is one more reason the
+write carries one. `min` on the date input is the whole of the prevention, and it is set on an edit
+too: the backend lets a task keep a date that has gone by, since a PUT carries the whole task and
+refusing it would leave every overdue task unrenameable, but there is no way to say "today, or
+exactly the value already here" to a date input, and a stored past date shows and posts whether the
+browser calls it in range or not. The rule cannot live in `taskSchema`, which knows neither today
+in the reader's zone nor the task's stored date, so `TASK_DUE_DATE_PAST` is routed to the field
+like the member pickers' own 404s, and `taskFieldRefusal` is now the one place a write's
+field-level refusals are read.
+
+**A task with nothing left to record offers nothing.** The press was drawn whatever the task's
+state, and a one-off that was already done therefore offered a press the backend answers with
+`TASK_INSTANCE_ALREADY_RECORDED`. The rule is read off the backend's own behaviour rather than
+guessed: recording a round on a repeating task rolls it forward and sets `TODO`, so `COMPLETED` is
+only ever a one-off that is finished, and `ARCHIVED` takes nothing at all. Drawing it disabled was
+turned down: a disabled press is for something unbuilt, where this is a task that is simply done,
+and the Done pill above its name already says so.
+
+**The filter's states are worded by the status they stand for.** The filter said "Completed" where
+the pill on the task it found said "Done", which is the same drift a hard-coded list always ends
+in, so `STATE_OPTIONS` is built from `statusLabel` instead. The archived state came along with it
+and now reads "Retired" in both places.
+
+**A task has an owner as well as an assignee, because recording a round used to inherit the
+task.** Doing an unassigned repeating task once made it yours for ever, which is the opposite of
+what a rota is for, so the backend now carries two members: `assignedTo`, the round in hand, and
+`defaultAssignee`, whose task it is between rounds. A finished round hands `assignedTo` back to
+`defaultAssignee`, so helping out costs nobody their Saturday and a task that belongs to one person
+still comes back to them. Only a one-off is claimed by being done, where there is no round to come
+and the credit is the assignment.
+
+**The two pickers sit side by side, and only a repeating task draws the second.** A one-off has
+nothing to hand back, so an owner on it says the same thing as its assignee: the field is drawn for
+a repeating task alone, and a task saved as a one-off is saved with no owner. Beside rather than
+under, because they are two answers to one question and a reader compares them: `Assigned to` then
+`Task owner`, halves of one row like repeat and priority. "Task owner" over "Default assignee",
+which is the backend's own word and reads like a database column, and over "Normally assigned to",
+which is the longest label on the form for the smallest field.
+
+**The pickers mirror each other while the other is empty, and stop for good once an owner is
+picked.** The backend hands an open round to an owner the moment one is first named, so a form that
+showed an empty assignee beside a new owner would save something it never displayed. Mirroring
+without end is just as wrong: "Mark covers this round for John" is the case the two fields exist
+for, so the first deliberate pick on the owner ends it. Our own form posts both fields on every
+save, so what it shows is what the backend stores, whatever that transition rule would have done on
+its own. The one case left is clearing the round right after naming an owner, which the backend
+fills anyway on that one save; the save after it holds.
+
+**`FilterSelect` had to report a pick, which it never did.** It held its own value and posted it
+through a hidden input, so the editor's state never learned what was chosen: nothing needed it until
+one field decided whether another was drawn and a second had to be written from outside. `onPick` is
+optional, so every filter keeps the shape it had, and the field follows an outside `value` by
+adjusting state in render, the way the search box already follows the URL.
+
+**A member picker's 404 is about the field.** The task, the assignee and the owner all answer 404
+carrying no code, so a bad member uid read as "That task has been removed. Refresh to see what is
+left.", which is alarming and wrong. The backend gives the two pickers separate messages precisely
+so a form sending both can tell them apart, so `taskMemberRefusal` reads the message and
+`taskGoneMessage` stands aside for those two. Matching on a message is what is available: a code
+would be better, and this is the one place in the task writes that does it.
+
+**No filter on the owner.** The board answers `assignedToUid`, which is the round in hand, and that
+is what somebody scanning a board wants: who is doing this now. A second axis for the owner would
+show the same rows most of the time and cost a field in a panel that already scrolls on a phone.
+
+**The history list is keyed on its count.** The pages live in the component, so a round recorded in
+the panel revalidated the board, redrew the facts and left the list exactly as it was, missing the
+round just added. A key off the total remounts it, which also resets the Load more position, and
+that is correct: the list it had is a page older than the task.
+
+**Whose task it is decides whether the press is alive, and an admin is no exception.** The endpoint
+refuses a round from anybody but the assignee, whatever their role, so this is a third question
+beside "may they edit it" and "is there a round left": `assignedElsewhere` answers it and the press
+is drawn dead, naming the member, rather than leading to a 403 nobody could have predicted. Grey
+rather than the brand colour, unlike the add-task press: that one waits on us to build something,
+where this is a task that is simply not the reader's to finish. An unassigned task stays live for
+everybody, and recording a round claims a one-off alone.
+
+**A long name widened the panel, so the clip the group card already had moved into `common/`.** A
+task's name runs to 100 characters and may be one unbroken word, which `overflow-wrap` alone leaves
+as a line nobody can read. `ClippedName` carries no group knowledge, so it is shared rather than
+copied: one line, an ellipsis CSS draws exactly when it overflows, and the whole of it a press away.
+The description keeps its own character-count clamp, because a paragraph is clamped by length rather
+than by a line, and the whole text became the control with the words at its right-hand end: a
+cut-off paragraph invites a press on itself, where a link under it is easy to miss.
+
+**The avatar centred its box, not its content.** The shell is a grid that centres its one item, but
+that item is a span, which blockifies as a grid item and takes its line box from the inherited line
+height rather than from the 11px initials inside it. The glyphs then sat on a baseline placed for
+16px text, a little below the circle's middle, and the placeholder person with them. The wrapper
+centres its own content now, so what is drawn is centred rather than the line it sits on. Measured
+nowhere jsdom can see: it loads no CSS, so this is a browser check.
+
+**The product says task, and so does everything written about it.** The screens said chore where
+the API, the column and the URL say task, which read warmly until a reader had to hold both words
+for one thing: "this chore has already been done" above a board headed Tasks. Every line a reader
+sees now says task, the press that writes one down says `Add task` wherever it appears, and the
+comments and these documents were swept with the copy, so nothing is left to put the old word back.
+
+**A box that grows is wrong for a value that arrives with it.** The description followed its
+content, which is right while somebody types and wrong the moment an editor opens on a stored
+paragraph: the box was a different height every time, and the fields under it moved. `fixed` is the
+flag for that case, and the field is still dragged taller by hand.
+
+**Picking tags one at a time cost a trip each.** The panel closed on the first press, so a task
+with three tags meant opening it three times, and the way back in was a press that said Add tag
+over a box that already held two. It stays open instead: a tag leaves the list when it goes on and
+returns when the chip's cross takes it off, so the list is always what the task does not carry, and
+the press out says Done because nothing is pending. The five-tag cap moved into the panel with it,
+the opener no longer being the only door.
+
+**The pills on a row had one shape and three meanings.** A status, a priority, a category and a tag
+all read as the same tinted pill, so a row was a line of colours a reader had to learn. They are
+three shapes now: the priority is the solid tone, square and tight, because it is the one thing on
+the row that should be read before the words; the category keeps the bordered pill with its icon,
+being the task's filing; and a tag drops the border and leads with a hash, which is what a tag
+looks like everywhere else and says more than the dot it replaces. The status leads the row in the
+bolder label, and on a phone it is the icon alone, where a word for the state cost the name the room
+it needed.
+
+**Picking a tag comes before making one.** The panel opened on a name box with the household's own
+tags under it, which read as "type a new tag, or maybe use one of these": the common case was the
+afterthought. The group's tags come first now, with the name box under a rule below them, and the
+box narrows the list as it is typed, so one control serves both jobs and a reader who finds nothing
+carries on typing into the thing that makes one. Focus follows the panel onto the first tag offered,
+as it does into the activity filter's own panels.
+
+**A status is worded as the backend stores it.** The screen said Done and Retired where the column
+holds `COMPLETED` and `ARCHIVED`, which read well enough until a round's own outcome, which really
+is Done, sat in the same panel as a task's status. The words are the constants now, so the filter,
+the pill and the database say one thing, and a round's Done is the only Done on the screen.
+
+**The status leads the name, as the outcome leads a round.** A board row carried its status among
+the pills after the name, where a history row puts the round's outcome first: the two read as
+different kinds of list for no reason. The pill is now the first thing on the row's upper line,
+which also fixes what the pills after a long name did on a phone, where the name truncates and
+everything behind it is what gets cut. The pill reads the same on every row of a default board,
+which shows the to-do list and nothing else, and that is the cost of the board reading one way
+whatever is filtered.
+
+**A press that cannot be used says so before the work, not after it.** A task done ahead of
+schedule refuses the next round until that one has passed, and the press led to the round's own
+view: a reader could type the minutes, write a note, attach a photo and only then be told
+`TASK_ROUND_ALREADY_AHEAD`. The panel now draws the dead grey press a task held by somebody else
+already has, naming the round that is done. The check is ours and the backend's is the authority,
+and the two judge the same thing in different zones, so the refusal is still phrased for the case
+where our answer and its answer differ by a day.
+
+**A history row leads with the round it is about.** It read as a line of its own with an outcome
+word, a timestamp and a circle, which told a reader nothing they could not get from the task
+itself. Two shapes were tried and dropped: the member stacked under the outcome read as two facts rather
+than one row, and the outcome pill stacked under the digits left a left-hand block that lined up
+with nothing. It is the board's own row now, the same four columns and two lines and the same
+`ROW_DUE` width, so a history under a task reads as the board it came from: the round's date
+leading in digits, the outcome and the marks above, the recording's own day and clock and what it
+took below, the member and the chevron centred down both. The chip is the same one the task's own assignee wears, `compact` like the
+board's, so a phone shows the circle and still reads the name out. The digits carry no tone, unlike
+the board's: a round that is recorded can never be late. The note and the photo became circles,
+which read as marks on the round where a bare glyph read as an icon somebody forgot to label. **The
+pill moved out to `OutcomePill`**, since the round's own panel already drew one: the two could have
+drifted, and the tones now say which outcome it is rather than painting all three alike.
+
+**A task's history is a list in its facts, and one round is a URL.** The list is at the end of the
+body rather than behind a press of its own, because somebody opening a repeating task wants to know
+whether it was done last week, and a press to find that out is a press most readers never make. It
+is cursor-paged like a group's trail, five a page, and the cursor lives in the component rather than
+the URL for the same reason it does there: a shared link would carry a position the recipient has no
+rows for. One round, though, **is** in the URL, because a round is read-only: there is nothing
+half-typed to lose, the panel survives a reload, and a reader can send the round itself. It is read
+by uid rather than picked out of the list, since the round a link names may sit on a page nobody has
+loaded, and the row already carrying every field is beside the point when the link arrives cold.
+
+**The back arrow is about where a control leads, not what it is.** `SidePanel` drew the arrow only
+for a press, so the round's own way back, which is a link, would have worn a cross and read as a way
+out of the panel. `back` is now a flag on either shape.
+
+**The line a round reports belongs to the panel.** The view that recorded it is gone by the time
+anybody reads the line, so the notice lives in `TaskPanel` and the reader draws it in the footer,
+which is already where a refused delete lands. Each press tells the panel once, through a ref
+holding the state it last reported: an action's answer outlives every unrelated render, and
+reporting it from the render itself would say it again on every keystroke elsewhere in the panel.
+
+**Seven reads at the most, run together and reported separately.** Only the board's own failure
+costs the reader anything they came for; a failed roster or label read costs a filter field. The
+open task is read by uid rather than found in the page, because `?task=` may name one the current
+filter or page does not hold, and a uid that is gone opens the board rather than an error.
+
+**A read of what the URL named cannot share the group's own catch.** `isGroupUnavailable` is true
+for 403 and 404 together, deliberately, because a group that is not yours and one that does not
+exist must read alike. The task, its history and the round are addressed by uid, so a 404 there is
+that thing being gone, and routing them through the same helper sent a reader following a link to
+a deleted task out of the group entirely, to "that group is not available". They have their own
+catch instead: a 404 is null, a 403 still bounces.
+
+**The author is a pill, like the assignee.** Who added the task and who it is for are both a
+membership with a picture, so `MemberChip` draws them and `AssigneeChip` keeps only its own empty
+state. The line reads "Added by X, 2 days ago", which `sinceLabel` words against the one instant
+the whole screen is measured against.
+
+**An empty box in a scrolling flex column needs `shrink-0`.** The picture asks for 176px and was
+drawn at 63 on a 390x844 phone: a flex item's automatic minimum is its content, and a background
+image is not content, so the box absorbed the overflow instead of the column scrolling. The
+editor's own picker never showed this because its preview carries `shrink-0` already. Measured.
+
+### What else becomes of a round: skipped, claimed, retired
+
+The backend has three more presses than completing, and each one is gated differently, so each
+lands somewhere different in the screen.
+
+**A skip is the round's other outcome, so it is the Complete pill's other row.** `POST
+/api/tasks/{uid}/skip` writes a `SKIPPED` completion, hands a repeating task back to its owner and
+closes a one-off exactly as a done round does, so the reader reaches it where they reach the
+detailed completion: the chevron beside Complete. It takes a note and nothing else. The endpoint
+stores no minutes for a round nobody worked and asks for no photo even where the task demands one
+to be marked done, which is also why a proof task now grows that chevron: its one press leads to
+the view that takes a photo, so the menu behind it holds the skip alone rather than repeating it.
+
+**Skipping is refused for a round still ahead, where completing early is allowed.** The difference
+is honest: doing a task on Tuesday for a Friday round is work that happened, where writing Friday
+off on Tuesday is a statement about a round nobody could have missed yet. `canSkipRound` reads the
+task's own `nextDueDate` against the reader's today, so the row is simply not offered rather than
+leading to `TASK_ROUND_NOT_DUE` at the end of a typed reason. The backend judges the same thing in
+its own zone and stays the authority.
+
+**Archiving is the one thing on this screen that cannot be walked back.** There is no unarchive
+endpoint and a save carries no status, so an archived task is archived for ever. It is still not a
+delete: the task, its rounds and its share stay, and only its place on the board is lost. That is
+why the press is neutral rather than red, why the confirm pill is `bg-secondary` where a delete's
+is filled destructive, and why the question says what is lost ("It leaves the board for good")
+rather than borrowing the delete's wording. It sits in the panel's footer **and** in both menus,
+because retiring a task is a thing somebody does to a board they are tidying, from the row they
+are tidying it on. **It now freezes the task's history too**: an undo puts a task back to `TODO`,
+so the backend refuses one on an archived task rather than letting a correction to its history
+bring it back onto every board as a side effect.
+
+**The footer holds two questions, so it names which one is up.** `asking` is
+`"archive" | "delete" | null` rather than a boolean, in the reader and in both menus: each question
+takes the whole row, so the other press has to stand aside, and a boolean could not tell the two
+apart. A delete then navigates out, where an archive leaves the panel open on the task the
+revalidated page redraws with the Archived pill and no Complete press.
+
+**Claiming is the one press on the board that is every member's and not the author's.** `POST
+/api/tasks/{uid}/claim` takes a task only while `assignedTo` is null and answers 409
+`TASK_ALREADY_ASSIGNED` for one somebody already holds, the caller included, so the gate is the
+task's state rather than a role: `canClaimTask` reads nothing about the reader at all. It touches
+neither the owner nor the status, since a claim moves the round in hand and a repeating task hands
+that round back when it is recorded.
+
+**The pool chip is the press, and that costs the cell its link.** A chip reading "Anyone" is the
+one assignee state that invites a press, so the chip itself is the control rather than a button
+beside it in a row that has no width for one. The row's own link is stretched with `after:inset-0`
+and takes every pointer over the row, so `ClaimChip` has to be raised to be pressable, which stops
+that cell opening the task: the menus' Claim row is the way in that keeps it. A refusal hangs off
+the chip as an `alert`, a row having no notice slot, and the bubble names its edge for the same
+reason a card's tooltips do.
+
+### Undoing a round, and where a line goes when the press is gone
+
+`DELETE /api/task-completions/{uid}` takes the newest round back: the row goes inactive, the task's
+`nextDueDate` returns to that round's own due date, the status returns to `TODO`, and a repeating
+task is handed back to its owner. **It also deletes the round's proof photo**, which is the part
+that does not come back, so the press asks first. One sentence, in both places and whatever the
+round carries: "Undo this round? This cannot be undone." A photo warning that only appeared
+sometimes would be a second string saying the same thing.
+
+**It is drawn where the reader is looking, which is two places.** The round's own panel gains a
+footer for it, and the newest row of the history carries one, so correcting a round just recorded
+does not cost a press to open it first. Everything else about the two is the same, so `UndoRound`
+takes a `place` rather than being written twice, exactly as the Complete press takes a size for the
+header and the footer.
+
+**That press is what made a history row a stretched link.** A row was one `<Link>`, and a button
+cannot live inside an anchor, so the row took the board row's own shape: the grid on a wrapper, the
+link over the whole of it with `after:inset-0`, the press a sibling raised to `z-10`. The press and
+the chevron share one grid cell, so a row without a press keeps the chevron exactly where every
+other row has it, and the question replaces the row's contents in a cell spanning the grid, which
+is why the row needs no second layout. It is 36px, under the app's 44 floor as the claim chip and
+the filter panel's pills are: a full-height press at the end of a history row pushes the member's
+own chip off a narrow phone.
+
+**The line it reports travels in the URL, because every press that could hold it is gone by then.**
+The round panel navigates away, and the history list is keyed on the round count, which an undo
+changes, so it remounts and loses any state of its own. `?undone=1` is read by the page into the
+panel's arriving notice, which the reader draws in its footer beside a refused delete, and the
+panel's key grows the flag so a press on the row seeds the line without an effect. The line is
+dateless on purpose: the round is gone by the time it is read, so naming its date would mean
+carrying the date through the URL, and the task's own facts are right there saying when it is next
+due.
+
+**The action does not redirect, like every other press on this screen.** The hrefs carrying the
+board's filter live in the panel, so the press navigates itself with `router.replace`: a round that
+is gone is not somewhere to go back to, and an action taking a path from the request is an open
+redirect waiting to happen.
+
+**Nothing is drawn where the endpoint would refuse.** `canUndoRound` is the one place that says so,
+and it mirrors the endpoint rather than guessing: an archived task refuses every round, only the
+newest goes, and only the member it is attributed to or an admin may take it. A round already
+undone is unreachable, its own URL answering 404. The refusals are still phrased, the backend
+staying the authority, and **all four are our own sentences**: its messages call a task a chore, and
+a 404 here is the round rather than the task, so `taskGoneMessage` would blame the wrong thing. They
+are read in the endpoint's own order, archived before not-latest, or a reader on a retired task
+would be told their round is not the newest.
+
+### A pill says what it is on hover, and a field says what it is for
+
+A row carries five pills and two marks, and each of them shows a value without saying which axis it
+belongs to: `High` is a priority, `Kitchen` a category, `11/3` a date, and nothing on the row says
+so. The bubble is what says it, and the (i) in the task form is the same bubble put to the other
+use, explaining a field rather than naming a pill.
+
+**The browser's own `title` was what the row used, and it is not good enough.** It waits about a
+second, it is the operating system's style rather than ours, and a touch screen never shows it at
+all. One bubble in our own tokens replaced every `title` on the board, so a row explains itself the
+same way throughout.
+
+**It is CSS, so the row stays server rendered.** The anchor is a group and the bubble is revealed by
+`group-hover`, which costs no client component and no state: `TaskRow` is still a Server Component
+but for the menu's own press. The whole anchor is `pointer-fine:`, down to its `relative`, rather
+than hidden on a coarse pointer: a tap counts as a hover on a phone and would leave a bubble sitting
+over the row that was tapped, and the resting opacity and the revealed one are then one property set
+in one place. Two utilities for one property resolve in the stylesheet, not in the class list.
+
+**The stretched link takes every hover, and that is why the anchor is raised.** `after:inset-0`
+covers the row so that all of it opens the task, and it is a positioned box painted over the pills,
+so hovering `Kitchen` hovers the overlay and the pill under it is never pointed at. The first build
+shipped without noticing, because a forced `:hover` in the probe proved the rule and a real pointer,
+which reported the hover landing nowhere, was read as the tool being unreliable. `pointer-fine:z-10`
+on the anchor is the fix, and it is a trade: a raised cell **outside** the link stops opening the
+task, which costs the date its slot on a desk. The avatar was never a target anyway, `Avatar` being
+`relative` for its own picture layer, and a phone keeps every target it had, the raise not applying
+there.
+
+**The bubble is hidden from assistive technology, and the chip keeps its own words.** It sits inside
+the row's stretched link, so its text would otherwise be read out as part of the link's name:
+"Category Kitchen Status To do High". Everything a reader has to hear is `sr-only` text on the chip
+itself, which is where the date's wording moved when its `title` went.
+
+**The (i) presses as well as hovers.** A touch screen has no hover, and Safari does not focus a
+button it was tapped on, so hover and focus alone would leave the explanations unreachable on a
+phone. `InfoTip` is therefore the one client component of the pair, on `useDisclosure` like every
+other popup here, and its press is cancelled and kept to itself: the photo-proof card is a
+`<label>`, and a click bubbling out of the (i) would toggle the switch it sits beside.
+
+**A label holding one has to name its control.** That card wraps everything it holds, and a label's
+control is its first labelable descendant, which a `<button>` is: the (i) became the card's control,
+so hovering anywhere on the card opened its bubble and a press on the switch pressed the (i).
+`htmlFor` naming the checkbox settles it whatever the order inside, and the bubble hangs off the row
+holding the words rather than off the card, which put it at the far left while the (i) sat at the
+far right.
+
+**Its bubble is measured against the field's row, not against the icon.** Anchored to a 24px circle,
+a 224px bubble beside `Estimated time to complete` ran off the side of a 390px panel, and the
+panel's field box scrolls, so `overflow-y` makes `overflow-x` clip it. The wrapper is deliberately
+not `relative`: the nearest positioned ancestor is then the label's own row, the bubble hangs from
+its left edge and is capped at its width, and no field can produce one wider than itself. The press
+and the bubble are siblings, so the reveal is `peer-hover` rather than a second group. It sits
+**above** that row: under it, it covered the control the reader had just asked about.
+
+**A field that shares a row hangs its bubble from the right.** The rule that a bubble anchored to
+the field's own row can never come out wider than the field holds only for a whole row. The task
+form puts Repeat beside Priority and the due day beside its time, and half a row is narrower than
+the bubble, so the right-hand one started at the middle of the panel and ran past its edge: the
+panel scrolled sideways at 440, the width where its field box crosses the `@sm` container query
+and the halves go two-up, which is why every narrower phone looked right. Those two fields hang
+their bubble from the row's end instead.
+
+**A screen's own description became its (i) too.** Every group screen opened with a heading and a
+sentence under it, and that sentence is read once and skipped on every visit after. The same words
+in a bubble keep the explanation for whoever wants it and give the screen its first line back. A
+heading's bubble opens beside the words rather than above them, a page's own title having nothing
+above it but the chrome, and it hangs off the (i) itself where a field's hangs off its row: a
+heading's row is the width of the page, so anchored to it the bubble landed past the column's
+right edge and the page scrolled sideways by 183px. Beside the words it needs room, which a phone
+has not got, so below `sm` it drops under the heading: measured at 360, 390, 640, 768 and 1280,
+nothing scrolls sideways and the board's filter panel, which clips horizontally, holds both of
+its own. The labels screen keeps the note it draws for a member: that one is a
+permission, not a description, and a reader has to meet it without going looking.
+
+**A due date says its hour, and where it says it depends on the room.** A task due at 19:00 is a
+different thing from one due by the end of that day, and the board drew neither differently: the
+pill said "Overdue" and nothing anywhere said when. So `dueLabel` now words the whole answer, with
+what a named day leaves out in brackets, and the panel's pill draws it as it stands, that pill
+being the one place a due date has no bubble behind it. A row's 56px column cannot hold a date and
+a time, so it drops the one a reader already knows: a task due today shows `19:00` and the bubble
+says which day, while any other day keeps its digits and puts the hour in the bubble. A card has
+the width for both, so it reads `Today, 19:00`. **The time only exists where somebody typed one**:
+a date saved on its own is stored as 23:59, and `dueFields` is already the one place that reads
+that back as blank, so the board asks it rather than comparing the string again and the form and
+the board cannot disagree.
+
+**A card spells the date out where a row cannot.** The row has a 56px column, so its date is
+digits with the wording in the bubble; a card has the whole width of a line, and the pill the date
+used to wear made it read as one more label among the priority and the category rather than as the
+thing a reader is looking for. `dueSpelled` is the same shape as `dueDigits`, so the two cannot
+disagree about what is overdue, and the tone moved from a fill to the words themselves. The state
+is still said outright, in the bubble and in an `sr-only` word before the date: a colour nobody can
+see must not be the only thing carrying it.
+
+**The card's menu is a second component, and the duplication is the point.** One menu serving a
+row and a card had already grown a flag deciding where it is positioned, which look its press
+wears, and whether Edit is in the panel at all, and the two are not converging: the row's is a
+quiet circle a long press stands in for, the card's is half of a rectangle on a photograph, and the
+lane board to come will want the card's. So `CardMenu` owns its disclosure, its press and its
+panel, and the panel's paint is written out again rather than shared. What they do share is
+`CARD_ACTION`, `CARD_FILL` and the shell, because those are the card's own paint and the lane board
+will wear them too.
+
+**A card's controls are Notion's, not the row's.** The row's three dots are a quiet circle that
+only has to be found in a column of them, where a card's sit on a photograph: a 44px circle with no
+fill vanished into a bright picture, and the menu was the only way to edit from the grid, which is
+two presses for the commonest thing a reader wants. Edit is its own press now, the pair is a 36px
+square each with its own fill, and they fade in under a mouse the way Notion's do while staying
+drawn for a finger, which has no hover. 36px is under the app's own floor, deliberately, as the
+filter panel's pills are: the two of them side by side make a 44px target, and a bigger pair covered
+the picture they sit on.
+
+**A centred bubble is a horizontal scrollbar waiting to happen.** A transform does not take an
+element out of the scrollable overflow, so a 224px bubble centred on a 40px pill in the right-hand
+column of the grid widened the page by whatever hung past it, opacity nothing to do with it. Every
+bubble on a card hangs from an edge instead, which is the same fix the row's own assignee already
+carried, and `TaskMarks` grew a `place` so a mark at the end of a line can do it too.
+
+**The card's name moved onto the picture, and the scrim is a token rather than a black.** A name
+under the photo cost the card a line it could not spare once the status, the priority, the due
+date, the assignee and the estimate all wanted a place on it, and the usual answer, white text on
+a dark gradient, is a second palette that neither scheme owns. The gradient runs `from-card`
+instead, under `text-foreground`: dark words over a pale wash in light, pale words over a dark one
+in dark, and both follow any change to the palette without being touched. A card with no photo
+reads the same way, the wash sitting over the category's own tint.
+
+**The card gave up `overflow-hidden` to hold one.** It was there to clip the photo's top corners,
+and it clipped every bubble inside the card as well, so the photo rounds its own corners instead.
+
+**The form's explanations are copy, so they live together.** Eleven sentences inline would have been
+spread over three components, and they are read as one voice: `task-form.labels` is the one place
+they are written. They replaced the lines under the controls, which is what the photo-proof card's
+second line was: the form is already long, and eleven of those would have made it half as long
+again.
+
 ### A group's picture is an uploaded file, and every piece of that is forced
 
 `GroupRequest` carries a `photoUid` naming an upload rather than the pasted `photoUrl` this section
@@ -2385,6 +3564,129 @@ keeps the fixed box. The catch is in the spec and was measured rather than assum
 **`rows` stops applying**, so an empty description collapsed from 94px to 50px, a single line where a
 multi-line field should be. `min-h-24` is the floor that fixes it, landing an empty field at 96px.
 
+### The share is one read, and the window is a token in the URL
+
+`GET /api/groups/{uid}/task-stats` answers with every active member, a former one who did something
+in the window, and the totals, sorted by minutes and then by membership uid. That is the whole page:
+the percentages, the places and the titles are worked out from those rows, so nothing here costs a
+second call and nothing is summed twice.
+
+**The window is a preset's name, not a pair of dates.** `?range=last-week` resolves against the
+reader's own today, so a link somebody sends still means last week when it is opened next week, where
+`?from=2026-11-23&to=2026-11-29` would have frozen. The custom range is the exception and carries its
+two days, either end able to stand alone because the endpoint opens the other.
+
+**The default window is written out rather than left off.** Sending neither end asks for the current
+**UTC** week, which is a different week from the reader's for most of the world, so `statsWindow`
+always resolves one and `statsQuery` always sends both ends. A week runs Monday to Sunday and a month
+to its last day rather than stopping at today: nothing is recorded ahead, so a ceiling in the future
+costs nothing and the words stay true all week.
+
+**Both ends carry an offset.** This endpoint binds `OffsetDateTime` where most of ours take UTC with
+no marker, and a bare local time binds too and then shifts the window by the server's own offset
+without failing anything, so `toApiOffsetDate` is used rather than `toApiDate`. `dateTo` is
+exclusive, so the ceiling is sent as the start of the day after the last one, exactly as the trail's
+range is.
+
+**The places are read off the backend's order until the reader asks for the other figure.** Equal
+figures take equal places and the place after is skipped (`=1`, `=1`, `3`), because the backend
+breaks that tie by membership uid, which is no reason to call one of them the winner. Ranking by
+rounds sorts a copy rather than asking the endpoint again, and the sort is stable, so members who
+did the same number of rounds keep the order the backend sent and the result is still deterministic.
+A leaderboard headed "By rounds" that was not ordered by rounds would read as a bug, which is why
+this is the one place the backend's order is set aside.
+
+**Somebody who has left is not placed.** They sit in a collapsed block at the foot of the list with
+their figures kept, because a place is about who is keeping the household going now, and a roster
+that has seen a few people through would otherwise read as a list of leavers. The window's totals
+still include their work, so the visible percentages add to less than a hundred wherever somebody
+has gone: that is what the block is for, and the fair share is counted over the members who are
+still here, since a household cannot share with somebody who left.
+
+**The figure the rankings are read by is a second axis in the URL.** `?by=rounds` is a link like
+every window, so the server decides what is current and the pair is one pasteable page. It governs
+the podium as well as the list, the two being one ranking: a leader on the card and a different
+leader in the rows under it is the kind of disagreement nobody could unsee. Minutes stay the default
+and are left off the URL, since time is what a household actually spends; rounds answer the other
+question, which is who keeps turning up.
+
+**The trend is the first thing given up.** The window before is a second read of the same endpoint,
+run in parallel and allowed to fail on its own: a page about this week must not fail over last week.
+It is offered only where the words can honestly name what it is measured against: last week, the
+week before, and for a month **the same stretch of the month before**, since four days of December
+against the whole of November would read as a collapse rather than as a month that has just begun.
+That stretch is worked out by shifting a day off the month's own first, so no month arithmetic is
+needed and February is clamped to its last day rather than overflowing into March. A range of the
+reader's own gets no trend at all: nothing it could be compared with has a name. A rise is coloured
+and a fall is not: fewer rounds than last week is not a failure, and red there would scold a
+household for a quiet week. The drift is drawn as well as said, `TrendingUp`, `TrendingDown` or a
+`Minus` for a window that matched the one before, and the arrow is `aria-hidden`: the chip's own
+sentence names the direction, so the mark is for the eye and would otherwise be read twice.
+
+**A title needs a number behind it.** Most minutes, Most rounds, Marathon, Quick draw and Climber are
+drawn only where somebody earned them: the two averages need a second round to average over, Quick
+draw is withheld where one person would hold it and Marathon both, and nobody at zero gets anything.
+A row with rounds and no minutes reads as "9 rounds, no time recorded", never as 0%: the minutes are
+a snapshot of each round's own estimate, so a task nobody estimated is work that happened and was
+never timed.
+
+**The page is in Workspace, not the overview.** Who is pulling their weight is daily reading beside
+the board rather than administration, and the entry is called Stats because Share is already the
+invite control's word. The rail needed no new area: anything that is not `overview` or `settings` is
+Workspace, so the breadcrumb and the strip picked it up for nothing.
+
+**The podium is the third hero card, and the brand colour is spent there.** The page reads as three
+cards, the time and the rounds plainly and whoever is ahead in a filled one, because who is winning
+is what a household opens this screen for. The three go across only from `xl`, because at `lg` the
+rail takes 256px and a three-up grid leaves each card 232px: below that the podium takes the width
+of two, which keeps every card at 290px or more at every width we draw.
+
+**Every step of the podium wears the same picture, and it is a small one.** Inside a card near
+290px a column comes out at 84px, so the pictures are 40px and the crown and the taller block say
+who won. A step names its member by their **first name**
+alone for the same reason, with the whole name and the place in an `sr-only` line, since the list
+below says it in full. Two steps drop the grid to two columns rather than leaving a third empty, and
+the steps are drawn in rank order with CSS placing the winner in the middle, so a reader hears
+first, second, third. One worker alone draws a single 64px leader instead, which is the size
+`Avatar` gained for the podium and now keeps for this.
+
+**The window is one control in two shapes, and the days are the way into your own.** Four presets as
+a segmented track measure some 340px, which a 360px phone has not got once the shell's gutter is
+paid, so from `sm` they are that
+track, the same shape the board's layout picker runs on, and below it they collapse into one
+dropdown naming the window it is on. A sideways-scrolling track was the alternative and was dropped:
+a reader would have had to drag a control to find a choice that was never hidden on a desk.
+
+Above both sits a pill naming the days the window actually covers, which is the one thing a preset's
+name does not say, and that pill is the custom window's own trigger rather than a fifth segment: a
+calendar and two dates are the same thought. Both panels hang off the control column rather than off
+the pill, exactly as a field's own bubble hangs off its row, because a 288px box anchored to a 90px
+pill runs off a phone.
+
+**The list says what it is in its heading's own (i), not in a line under the bars.** Member
+contributions carries the (i) every section of this app names itself with, and the sentence behind it
+is what the mark on each bar means: an even split, at the share it works out to. A legend under the
+list said the same thing a second time, and a reader who has understood the line does not need it
+twice. The (i) swaps to what the percentages are of where no split is worth marking, so the press
+always says something.
+
+**Every control on this screen is a 32px pill, under the app's 44px floor.** The track, the days
+pill and the figure toggle choose what the figures are read over; none of them changes anything
+about the household, so they belong beside the heading as chrome rather than competing with the
+cards for attention, which at the bar's own height they did. It is the same size and the same
+reasoning as the board's pager, and it is what brought four segments inside what a narrow screen
+can draw. The rows
+the phone's dropdown opens stay at 44, a menu being where the choice is actually made.
+
+**The look came from a mock, the palette did not.** The design was taken from a Stitch comp whose
+Material names map one to one onto tokens `globals.css` already defines, so the cards, the tiles and
+the segmented tracks are ours and nothing new was added to the palette. Its resting card shadows
+were dropped, borders being what this app separates surfaces with everywhere else; three of its
+pieces were dropped for a better reason, which is that the data does not exist. "Most active day"
+needs a per-day series this endpoint does not send, a comparison to episodes of television is
+invented arithmetic dressed as a fact, and its per-member personality chips are nothing any field
+could derive. A row wears a title it **earned** instead, so not every row gets one.
+
 ### Roles and access
 
 Two role namespaces that behave completely differently:
@@ -2437,13 +3739,14 @@ The full catalog is the spec. This is what a _client_ needs that the spec can't 
 | Users             | `/api/users`                   | `GET /me` is the caller's own profile and **the source of their numeric `id`**, needed for `?userId=` filters. `GET /api/users` is platform-ADMIN only. `PUT /{uid}/role` is SUPER_ADMIN only and has no place in the product UI. |
 | Groups            | `/api/groups`                  | `GET /mine` is the one to build on: it returns `myRole`, `memberCount` and `dateJoined` per group, takes `q`, a repeatable `role` and a `sort`, and refuses an unknown value with a `400`. `GET /{uid}` carries the first two as well. `POST /join` takes `{ inviteCode }`. `POST /{uid}/invite-code` rotates and **invalidates every outstanding invite**. `inviteCode` is sent only to that group's admin. |
 | Group members     | `/api/group-members`           | The roster is `GET /api/groups/{uid}/members`, not here: `?groupId=` is gone. Addressed by the membership's own `uid`. Role change is `PATCH /{memberUid}/role` with `{ role }` in the **body**. `DELETE /{memberUid}` is both "remove" and "leave". `POST` is SUPER_ADMIN-only platform tooling, so a group admin cannot add anyone. |
-| Tasks             | `/api/tasks`                   | `GET` needs `?groupId=`. Addressed by `uid`. Creating one requires `groupId`, `createdById` (a GroupMember id), `name`, `priority`, `status`. |
-| Task completions  | `/api/task-completions`        | `GET` needs `?taskId=`, or `/member/{groupMemberId}`. Append-only, so "undo a completion" is not available. |
-| Categories / Tags | `/api/categories`, `/api/tags` | Group-scoped, `?groupId=`, numeric ids. Duplicate name in a group is a `409`. |
+| Tasks             | `/api/tasks`                   | `GET` needs `?groupId=`. Addressed by `uid`. Creating one requires `groupId`, `createdById` (a GroupMember id), `name`, `status`. `priority` was required and is not any more. |
+| Task completions  | `/api/task-completions`        | A task's own rounds are `GET /api/tasks/{uid}/completions`, cursor-paged, not a list here: there is no `?taskId=` and no per-member route. Addressed by `uid`: `GET /{uid}` reads one round and `DELETE /{uid}` undoes it, putting the task's schedule back and deleting the round's photo. It refuses a round on an archived task with a `409 TASK_ARCHIVED`, checked first, anything but the newest with a `409 TASK_COMPLETION_NOT_LATEST`, a round that is not the caller's with a `403`, and one already undone with a `404`. The spec documents none of those three statuses. |
+| Task stats        | `/api/groups/{uid}/task-stats` | Member-only. `dateFrom` and `dateTo` bind `OffsetDateTime`, so both carry an offset and `dateTo` is **exclusive**; sending neither asks for the current **UTC** week. Counts `DONE` rounds attributed to somebody, windowed on when they were recorded rather than when they were due, minutes falling back to the task's own estimate and then to zero. Archived and deleted tasks still count. Answers every active member, a former one who worked in the window, and the totals, sorted by minutes then membership uid. `to` on or before `from` is a `400` carrying no code. |
+| Categories / Tags | `/api/categories`, `/api/tags` | Listed from the group's path, addressed by their own `uid`. Duplicate name in a group is a `409`. |
 | Notifications     | `/api/notifications`           | Read-only plus `PATCH /{id}/read`. All GETs need `?userId=`. `/unread/count` is cheap enough to poll for a badge. |
 | User settings     | `/api/user-settings`           | The caller's own theme and language. `GET` answers the defaults (`SYSTEM`, `EN`) when nothing was saved, so there is no empty state. `PUT` is a **full replace** and `@NotNull` on both fields, so a screen editing one sends the other back unchanged. |
 | Notification settings | `/api/notification-settings` | The caller's own channels. `GET` always answers one entry per type, defaults included. `PUT /batch` replaces the types it is sent, in one transaction, and answers with the whole matrix **re-read** after the writes; an empty list or a duplicate type is a `400`. `PUT /{type}` does one type and we no longer call it. |
-| Devices           | `/api/devices`                 | `GET` is the caller's own devices, scoped by the token; `POST` is push-token registration rather than a settings call. `PATCH /{id}` renames one, `POST /{id}/logout` ends that device's sessions, `DELETE /{id}` removes it, and `DELETE` on the collection removes every one and revokes every session. |
+| Devices           | `/api/devices`                 | `GET` is the caller's own devices, scoped by the token; `POST` is push-token registration rather than a settings call. Addressed by `uid`, which is **not** the `X-Device-Id` header: `PATCH /{uid}` renames one, `POST /{uid}/logout` ends that device's sessions, `DELETE /{uid}` removes it, and `DELETE` on the collection removes every one and revokes every session. All three single-device routes answer `404` for a device that is not the caller's or not there. |
 | Audit logs        | `/api/audit-logs`              | `?groupId=`, or `/entity?entityType=&entityId=`, or `/member/{id}`. Could power a group activity feed. |
 
 ### Status codes and what the UI does
@@ -2497,16 +3800,19 @@ workaround **before** the feature depending on it gets built.
    because the gaps below are referred to by number. Two things are still owed and noted where they
    matter: `addedBy` and `removedBy` exist and are always null, and a soft-deleted group neither
    deactivates its memberships nor stops answering a direct read.
-2. **Tags can't be attached to tasks.** The task request has no `tagIds`, the response has no tags,
-   and the `TaskTag` junction has no controller, so filter-by-tag is not buildable.
-3. **No file upload for a task.** **Partly closed.** `UploadPurpose` holds `GROUP_PHOTO` and
-   `USER_PHOTO`, and both ends of the earlier debt are paid: the backend resolves `targetUid` per
-   purpose and our presign refusal is per purpose too. What remains is photo proof: `taskPhotoUrl`
-   and `completionPhotoUrl` are still plain URL strings with nothing to point them at, so a
-   `TASK_PHOTO` purpose has to arrive before it is buildable.
+2. ~~**Tags can't be attached to tasks.**~~ **Closed.** A task's write takes `tagNames`, the
+   backend creating what it does not hold, and a task answers with its tags. Filtering a board by
+   one is `?tagUid=` on the endpoint.
+3. ~~**No file upload for a task.**~~ **Closed.** `UploadPurpose` holds `TASK_PHOTO` and
+   `COMPLETION_PHOTO` as well, both resolved by `targetUid` per purpose, and a task and a
+   completion each carry a `photoUid` our own image route reads. The first signs against the
+   **group**, so a picture can be attached while the task is still being created; the second
+   signs against the **task**.
 4. **Notifications are read-only.** `GET` and `PATCH /{id}/read` exist but no create endpoint, so
    "ping a member about a task", an MVP feature, has no API.
-5. **No server-side task filtering.** Client-side only for now.
+5. ~~**No server-side task filtering.**~~ **Closed.** `GET /api/tasks` takes the search, every
+   axis the board offers and the page, and refuses a value it does not know rather than falling
+   back, so nothing on the board is narrowed, sorted or paged in the browser.
 6. **The dev profile's access token lasts a year and can't be shortened.**
    `application-dev.properties` hardcodes `jwt.expiration=31536000000` with no placeholder, so
    `accessTokenExpiresWithin` never returns true against a local backend and the single-flight
@@ -2523,14 +3829,14 @@ workaround **before** the feature depending on it gets built.
    `dateFrom` and `dateTo`, an actor being a **user** uid, a third namespace from the membership uid
    `entityRef` carries. `dateTo` is exclusive and both dates want an offset.
 9. ~~**No group photo upload.**~~ **Closed.** `GroupRequest.photoUid` names an upload and
-   `/api/uploads` signs one. The user's own `photoUrl` is still Google's URL and is not covered:
-   there is no `AVATAR` purpose, so changing a profile photo remains unbuildable.
-10. **A group's tasks, categories and tags cannot be listed from its uid.** All three list endpoints
-    take `@RequestParam Long groupId`, and `GroupResponse` exposes `uid` only: the numeric id appears
-    nowhere in the API but inside those same responses, which need the number to fetch. So the trail's
-    entity picker offers Members and Group alone, and phase 5 needs either uid-scoped routes (`GET
-    /api/groups/{uid}/tasks` and friends) or the numeric id on `GroupResponse`. Completions are worse:
-    they list by `?taskId=` or `/member/{groupMemberId}` only, so a group cannot ask for its own.
+   `/api/uploads` signs one. A profile picture is covered too, by `USER_PHOTO`: an account carries
+   our `photoUid` or Google's `photoUrl`, never both, and clearing ours makes Google's reappear.
+10. ~~**A group's tasks, categories and tags cannot be listed from its uid.**~~ **Closed.** All
+    three are uid-scoped now: `GET /api/groups/{uid}/categories`, `/tags` and `/tasks`. The two
+    label lists are consumed and the board reads from `/api/tasks`. A **write** to a label carries no
+    group at all, addressing one by its own uid, and only a create names the group in its body.
+    Completions stayed per task (`GET /api/tasks/{uid}/completions`), which is what the share
+    endpoint exists for instead.
 
 ---
 
@@ -2681,15 +3987,16 @@ gap_ is still open does not get started; the gap gets raised with the backend in
 | **1** | **API layer and session** ✅ done | Envelope unwrapping, a typed API error, the UTC time module, the encrypted cookie session, single-flight refresh, the proxy that draws the auth boundary. | Everything sits on this, and it is where a mistake looks like a backend bug. Unit testing arrives here, on the code most worth testing. |
 | **2** | **Auth screens** ✅ done | Register, verify, login, Google sign-in, password reset, logout, and the error and 404 boundaries. | The first flow that exercises phase 1 end to end against a real backend. Refresh was proved against Docker with a shortened token lifetime. CI is what this phase unblocks. |
 | 3     | **Account and settings** ✅ done | `/app/account`, the avatar menu, the grouped settings shell, devices and sessions, password, connected accounts, deactivation, and the appearance, language and notification preferences. | The backend binds sessions to devices, which only pays off once someone can see and revoke them. It also settles the `/app/*` prefix and the account chrome every later screen hangs off. |
-| 4     | **Groups and members** ← _current_ | `/app` as the group list split by role, create, join by code, the no-group empty state, the header pill, and the group shell with its rail: overview, tasks, tags and categories, members, settings, leave. Members folded in from phase 6, since the backend shipped both together. | A user with no group has nothing to do, so nothing after this works without it. "Which group am I looking at" is settled: the uid in the URL, with no app-level state. |
-| 5     | **Tasks, the core loop**  | List with client-side filters, detail, create, edit, complete. | This is the product. The app is useful at the end of this phase and not before. Likely where React Query earns its place, since filters re-querying and optimistic completion are its problem. |
+| **4** | **Groups and members** ✅ done | `/app` as the group list split by role, create, join by code, the no-group empty state, the header pill, and the group shell with its rail: overview, tasks, tags and categories, members, settings, leave. Members folded in from phase 6, since the backend shipped both together. | A user with no group has nothing to do, so nothing after this works without it. "Which group am I looking at" is settled: the uid in the URL, with no app-level state. |
+| **5** | **Tasks, the core loop** ← _current_ | The board, its detail panel, create, edit, delete, complete, skip, claim, archive, a task's own history and undoing a round, which `DELETE /api/task-completions/{uid}` made possible. Claiming goes through `POST /api/tasks/{uid}/claim`, so `PUT /api/tasks/{uid}/assignee` still has no caller: the form's whole-state PUT is how a round is handed to somebody else. | This is the product. The app is useful at the end of this phase and not before. The filters went to the backend and the URL, so **React Query did not earn its place**: there is no client cache to invalidate. |
 | 6     | ~~**Members and roles**~~  | Folded into phase 4: the roster, invite, role change, remove and the last-admin handling ship with the groups work. | It was only separate because a member's display name could not be resolved; the membership now carries its user. |
-| 7     | **Categories and tags**    | Management screens for both. | Task-tagging within it is _blocked on API gap 2_. |
+| 7     | **Categories and tags** ✅ done | `/app/groups/[uid]/labels`: both lists on one screen, with the presses gated per control rather than per section. | Taken **before** phase 5, not after: the backend shipped labels and tasks together, and the task form cannot offer a category or a tag that nothing manages. |
 | 8     | **Calendar view**          | Tasks over `nextDueDate`. | A second view on data phase 5 already fetches: cheap once tasks exist, pointless before. |
 | 9     | **Notifications**          | Inbox, unread badge, mark read. | Pinging a member is _blocked on API gap 4_. |
 | 10    | **PWA**                    | Manifest, icons, service worker, install prompt, offline shell. | Deliberately late: a capability layered onto a working app, and an offline shell for screens that do not exist yet is wasted work. |
 | 11    | **Push notifications**     | Device registration and the permission flow. The device list landed in phase 3. | Needs the PWA service worker from phase 10. |
-| 12    | **Photos**                 | Task photos and completion photo proof. | _Still blocked on API gap 3_: `UploadPurpose` holds `GROUP_PHOTO` alone, so a task photo has nothing to attach to. |
+| 12    | **Photos** ✅ done | Task photos and completion photo proof. | Unblocked when `UploadPurpose` grew `TASK_PHOTO` and `COMPLETION_PHOTO`, so it shipped inside phase 5 with the form and the round that carry them. |
+| 13    | **The share** ✅ done | `/app/groups/[uid]/stats`: the window's totals, a podium, the ranked list and the titles, off one `task-stats` read. | Taken during phase 5, like phase 7 before it: the endpoint and the rounds behind it already existed, and "who is actually doing this" is the question a household asks the moment the board works. |
 
 **Cross-cutting work**, slotted where it earns its place rather than done up front:
 
@@ -2732,6 +4039,11 @@ Unanswered on purpose. Each gets decided when the work reaches it.
   carries. Our line is phrased, so an account's trail cannot say how somebody signed in. The fix is
   the backend's: either an action per method or a field on the entry. The same holds for `REGISTER`,
   which is written for a password sign-up and a Google one alike.
+- **A uid for a notification**: the last resource addressed by a numeric id, so `PATCH
+  /{id}/read` carries a database key and every read still takes `?userId=`. **Not an exception,
+  just not done yet**: a category, a tag, a device and a completion were the same until they were
+  given a uid, and this one is due the same. Nothing of ours calls those endpoints yet, so the cost
+  of waiting is zero.
 - **Error tracking**: nothing exists, so a production bug is invisible. Worth doing early for one
   reason: the backend mints a `requestId` and echoes it as `X-Request-Id`, so forwarding it into error
   reports links a frontend error to the backend log line. Nearly free now, hard to retrofit.

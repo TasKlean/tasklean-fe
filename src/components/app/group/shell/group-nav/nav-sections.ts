@@ -10,6 +10,7 @@ import {
   Activity,
   ArrowLeft,
   Bell,
+  ChartColumn,
   CircleCheckBig,
   Cog,
   Info,
@@ -68,7 +69,7 @@ function settingsItems(group: string, admin: boolean): GroupNavItem[] {
 
   return [
     ...mine,
-    { href: `${group}/settings/details`, label: "Group details", icon: Pencil },
+    { href: `${group}/settings/details`, label: "Edit group", icon: Pencil },
     { href: `${group}/settings/invite-code`, label: "Invite code", icon: KeyRound },
     { href: `${group}/settings/delete`, label: "Delete group", icon: Trash2, destructive: true },
   ];
@@ -100,7 +101,8 @@ function openArea(group: string, pathname: string, admin: boolean): GroupNavSect
       // The group's own path: tasks are what a group is for, so they are
       // what opening one shows, and the overview has a route of its own.
       { href: group, label: "Tasks", icon: CircleCheckBig },
-      { href: `${group}/tags`, label: "Tags & Categories", icon: Tags, soon: true },
+      { href: `${group}/stats`, label: "Stats", icon: ChartColumn },
+      { href: `${group}/labels`, label: "Labels", icon: Tags },
     ],
   };
 }

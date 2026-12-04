@@ -17,6 +17,7 @@ import { GROUP_ROLES } from "@/lib/groups/groups.types";
 import { NOTIFICATION_TYPES } from "@/lib/notifications/settings/settings.types";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, UPLOAD_PURPOSES } from "@/lib/uploads/uploads.types";
 import { AUDIT_FILTER_TYPES } from "@/lib/audit/filter/filter.types";
+import { RECURRENCE_TYPES, TASK_PRIORITY_VALUES } from "@/lib/tasks/tasks/tasks.types";
 
 // Stricter than the backend's `@Email`, which accepts a dotless domain. The
 // classes exclude the dot that separates the labels, so nothing backtracks.
@@ -41,12 +42,49 @@ export const GROUP_NAME_MAX_LENGTH = 255;
 // card, and a thousand characters of it is a wall nobody reads.
 export const GROUP_DESCRIPTION_MAX_LENGTH = 500;
 
+// CategoryCreateRequest and TagCreateRequest share one `@Size`, and both names
+// normalise identically. Exported because the forms that post them have to stop
+// typing at the same number.
+export const LABEL_NAME_MAX_LENGTH = 100;
+
+// `FieldLimits.SEARCH_TEXT`, which the group list and the task board are both
+// refused a longer search by. Exported because each caps its own box with it.
+export const QUERY_MAX_LENGTH = 100;
+
+// `TaskCreateRequest.name`, which is longer than a label's.
+export const TASK_NAME_MAX_LENGTH = 255;
+
+// `TaskCreateRequest.description`, where the backend allows the full 2000 a
+// group's description is also capped at 500 for.
+export const TASK_DESCRIPTION_MAX_LENGTH = 2000;
+
+// `CompleteTaskRequest.note`'s own `@Size`, which is what a reader may say
+// about one round rather than about the task.
+export const TASK_NOTE_MAX_LENGTH = 1000;
+
+// The minutes a task may be estimated at, which the backend bounds on both
+// sides: a day's worth is the ceiling.
+export const TASK_MINUTES_MIN = 1;
+export const TASK_MINUTES_MAX = 1440;
+
+// `TaskCreateRequest.tagNames`'s own `@Size`. Exported because the picker stops
+// offering more at the same number.
+export const TASK_TAGS_MAX = 5;
+
+// The icon column's own `@Size`. Shape only: which names the set holds is the
+// picker's business, and one it does not know draws nothing rather than failing.
+const LABEL_ICON_MAX_LENGTH = 50;
+
+// The colour columns hold seven characters and nothing else, so this pattern is
+// the whole of the backend's own validation too.
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
 // Eight characters, generated upper-case from a UUID prefix.
 const INVITE_CODE = /^[A-Z\d]{8}$/;
 
 // A uid is a UUID, and this bounds a hidden field before it becomes a path
 // segment. Generous rather than exact, in case that format ever changes.
-const UID_MAX_LENGTH = 64;
+export const UID_MAX_LENGTH = 64;
 
 // AuditLogQueryRequest's own @Size, so an over-long cursor is refused here
 // rather than coming back as a 400.
@@ -178,12 +216,6 @@ export function twoFactorCodeError(code: string): string | undefined {
   return result.success ? undefined : result.error.issues[0]?.message;
 }
 
-/** The device a button was pressed for: a hidden field, so it arrives as a string. */
-export const deviceIdRule = z.pipe(
-  z.string().check(z.regex(/^\d+$/, "Pick a device.")),
-  z.transform(Number),
-);
-
 /** A device's own name, bounded by the backend's `@Size` on the column. */
 export const deviceNameRule = z
   .string({ error: "Enter a name for this device." })
@@ -205,13 +237,18 @@ export const uidRule = (missing: string) =>
  * Blank becomes absent rather than staying an empty string: the backend's own
  * field is bounded but not required, so `""` passes its validation and then
  * fails the lookup behind it as a 400.
+ *
+ * @param invalid What to say about a value too long to be a uid, which is all
+ * there is to be wrong with one: the field it names is a hidden input or a
+ * dropdown, so nobody types into it.
  */
-export const optionalUidRule = z.optional(
-  z.pipe(
-    z.string().check(z.trim(), z.maxLength(UID_MAX_LENGTH, "That picture cannot be used.")),
-    z.transform((value) => value || undefined),
-  ),
-);
+export const optionalUidRule = (invalid: string) =>
+  z.optional(
+    z.pipe(
+      z.string().check(z.trim(), z.maxLength(UID_MAX_LENGTH, invalid)),
+      z.transform((value) => value || undefined),
+    ),
+  );
 
 /** A group's name, bounded by the backend's `@Size` on the column. */
 export const groupNameRule = z
@@ -245,6 +282,188 @@ export const inviteCodeRule = z.string({ error: "Enter an invite code." }).check
   z.minLength(1, "Enter an invite code."),
   z.overwrite((value) => value.replace(/[\s-]/g, "").toUpperCase()),
   z.regex(INVITE_CODE, "An invite code is 8 letters and numbers."),
+);
+
+/**
+ * A category's or a tag's name, normalised the way the backend stores it: it
+ * trims and collapses any run of whitespace inside, leaving the case alone.
+ *
+ * Capped before collapsing, which is the order the backend runs them in: its
+ * `@Size` sees the body as sent and the service normalises after.
+ */
+export const labelNameRule = (missing: string) =>
+  z.string({ error: missing }).check(
+    z.trim(),
+    z.minLength(1, missing),
+    z.maxLength(LABEL_NAME_MAX_LENGTH, `Use ${LABEL_NAME_MAX_LENGTH} characters or fewer.`),
+    z.overwrite((value) => value.replace(/\s+/g, " ")),
+  );
+
+/**
+ * A label's colour, which the picker always has one of, so this is required
+ * where the wire field is not. Lower-cased, so two labels given the same swatch
+ * hold the same string.
+ */
+export const colorRule = z.string({ error: "Pick a colour." }).check(
+  z.trim(),
+  z.minLength(1, "Pick a colour."),
+  z.overwrite((value) => value.toLowerCase()),
+  z.regex(HEX_COLOR, "Pick a colour."),
+);
+
+/**
+ * A category's icon, which it need not have.
+ *
+ * Blank becomes absent rather than staying an empty string, because an omitted
+ * field is how the backend is told to clear one.
+ */
+export const optionalIconRule = z.optional(
+  z.pipe(
+    z.string().check(z.trim(), z.maxLength(LABEL_ICON_MAX_LENGTH, "Pick an icon from the set.")),
+    z.transform((value) => value || undefined),
+  ),
+);
+
+/** A label a task may be filed under, where nothing at all is none. */
+export const optionalCategoryRule = optionalUidRule("Pick a category from the list.");
+
+/** What a task is called, which is the one thing it cannot be saved without. */
+export const taskNameRule = z
+  .string({ error: "Name this task." })
+  .check(
+    z.trim(),
+    z.minLength(1, "Name this task."),
+    z.maxLength(TASK_NAME_MAX_LENGTH, `Use ${TASK_NAME_MAX_LENGTH} characters or fewer.`),
+  );
+
+/** What a task involves, which is optional and generously bounded. */
+export const taskDescriptionRule = z.optional(
+  z.pipe(
+    z
+      .string()
+      .check(
+        z.trim(),
+        z.maxLength(
+          TASK_DESCRIPTION_MAX_LENGTH,
+          `Use ${TASK_DESCRIPTION_MAX_LENGTH} characters or fewer.`,
+        ),
+      ),
+    z.transform((value) => value || undefined),
+  ),
+);
+
+/** What a reader typed into a search box, which the backend caps and may be empty. */
+export const searchRule = z.optional(
+  z.pipe(
+    z
+      .string()
+      .check(
+        z.trim(),
+        z.maxLength(QUERY_MAX_LENGTH, `Use ${QUERY_MAX_LENGTH} characters or fewer.`),
+      ),
+    z.transform((value) => value || undefined),
+  ),
+);
+
+/** What a reader says about one recorded round, which is optional. */
+export const taskNoteRule = z.optional(
+  z.pipe(
+    z
+      .string()
+      .check(
+        z.trim(),
+        z.maxLength(TASK_NOTE_MAX_LENGTH, `Use ${TASK_NOTE_MAX_LENGTH} characters or fewer.`),
+      ),
+    z.transform((value) => value || undefined),
+  ),
+);
+
+/** How urgent a task is, where nothing at all means nobody said. */
+export const taskPriorityRule = z.optional(
+  z.pipe(
+    z.union([z.enum(TASK_PRIORITY_VALUES), z.literal("")]),
+    z.transform((value) => value || undefined),
+  ),
+);
+
+/** How often a task comes back, where nothing at all means it happens once. */
+export const recurrenceRule = z.optional(
+  z.pipe(
+    z.union([z.enum(RECURRENCE_TYPES), z.literal("")]),
+    z.transform((value) => value || undefined),
+  ),
+);
+
+/**
+ * How long a task takes, typed as text and bounded on both sides.
+ *
+ * Empty is not zero: the field is left out of the request entirely, where a 0
+ * would fail the backend's own minimum.
+ */
+export const taskMinutesRule = z.optional(
+  z.pipe(
+    z.pipe(
+      z.string().check(z.trim()),
+      z.transform((value) => (value === "" ? undefined : Number(value))),
+    ),
+    z.optional(
+      z
+        .int({ error: "Enter the minutes as a whole number." })
+        .check(
+          z.gte(TASK_MINUTES_MIN, `Give it at least ${TASK_MINUTES_MIN} minute.`),
+          z.lte(TASK_MINUTES_MAX, `A task cannot take more than ${TASK_MINUTES_MAX} minutes.`),
+        ),
+    ),
+  ),
+);
+
+/**
+ * The labels on a task, as the names the backend matches and creates by.
+ *
+ * Folded case-insensitively before the cap, because the backend matches that
+ * way: `Weekly` and `weekly` are one label and must not cost two of the five.
+ */
+export const tagNamesRule = z.pipe(
+  z.pipe(
+    z.array(z.string().check(z.trim(), z.maxLength(LABEL_NAME_MAX_LENGTH))),
+    z.transform((names) => {
+      const kept: string[] = [];
+      const seen = new Set<string>();
+      for (const name of names) {
+        const folded = name.toLowerCase();
+        if (name === "" || seen.has(folded)) continue;
+        seen.add(folded);
+        kept.push(name);
+      }
+      return kept;
+    }),
+  ),
+  z
+    .array(z.string())
+    .check(z.maxLength(TASK_TAGS_MAX, `A task takes ${TASK_TAGS_MAX} tags at most.`)),
+);
+
+/** A clock time as a form posts one, which is optional beside its date. */
+export const timeOfDayRule = z.optional(
+  z.pipe(
+    z
+      .string()
+      .check(z.trim(), z.regex(/^(([01]\d|2[0-3]):[0-5]\d)?$/, "That time cannot be used.")),
+    z.transform((value) => value || undefined),
+  ),
+);
+
+/**
+ * A tickbox, which posts a value when it is on and nothing at all when it is
+ * off.
+ *
+ * Either kind of input, because the same schema runs twice: a form posts the
+ * box's value as text, where the component validating its own state holds the
+ * boolean it rendered the box from.
+ */
+export const flagRule = z.pipe(
+  z.optional(z.union([z.string(), z.boolean()])),
+  z.transform((value) => value === true || (typeof value === "string" && value !== "")),
 );
 
 /** One of the two roles a membership can hold. */
@@ -324,7 +543,9 @@ export const actorRefRule = z.optional(
  */
 export const dayRule = z.optional(
   z.pipe(
-    z.string().check(z.trim(), z.regex(/^\d{4}-\d{2}-\d{2}$/, "That date cannot be used.")),
+    // Empty passes the pattern rather than failing it, because a field left
+    // blank is no date: without that the transform below never sees one.
+    z.string().check(z.trim(), z.regex(/^(\d{4}-\d{2}-\d{2})?$/, "That date cannot be used.")),
     z.transform((value) => value || undefined),
   ),
 );

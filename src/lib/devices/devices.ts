@@ -12,7 +12,9 @@ import { parseApiDateOrNull } from "@/lib/time/api-date/api-date";
 // Hand-written from the backend's MyDeviceResponse. Nothing is marked
 // `required` in openapi.json, so every field is narrowed where it is used.
 export type MyDevice = {
-  id?: number;
+  // The server's own name for the row, which the single-device routes take,
+  // never the `X-Device-Id` this browser carries.
+  uid?: string;
   deviceName?: string;
   // The user-agent parser emits "mobile" or "desktop", but push registration
   // writes "ANDROID", "IOS" or "WEB" into the same column.
@@ -71,21 +73,28 @@ export async function listMyDevices(): Promise<MyDevice[]> {
 /**
  * Ends the session on one device, leaving the device listed as inactive.
  *
- * @throws SessionExpiredError when the session is gone, ApiError otherwise.
+ * @param uid The device's own uid, not this browser's `X-Device-Id`.
+ * @throws SessionExpiredError when the session is gone, ApiError otherwise: a
+ * 404 is a device that has already been removed.
  */
-export async function logoutDevice(id: number): Promise<void> {
-  await serverApi<void>(`/api/devices/${id}/logout`, { method: "POST" });
+export async function logoutDevice(uid: string): Promise<void> {
+  await serverApi<void>(`/api/devices/${encodeURIComponent(uid)}/logout`, { method: "POST" });
 }
 
 /**
  * Renames one of the caller's devices.
  *
+ * @param uid The device's own uid, not this browser's `X-Device-Id`.
  * @returns The device as the backend now holds it, so the caller never has to
  * guess what was stored.
- * @throws SessionExpiredError when the session is gone, ApiError otherwise.
+ * @throws SessionExpiredError when the session is gone, ApiError otherwise: a
+ * 404 is a device that has already been removed.
  */
-export async function renameDevice(id: number, name: string): Promise<MyDevice> {
-  return serverApi<MyDevice>(`/api/devices/${id}`, { method: "PATCH", body: { name } });
+export async function renameDevice(uid: string, name: string): Promise<MyDevice> {
+  return serverApi<MyDevice>(`/api/devices/${encodeURIComponent(uid)}`, {
+    method: "PATCH",
+    body: { name },
+  });
 }
 
 /**
@@ -103,8 +112,10 @@ export async function removeAllDevices(): Promise<void> {
 /**
  * Removes a device and revokes any session on it.
  *
- * @throws SessionExpiredError when the session is gone, ApiError otherwise.
+ * @param uid The device's own uid, not this browser's `X-Device-Id`.
+ * @throws SessionExpiredError when the session is gone, ApiError otherwise: a
+ * 404 is a device that has already been removed.
  */
-export async function removeDevice(id: number): Promise<void> {
-  await serverApi<void>(`/api/devices/${id}`, { method: "DELETE" });
+export async function removeDevice(uid: string): Promise<void> {
+  await serverApi<void>(`/api/devices/${encodeURIComponent(uid)}`, { method: "DELETE" });
 }

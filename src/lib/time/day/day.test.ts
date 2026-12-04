@@ -5,6 +5,8 @@ import {
   dayStart,
   fullTime,
   isDayKey,
+  longDate,
+  numericDate,
   shiftDays,
   shortDate,
   timeOfDay,
@@ -71,6 +73,46 @@ describe("shortDate and fullTime", () => {
 
   it("spells the whole thing out for a title", () => {
     expect(fullTime(new Date("2026-11-08T13:05:00Z"), "UTC")).toBe("8 Nov 2026, 13:05");
+  });
+});
+
+describe("numericDate", () => {
+  const now = new Date("2026-03-10T09:00:00Z");
+
+  it("leaves the year off a date in the year being read in", () => {
+    expect(numericDate(new Date("2026-03-11T18:00:00Z"), now, "Europe/Ljubljana")).toBe("11/3");
+  });
+
+  it("puts the year on one outside it, which a yearly task reaches", () => {
+    expect(numericDate(new Date("2027-01-02T18:00:00Z"), now, "Europe/Ljubljana")).toBe("2/1/27");
+  });
+
+  it("dates the day the reader's zone is on", () => {
+    expect(numericDate(new Date("2026-03-11T23:30:00Z"), now, "Pacific/Auckland")).toBe("12/3");
+  });
+});
+
+describe("longDate", () => {
+  const now = new Date("2026-03-10T09:00:00Z");
+
+  it("spells the month out, with no year in the one being read in", () => {
+    expect(
+      longDate(
+        new Date("2027-01-26T18:00:00Z"),
+        new Date("2027-03-10T09:00:00Z"),
+        "Europe/Ljubljana",
+      ),
+    ).toBe("26 January");
+  });
+
+  it("puts the year on a date outside it", () => {
+    expect(longDate(new Date("2027-01-26T18:00:00Z"), now, "Europe/Ljubljana")).toBe(
+      "26 January 2027",
+    );
+  });
+
+  it("dates the day the reader's zone is on", () => {
+    expect(longDate(new Date("2026-03-11T23:30:00Z"), now, "Pacific/Auckland")).toBe("12 March");
   });
 });
 

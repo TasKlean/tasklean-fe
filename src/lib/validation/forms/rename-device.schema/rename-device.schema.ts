@@ -5,10 +5,10 @@
 
 import * as z from "zod/mini";
 import { parseWith, type Parsed } from "@/lib/validation/parse/parse";
-import { deviceIdRule, deviceNameRule } from "@/lib/validation/rules/rules";
+import { deviceNameRule, uidRule } from "@/lib/validation/rules/rules";
 
 export const renameDeviceSchema = z.object({
-  deviceId: deviceIdRule,
+  deviceUid: uidRule("Pick a device."),
   name: deviceNameRule,
 });
 

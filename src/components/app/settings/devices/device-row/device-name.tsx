@@ -15,7 +15,7 @@ import {
 import { BUTTON, SPINNER } from "@/components/app/settings/devices/device-row/device-row.styles";
 
 type DeviceNameProps = {
-  id: number;
+  uid: string;
   label: string;
   // The opacity a dead session's description carries, or an empty string.
   dim: string;
@@ -29,7 +29,7 @@ const FIELD =
   "bg-card border-input text-body-md text-foreground focus-visible:ring-ring px-space-sm min-h-11 min-w-0 flex-1 rounded-md border focus-visible:ring-2 focus-visible:outline-none";
 
 /** Renders the device's name, the editor behind it, and how a save went. */
-export function DeviceName({ id, label, dim }: Readonly<DeviceNameProps>) {
+export function DeviceName({ uid, label, dim }: Readonly<DeviceNameProps>) {
   const [state, rename, saving] = useActionState(renameDeviceAction, INITIAL);
   const [openedWith, setOpenedWith] = useState<RenameDeviceState | null>(null);
   const [draft, setDraft] = useState(label);
@@ -53,7 +53,7 @@ export function DeviceName({ id, label, dim }: Readonly<DeviceNameProps>) {
         }}
         className="gap-space-xs flex min-w-0 flex-wrap items-center"
       >
-        <input type="hidden" name="deviceId" value={id} />
+        <input type="hidden" name="deviceUid" value={uid} />
 
         <input
           name="name"

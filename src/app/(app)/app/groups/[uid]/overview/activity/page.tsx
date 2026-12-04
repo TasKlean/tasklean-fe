@@ -1,15 +1,20 @@
 import type { Metadata } from "next";
 import { loadGroup } from "@/app/(app)/app/groups/[uid]/group.helpers";
-import { loadActivityPageAction } from "@/app/(app)/app/groups/[uid]/overview/activity/actions/actions";
+import {
+  loadActivityPageAction,
+  searchTasksAction,
+} from "@/app/(app)/app/groups/[uid]/overview/activity/actions/actions";
 import {
   loadTrail,
   subjectName,
 } from "@/app/(app)/app/groups/[uid]/overview/activity/page.helpers";
 import { ActorMenu } from "@/components/app/group/overview/activity/actor-menu/actor-menu";
 import { TypeMenu } from "@/components/app/group/overview/activity/type-menu/type-menu";
+import { SECTION_COLUMN } from "@/components/app/group/shell/shell.styles";
 import { ActivityEmpty } from "@/components/common/activity/activity-empty";
 import { ActivityFeed } from "@/components/common/activity/activity-feed";
-import { ClearFilters } from "@/components/common/activity/clear-filters";
+import { ClearFilters } from "@/components/common/filter-menu/clear-filters";
+import { InfoTip } from "@/components/common/info-tip/info-tip";
 import { DateMenu } from "@/components/common/activity/date-menu/date-menu";
 import { LoadError } from "@/components/common/load-error";
 import { dateChoices } from "@/lib/audit/dates/dates";
@@ -60,31 +65,42 @@ export default async function ActivityPage({
 
   // The feed and the roster the names come from, with a dead session and a
   // group that is not the reader's already turned into a redirect.
-  const { page, roster, failure } = await loadTrail(uid, filter, timeZone);
-  const names = roster.names;
+  const { page, subjects, failure } = await loadTrail(uid, filter, timeZone);
+  const names = subjects.names;
   const ranges = dateChoices(now, timeZone);
   // The three slots below are keyed because they reach a client component as
   // props, where React validates them as list children and asks for one.
   const heading = (
-    <div key="heading" className="gap-space-xs flex min-w-0 flex-col">
+    <div key="heading" className="relative flex min-w-0 items-center gap-1">
       <h2 className="text-headline-sm text-foreground">Activity</h2>
-      <p className="text-body-md text-muted-foreground">
-        {admin
-          ? "Everything that has happened in this group."
-          : "What you have done here, and what happened to the things you made."}
-      </p>
+
+      <InfoTip
+        label="Activity"
+        text={
+          admin
+            ? "Everything that has happened in this group, which you can filter."
+            : "What you have done here and what happened to the things you made, which you can filter."
+        }
+        place="right"
+      />
     </div>
   );
 
   // Only an admin may ask for another member's actions, so a plain member is
   // offered no control rather than one that earns a refusal.
-  const actors = admin ? roster.actors : [];
+  const actors = admin ? subjects.actors : [];
   const menu = (
     <div key="menu" className="gap-space-sm flex items-center sm:mr-auto">
       <TypeMenu
         path={path}
         filter={filter}
-        members={roster.members}
+        members={subjects.members}
+        tasks={subjects.tasks}
+        categories={subjects.categories}
+        tags={subjects.tags}
+        // Bound here, so the box asks about this group's tasks without the
+        // panel holding the group it is reading.
+        onSearchTasks={searchTasksAction.bind(null, uid)}
         pinned={subjectName(uid, filter, group?.name, names)}
       />
       {actors.length > 0 ? <ActorMenu path={path} filter={filter} actors={actors} /> : null}
@@ -92,11 +108,11 @@ export default async function ActivityPage({
   );
   const dates = <DateMenu key="dates" path={path} filter={filter} choices={ranges} />;
   // Keyed like the other slots, since it reaches the feed as a named prop.
-  const clear = <ClearFilters key="clear" path={path} filter={filter} />;
+  const clear = <ClearFilters key="clear" path={path} narrowed={narrowsTrail(filter)} />;
 
   if (failure || page.entries.length === 0) {
     return (
-      <section className="gap-space-md flex flex-col">
+      <section className={`gap-space-md flex flex-col ${SECTION_COLUMN}`}>
         {heading}
         <div className="gap-space-xs flex flex-col">
           <div className="gap-space-sm flex flex-col sm:flex-row sm:items-center sm:justify-end">
@@ -118,7 +134,7 @@ export default async function ActivityPage({
   }
 
   return (
-    <section className="gap-space-md flex flex-col">
+    <section className={`gap-space-md flex flex-col ${SECTION_COLUMN}`}>
       <ActivityFeed
         // Keyed on the filter, so changing it mounts a feed holding the new
         // first page: React would otherwise keep the pages the old one had.
@@ -132,6 +148,9 @@ export default async function ActivityPage({
         filter={filter}
         names={names}
         timeZone={timeZone}
+        // A member may only ask for their own actions, so only an admin's
+        // names are offered as actors: `allowedActor` would clear the rest.
+        pins={{ path, onlyActor: admin ? null : (session?.userUid ?? "") }}
         heading={heading}
         menu={menu}
         dates={dates}

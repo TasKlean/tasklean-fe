@@ -20,6 +20,7 @@ import {
   type CreateGroupFields,
 } from "@/lib/validation/forms/create-group.schema/create-group.schema";
 import { GROUP_DESCRIPTION_MAX_LENGTH, GROUP_NAME_MAX_LENGTH } from "@/lib/validation/rules/rules";
+import { shownError } from "@/lib/validation/shown/shown";
 
 const INITIAL: CreateGroupState = { error: null };
 
@@ -46,8 +47,11 @@ export function CreateGroupForm() {
   // An empty name is not a mistake worth flagging until submit, and the
   // backend's own verdict stands until the field it refers to is edited.
   const refused = edited ? undefined : state.fieldErrors;
-  const nameShown =
-    (submitted || (touched && fields.name !== "") ? errors.name : undefined) ?? refused?.name;
+  const nameShown = shownError(
+    submitted || (touched && fields.name !== ""),
+    errors.name,
+    refused?.name,
+  );
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     setSubmitted(true);

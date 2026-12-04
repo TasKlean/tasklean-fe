@@ -11,17 +11,21 @@ import type { AuditToken } from "@/lib/audit/tokens/tokens";
 import { fieldToken, plainToken, valueToken } from "@/lib/audit/tokens/tokens";
 import { roleLabel } from "@/lib/groups/labels/labels";
 import { isGroupRole } from "@/lib/groups/role/role";
+import { humanise, humanisedConstant } from "@/lib/text/humanise/humanise";
 import { parseApiDateOrNull } from "@/lib/time/api-date/api-date";
 import { FALLBACK_TIME_ZONE } from "@/lib/time/zone/zone";
 
 type ValueKind = "role" | "date" | "flag" | "minutes";
 
 // How a field's value reads, for the few that are not plain text. Anything
-// absent here falls to `plainValue`, which still words an enum it has never
+// absent here falls to `humanisedConstant`, which still words an enum nothing has
 // seen rather than printing the backend's constant at a reader.
 const VALUE_KINDS: Record<string, ValueKind> = {
   role: "role",
   nextDueDate: "date",
+  // The round an entry is about, which the backend sends as a shown value
+  // rather than as a change: a round is a fact, not an edit.
+  dueDate: "date",
   requiresPhotoProof: "flag",
   estimatedTimeMinutes: "minutes",
 };
@@ -35,7 +39,14 @@ const FIELD_LABELS: Record<string, string> = {
   // A GroupMember id, never a user's: naming it after the person it points at
   // is what keeps the three id namespaces apart.
   assignedToId: "Assignee",
+  // What the task endpoints actually send, despite the name: the value is a
+  // membership id like the one above it.
+  assignedToUid: "Assignee",
+  defaultAssigneeUid: "Task owner",
+  // Both spellings: the trail is kept for good, so rows written before a
+  // category was addressed by uid still carry the older name.
   categoryId: "Category",
+  categoryUid: "Category",
   requiresPhotoProof: "Photo proof",
   estimatedTimeMinutes: "Estimated time",
   nextDueDate: "Due date",
@@ -44,34 +55,31 @@ const FIELD_LABELS: Record<string, string> = {
   color: "Colour",
 };
 
-// A backend constant: upper case, digits and underscores, nothing else.
-const ENUM_VALUE = /^[A-Z][A-Z\d]*(?:_[A-Z\d]+)*$/;
-
 /**
- * Turns a camelCase or UPPER_SNAKE name into a sentence-cased phrase.
+ * Draws a date the trail recorded, wherever one is read: a changed value, or
+ * the round an entry names.
  *
- * @returns The words with only the first capitalised, so a name this module has
- * no word for is still readable rather than printed as the backend spells it.
+ * @param value The recorded value, which is an API timestamp.
+ * @param timeZone The reader's own zone, passed in like every zone-aware call,
+ * so the server's render and the browser's hydration cannot disagree.
+ * @returns The day it reads as. The trail is append-only, so a value a past
+ * build recorded is whatever it recorded: an unparseable one reads as itself
+ * rather than throwing a render.
  */
-function humanise(value: string): string {
-  const words = value
-    .replace(/_+/g, " ")
-    .replace(/([a-z\d])([A-Z])/g, "$1 $2")
-    .trim()
-    .toLowerCase();
+export function auditDate(value: string, timeZone: string): string {
+  try {
+    const at = parseApiDateOrNull(value);
+    if (!at) return humanisedConstant(value);
 
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-/**
- * Words a value the module has no kind for.
- *
- * @returns The value humanised where it looks like one of the backend's
- * constants, and untouched otherwise, which leaves a colour, an icon token or a
- * number exactly as it was recorded.
- */
-function plainValue(value: string): string {
-  return ENUM_VALUE.test(value) ? humanise(value) : value;
+    return at.toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone,
+    });
+  } catch {
+    return humanisedConstant(value);
+  }
 }
 
 /**
@@ -93,31 +101,15 @@ function changeValue(
   if (kind === "role") {
     // Only a known role goes through `roleLabel`, which reads anything else as
     // a member rather than admitting it does not know the value.
-    return isGroupRole(text) ? roleLabel(text) : plainValue(text);
+    return isGroupRole(text) ? roleLabel(text) : humanisedConstant(text);
   }
 
   if (kind === "flag") return text === "true" ? "Yes" : "No";
   if (kind === "minutes") return `${text} min`;
 
-  if (kind === "date") {
-    // The trail is append-only, so a value a past build recorded is whatever it
-    // recorded: an unparseable one reads as itself rather than throwing a render.
-    try {
-      const at = parseApiDateOrNull(text);
-      if (!at) return plainValue(text);
+  if (kind === "date") return auditDate(text, timeZone);
 
-      return at.toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-        timeZone,
-      });
-    } catch {
-      return plainValue(text);
-    }
-  }
-
-  return plainValue(text);
+  return humanisedConstant(text);
 }
 
 /**

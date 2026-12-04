@@ -31,10 +31,6 @@ const ITEM =
 const ON = "bg-muted text-foreground";
 const OFF = "text-muted-foreground hover:bg-muted hover:text-foreground";
 
-// A section with no screen behind it yet. Not a link, so it takes the row's
-// shape without any of its presses.
-const DEAD = "text-muted-foreground/60 cursor-not-allowed";
-
 /** Renders one crumb and the list its arrow drops. */
 export function CrumbPill({ crumb, here }: Readonly<CrumbPillProps>) {
   const { open, toggle, close, root, trigger } = useDisclosure();
@@ -77,26 +73,16 @@ export function CrumbPill({ crumb, here }: Readonly<CrumbPillProps>) {
           <ul className="max-h-72 overflow-y-auto">
             {crumb.items.map((item) => (
               <li key={item.label}>
-                {item.href ? (
-                  <Link
-                    href={item.href}
-                    aria-current={item.current ? "page" : undefined}
-                    onClick={close}
-                    className={`${ITEM} ${item.current ? ON : OFF}`}
-                  >
-                    {item.icon ? <item.icon className="size-4 shrink-0" aria-hidden /> : null}
-                    <span className="truncate">{item.label}</span>
-                    {item.current ? (
-                      <Check className="ml-auto size-4 shrink-0" aria-hidden />
-                    ) : null}
-                  </Link>
-                ) : (
-                  <span className={`${ITEM} ${DEAD}`}>
-                    {item.icon ? <item.icon className="size-4 shrink-0" aria-hidden /> : null}
-                    <span className="truncate">{item.label}</span>
-                    <span className="text-label-sm ml-auto shrink-0">Coming soon</span>
-                  </span>
-                )}
+                <Link
+                  href={item.href}
+                  aria-current={item.current ? "page" : undefined}
+                  onClick={close}
+                  className={`${ITEM} ${item.current ? ON : OFF}`}
+                >
+                  {item.icon ? <item.icon className="size-4 shrink-0" aria-hidden /> : null}
+                  <span className="truncate">{item.label}</span>
+                  {item.current ? <Check className="ml-auto size-4 shrink-0" aria-hidden /> : null}
+                </Link>
               </li>
             ))}
           </ul>

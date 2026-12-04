@@ -19,8 +19,8 @@ import { DeviceName } from "@/components/app/settings/devices/device-row/device-
 import { DeviceActions } from "@/components/app/settings/devices/device-row/device-actions";
 
 type DeviceRowProps = {
-  // Null when the payload carried no id, which leaves nothing to act on.
-  id: number | null;
+  // Null when the payload carried no uid, which leaves nothing to act on.
+  uid: string | null;
   label: string;
   mobile: boolean;
   current: boolean;
@@ -33,7 +33,7 @@ const INITIAL: DeviceActionState = { error: null };
 
 /** Renders a device, its state, and the ways to end or remove it. */
 export function DeviceRow({
-  id,
+  uid,
   label,
   mobile,
   current,
@@ -53,10 +53,10 @@ export function DeviceRow({
   const dim = active ? "" : "opacity-60";
 
   let controls: ReactNode = null;
-  if (id !== null) {
+  if (uid !== null) {
     controls = confirming ? (
       <ConfirmRemove
-        id={id}
+        uid={uid}
         remove={remove}
         removing={removing}
         busy={busy}
@@ -64,7 +64,7 @@ export function DeviceRow({
       />
     ) : (
       <DeviceActions
-        id={id}
+        uid={uid}
         label={label}
         active={active}
         signOut={signOut}
@@ -90,10 +90,10 @@ export function DeviceRow({
       <div className="gap-space-md flex min-w-0 flex-1 flex-col">
         <div className="gap-space-md flex items-start justify-between">
           <div className="gap-space-xs flex min-w-0 flex-col">
-            {id === null ? (
+            {uid === null ? (
               <span className={`text-label-lg text-foreground ${dim}`}>{label}</span>
             ) : (
-              <DeviceName id={id} label={label} dim={dim} />
+              <DeviceName uid={uid} label={label} dim={dim} />
             )}
 
             {ipAddress ? (

@@ -2,7 +2,11 @@ import * as z from "zod/mini";
 import { describe, expect, it } from "vitest";
 import {
   codeRule,
+  colorRule,
   emailRule,
+  labelNameRule,
+  optionalCategoryRule,
+  optionalIconRule,
   optionalTwoFactorCodeRule,
   passwordRule,
   firstNameRule,
@@ -74,21 +78,21 @@ describe("passwordRule", () => {
     ["", "Choose a password."],
     ["Ab1!cde", "Use at least 8 characters."],
     [`Ab1!${"x".repeat(61)}`, "Use no more than 64 characters."],
-    ["chores12!", "Add an uppercase letter."],
+    ["tasks12!", "Add an uppercase letter."],
     ["CHORES12!", "Add a lowercase letter."],
-    ["ChoresAb!", "Add a number."],
-    ["Chores123", "Add a special character."],
+    ["TasksAb!", "Add a number."],
+    ["Tasks123", "Add a special character."],
     ["Password1!", "This password is too easy to guess. Try something less common."],
   ])("reports %j as %s", (value, message) => {
     expect(check(passwordRule, value)).toBe(message);
   });
 
   it("reports only the first unmet rule", () => {
-    expect(check(passwordRule, "choresaaa")).toBe("Add an uppercase letter.");
+    expect(check(passwordRule, "tasksaaa")).toBe("Add an uppercase letter.");
   });
 
   it("does not trim, so a trailing space counts as a character", () => {
-    expect(check(passwordRule, "Chores1! ")).toBeNull();
+    expect(check(passwordRule, "Tasks1! ")).toBeNull();
   });
 });
 
@@ -149,5 +153,67 @@ describe("twoFactorCodeError", () => {
 
   it("reports the shape a half-typed code does not have", () => {
     expect(twoFactorCodeError("123")).toBe("Enter the 6 digits from your app, or a recovery code.");
+  });
+});
+
+describe("labelNameRule", () => {
+  it("collapses a run of whitespace, the way the backend normalises a name", () => {
+    const result = z.safeParse(labelNameRule("missing"), "  Deep   clean  ");
+
+    expect(result.success && result.data).toBe("Deep clean");
+  });
+
+  it("leaves the case alone, which is what the household reads back", () => {
+    const result = z.safeParse(labelNameRule("missing"), "Deep Clean");
+
+    expect(result.success && result.data).toBe("Deep Clean");
+  });
+
+  it.each(["", "   ", undefined])("asks for a name for %j", (value) => {
+    expect(check(labelNameRule("Enter a name for the tag."), value)).toBe(
+      "Enter a name for the tag.",
+    );
+  });
+
+  it("caps the name before collapsing it, which is the order the backend runs", () => {
+    const raw = `${"a".repeat(50)}  ${"a".repeat(49)}`;
+
+    expect(check(labelNameRule("missing"), raw)).toBe("Use 100 characters or fewer.");
+  });
+});
+
+describe("colorRule", () => {
+  it("lower-cases a colour, so two labels given the same swatch match", () => {
+    const result = z.safeParse(colorRule, "  #43AA8B  ");
+
+    expect(result.success && result.data).toBe("#43aa8b");
+  });
+
+  it.each(["", "   ", "43aa8b", "#43aa8", "#43aa8bb", "teal", undefined])("refuses %j", (value) => {
+    expect(check(colorRule, value)).toBe("Pick a colour.");
+  });
+});
+
+describe("optionalIconRule", () => {
+  it.each(["", "   ", undefined])("treats %j as no icon at all", (value) => {
+    const result = z.safeParse(optionalIconRule, value);
+
+    expect(result.success && result.data).toBeUndefined();
+  });
+
+  it("refuses more than the backend's column holds", () => {
+    expect(check(optionalIconRule, "a".repeat(51))).toBe("Pick an icon from the set.");
+  });
+});
+
+describe("optionalCategoryRule", () => {
+  it("reads nothing at all as no category, which is how one is cleared", () => {
+    const result = z.safeParse(optionalCategoryRule, "");
+
+    expect(result.success && result.data).toBeUndefined();
+  });
+
+  it("refuses a value too long to be a uid", () => {
+    expect(check(optionalCategoryRule, "c".repeat(65))).toBe("Pick a category from the list.");
   });
 });

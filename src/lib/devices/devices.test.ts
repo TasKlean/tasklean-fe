@@ -53,9 +53,9 @@ describe("listMyDevices", () => {
   it("puts this browser first, whatever order the backend used", async () => {
     server.use(
       devicesHandler([
-        { id: 1, deviceName: "Firefox on Linux", lastUsed: "2026-10-14T10:00:00" },
+        { uid: "d1", deviceName: "Firefox on Linux", lastUsed: "2026-10-14T10:00:00" },
         {
-          id: 2,
+          uid: "d2",
           deviceName: "Chrome on Windows",
           lastUsed: "2026-01-01T10:00:00",
           currentDevice: true,
@@ -65,29 +65,29 @@ describe("listMyDevices", () => {
 
     const devices = await listMyDevices();
 
-    expect(devices.map((device) => device.id)).toEqual([2, 1]);
+    expect(devices.map((device) => device.uid)).toEqual(["d2", "d1"]);
   });
 
   it("orders the rest by most recent use", async () => {
     server.use(
       devicesHandler([
-        { id: 1, lastUsed: "2026-02-01T10:00:00" },
-        { id: 2, lastUsed: "2026-10-01T10:00:00" },
-        { id: 3, lastUsed: "2026-06-01T10:00:00" },
+        { uid: "d1", lastUsed: "2026-02-01T10:00:00" },
+        { uid: "d2", lastUsed: "2026-10-01T10:00:00" },
+        { uid: "d3", lastUsed: "2026-06-01T10:00:00" },
       ]),
     );
 
     const devices = await listMyDevices();
 
-    expect(devices.map((device) => device.id)).toEqual([2, 3, 1]);
+    expect(devices.map((device) => device.uid)).toEqual(["d2", "d3", "d1"]);
   });
 
   it("sinks a device with no readable last use rather than floating it", async () => {
-    server.use(devicesHandler([{ id: 1 }, { id: 2, lastUsed: "2026-02-01T10:00:00" }]));
+    server.use(devicesHandler([{ uid: "d1" }, { uid: "d2", lastUsed: "2026-02-01T10:00:00" }]));
 
     const devices = await listMyDevices();
 
-    expect(devices.map((device) => device.id)).toEqual([2, 1]);
+    expect(devices.map((device) => device.uid)).toEqual(["d2", "d1"]);
   });
 
   it("survives a body that is not a list", async () => {
@@ -119,27 +119,41 @@ describe("logoutDevice", () => {
   it("posts to the device's logout route with the device headers", async () => {
     const seen: { url?: string; headers?: Headers } = {};
     server.use(
-      http.post(`${BASE}/api/devices/7/logout`, ({ request }) => {
+      http.post(`${BASE}/api/devices/d7/logout`, ({ request }) => {
         seen.url = request.url;
         seen.headers = request.headers;
         return HttpResponse.json({ success: true, message: "Device logged out", data: null });
       }),
     );
 
-    await logoutDevice(7);
+    await logoutDevice("d7");
 
-    expect(seen.url).toContain("/api/devices/7/logout");
+    expect(seen.url).toContain("/api/devices/d7/logout");
     expect(seen.headers?.get("x-device-id")).toBe("dev-1");
+  });
+
+  it("encodes the uid rather than trusting its shape", async () => {
+    const seen: { url?: string } = {};
+    server.use(
+      http.post(`${BASE}/api/devices/:uid/logout`, ({ request }) => {
+        seen.url = request.url;
+        return HttpResponse.json({ success: true, message: null, data: null });
+      }),
+    );
+
+    await logoutDevice("a?b");
+
+    expect(seen.url).toContain("/api/devices/a%3Fb/logout");
   });
 
   it("lets the backend's refusal through", async () => {
     server.use(
-      http.post(`${BASE}/api/devices/7/logout`, () =>
+      http.post(`${BASE}/api/devices/d7/logout`, () =>
         HttpResponse.json({ success: false, message: "Device not found" }, { status: 404 }),
       ),
     );
 
-    await expect(logoutDevice(7)).rejects.toThrow("Device not found");
+    await expect(logoutDevice("d7")).rejects.toThrow("Device not found");
   });
 });
 
@@ -147,13 +161,13 @@ describe("removeDevice", () => {
   it("deletes the device", async () => {
     const seen: { method?: string } = {};
     server.use(
-      http.delete(`${BASE}/api/devices/9`, ({ request }) => {
+      http.delete(`${BASE}/api/devices/d9`, ({ request }) => {
         seen.method = request.method;
         return HttpResponse.json({ success: true, message: "Device removed", data: null });
       }),
     );
 
-    await removeDevice(9);
+    await removeDevice("d9");
 
     expect(seen.method).toBe("DELETE");
   });
@@ -163,18 +177,18 @@ describe("renameDevice", () => {
   it("patches the name and answers with the stored device", async () => {
     const seen: { method?: string; body?: unknown } = {};
     server.use(
-      http.patch(`${BASE}/api/devices/7`, async ({ request }) => {
+      http.patch(`${BASE}/api/devices/d7`, async ({ request }) => {
         seen.method = request.method;
         seen.body = await request.json();
         return HttpResponse.json({
           success: true,
           message: null,
-          data: { id: 7, deviceName: "Work laptop" },
+          data: { uid: "d7", deviceName: "Work laptop" },
         });
       }),
     );
 
-    const device = await renameDevice(7, "Work laptop");
+    const device = await renameDevice("d7", "Work laptop");
 
     expect(seen.method).toBe("PATCH");
     expect(seen.body).toEqual({ name: "Work laptop" });
@@ -183,7 +197,7 @@ describe("renameDevice", () => {
 
   it("throws what the backend refused with", async () => {
     server.use(
-      http.patch(`${BASE}/api/devices/7`, () =>
+      http.patch(`${BASE}/api/devices/d7`, () =>
         HttpResponse.json(
           { success: false, message: "Device not found", data: null },
           { status: 404 },
@@ -191,7 +205,7 @@ describe("renameDevice", () => {
       ),
     );
 
-    await expect(renameDevice(7, "Work laptop")).rejects.toThrow("Device not found");
+    await expect(renameDevice("d7", "Work laptop")).rejects.toThrow("Device not found");
   });
 });
 

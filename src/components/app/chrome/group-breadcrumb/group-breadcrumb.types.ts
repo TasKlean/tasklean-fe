@@ -5,9 +5,7 @@ import type { LucideIcon } from "lucide-react";
 export type CrumbItem = {
   label: string;
   icon?: LucideIcon;
-  // Absent where the screen does not exist yet, which the item then says
-  // instead of linking into a 404.
-  href?: string;
+  href: string;
   // The item this crumb is currently on, which wears a check.
   current?: boolean;
 };

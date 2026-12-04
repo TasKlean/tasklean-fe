@@ -1,19 +1,24 @@
 /**
- * The Load more press: one further page of a group's trail. It revalidates
- * nothing, because the pages already on screen are state the server does not
- * hold and a re-render would throw them away.
+ * The presses a trail answers: one further page of it, and the tasks a search
+ * in its filter offers. Neither revalidates anything, because the pages and the
+ * panel are state the server does not hold and a re-render would throw them
+ * away.
  */
 
 "use server";
 
-import { memberRoster } from "@/app/(app)/app/groups/[uid]/overview/activity/page.helpers";
+import {
+  memberRoster,
+  searchTasks,
+} from "@/app/(app)/app/groups/[uid]/overview/activity/page.helpers";
 import { GENERIC_FAILURE } from "@/lib/api/errors";
 import { getGroupActivity } from "@/lib/audit/audit";
-import type { AuditPageResult } from "@/lib/audit/audit.types";
+import type { AuditPageResult, EntityChoice } from "@/lib/audit/audit.types";
 import { auditFilterQuery } from "@/lib/audit/filter/filter";
 import { pageFailureMessage } from "@/lib/audit/paging/paging";
 import { readTimeZone } from "@/lib/time/zone/zone-cookie";
 import { parseAuditPage } from "@/lib/validation/forms/audit-page.schema/audit-page.schema";
+import { parseTaskSearch } from "@/lib/validation/forms/task-search.schema/task-search.schema";
 
 /** Reads an action's payload as the bag of fields it should be, whatever arrived. */
 function asFields(input: unknown): Record<string, unknown> {
@@ -26,9 +31,10 @@ function asFields(input: unknown): Record<string, unknown> {
  * @param uid The group, bound on the server rather than posted.
  * @param fields The cursor the last page handed back, and the filter that page
  * was read under.
- * @returns The page and the names its rows read by, or the line to show above
- * the button. A refusal is an answer rather than a throw, because the list
- * holding the pages has a failure slot and no boundary of its own.
+ * @returns The page and the names its rows read by, which is the roster alone:
+ * every other kind an entry is about arrives named. A refusal is an answer
+ * rather than a throw, because the list holding the pages has a failure slot
+ * and no boundary of its own.
  */
 export async function loadActivityPageAction(
   uid: string,
@@ -76,4 +82,23 @@ export async function loadActivityPageAction(
   } catch (error) {
     return { ok: false, message: pageFailureMessage(error) };
   }
+}
+
+/**
+ * Finds the tasks a reader is looking for in the filter's own picker.
+ *
+ * @param uid The group, bound on the server rather than posted.
+ * @param query What was typed into the box.
+ * @returns The matches in name order, deleted tasks among them, or null where
+ * the search could not be made: an empty list is an answer, so a failure must
+ * not be sent as one.
+ */
+export async function searchTasksAction(
+  uid: string,
+  query: unknown,
+): Promise<EntityChoice[] | null> {
+  const parsed = parseTaskSearch({ groupUid: uid, q: query });
+  if (!parsed.ok) return null;
+
+  return searchTasks(parsed.values.groupUid, parsed.values.q ?? "");
 }

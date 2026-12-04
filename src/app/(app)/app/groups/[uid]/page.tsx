@@ -1,11 +1,42 @@
 import type { Metadata } from "next";
-import { CircleCheckBig } from "lucide-react";
 import { loadGroup } from "@/app/(app)/app/groups/[uid]/group.helpers";
+import {
+  categoryChoices,
+  loadBoard,
+  openTaskFacts,
+} from "@/app/(app)/app/groups/[uid]/page.helpers";
+import { BoardBar } from "@/components/app/group/board/board-bar/board-bar";
+import { TaskList } from "@/components/app/group/board/task-list/task-list";
+import { TaskPager } from "@/components/app/group/board/task-pager/task-pager";
+import { RoundPanel } from "@/components/app/group/board/task-panel/round-panel/round-panel";
+import { TaskPanel } from "@/components/app/group/board/task-panel/task-panel";
+import { HistoryList } from "@/components/app/group/board/task-panel/task-view/history/history-list";
+import { TaskView } from "@/components/app/group/board/task-panel/task-view/task-view";
+import { bylineLabel } from "@/components/app/group/board/task-panel/task-view/task-view.helpers";
+import { SECTION_COLUMN } from "@/components/app/group/shell/shell.styles";
+import { LoadError } from "@/components/common/load-error";
+import { loadRoundPageAction } from "@/app/(app)/app/groups/[uid]/actions/actions";
 import { getGroup } from "@/lib/groups/groups";
 import { groupLabel } from "@/lib/groups/labels/labels";
-
-const CARD =
-  "bg-card border-border/60 p-space-xl gap-space-md flex flex-col items-start rounded-xl border";
+import { canRecordRound } from "@/lib/tasks/completions/completions.helpers";
+import {
+  boardHref,
+  EDIT_TASK,
+  editTaskHref,
+  narrowsBoard,
+  NEW_TASK,
+  openTaskHref,
+  roundRef,
+  taskQuery,
+  UNDONE_ROUND,
+  undoneHref,
+} from "@/lib/tasks/filter/filter";
+import type { TaskSearchParams } from "@/lib/tasks/filter/filter.types";
+import { canArchiveTask, canClaimTask, canUndoRound } from "@/lib/tasks/permissions/permissions";
+import { readBoardView } from "@/lib/tasks/view/view";
+import { taskValues } from "@/lib/tasks/write/write";
+import { dayKey } from "@/lib/time/day/day";
+import { readTimeZone } from "@/lib/time/zone/zone-cookie";
 
 /**
  * Titles the tab with the group's own name.
@@ -26,13 +57,21 @@ export async function generateMetadata({
   }
 }
 
+/** Takes the first value of a search param that may have arrived repeated. */
+function one(value: string | string[] | undefined): string {
+  return (Array.isArray(value) ? value[0] : value) ?? "";
+}
+
 /**
- * Renders a group's tasks, which is what opening a group shows.
+ * Renders a group's board, which is what opening a group shows.
  *
  * `new` and `join` are static segments, so Next matches those routes ahead of
  * this one; a uid is a UUID and can never collide with either.
  */
-export default async function GroupTasksPage({ params }: PageProps<"/app/groups/[uid]">) {
+export default async function GroupTasksPage({
+  params,
+  searchParams,
+}: PageProps<"/app/groups/[uid]">) {
   const { uid } = await params;
   const { group } = await loadGroup(uid);
 
@@ -40,29 +79,166 @@ export default async function GroupTasksPage({ params }: PageProps<"/app/groups/
   // there is nothing left for this screen to say about one.
   if (!group) return null;
 
+  const asked = (await searchParams) as TaskSearchParams;
+  const query = taskQuery(asked);
+  const path = `/app/groups/${uid}`;
+  const myMemberUid = group.myMemberUid ?? null;
+
+  const asking = one(asked.task);
+  const askedRound = roundRef(one(asked.round));
+
+  const [loaded, timeZone, view] = await Promise.all([
+    // Nothing to read for a task being created, which has no uid yet.
+    loadBoard(uid, query, myMemberUid, asking === NEW_TASK ? "" : asking, askedRound),
+    readTimeZone(),
+    readBoardView(),
+  ]);
+  const { board, failure, members, categories, tags, open, history, round } = loaded;
+
+  // One instant for the whole board, so every row agrees about what "today"
+  // means and the browser hydrates to what the server drew.
+  const now = new Date();
+  const items = board.items ?? [];
+  const closeHref = boardHref(path, query, { page: query.page });
+  const taskHref = open?.uid ? openTaskHref(path, query, open.uid) : closeHref;
+  const undoneAt = undoneHref(taskHref);
+  const { editable, heldBy, doneFor, skippable, newestUid, undoable } = openTaskFacts(
+    open,
+    history,
+    myMemberUid,
+    group.myRole,
+    now,
+    timeZone,
+  );
+
+  // Only where the task is the reader's to change: the panel would otherwise
+  // open a form on a task every save of which the backend refuses.
+  const startEditing = editable && one(asked.edit) === EDIT_TASK;
+
+  // A round taken back reports itself here rather than from the press, which
+  // has navigated by the time the line is read.
+  const undone = one(asked.undone) === UNDONE_ROUND;
+
+  const creating = asking === NEW_TASK;
+  const labels = categoryChoices(categories);
+
   return (
-    <section className="gap-space-md flex flex-col">
-      <div className="gap-space-xs flex flex-col">
-        <h2 className="text-headline-sm text-foreground">Tasks</h2>
-        <p className="text-body-md text-muted-foreground">
-          The chores this group shares, and who is doing them.
-        </p>
-      </div>
+    // The cards layout gives up the app's column so a wide screen fits more
+    // across. The group's name in the rail is this screen's heading.
+    <section
+      className={`gap-space-md flex flex-col ${view === "cards" ? "w-full" : SECTION_COLUMN}`}
+    >
+      <BoardBar
+        path={path}
+        query={query}
+        view={view}
+        members={members}
+        categories={labels}
+        tags={tags}
+        totalTasks={failure ? null : (board.totalTasks ?? null)}
+      />
 
-      <div className={CARD}>
-        <span className="bg-muted text-muted-foreground flex size-12 items-center justify-center rounded-full">
-          <CircleCheckBig className="size-6" aria-hidden />
-        </span>
+      {failure ? (
+        <LoadError title="The board would not load" message={failure} />
+      ) : (
+        <>
+          {/* A container, so the cards count their columns off the width the
+              board has rather than the window's. */}
+          <div className="gap-space-md @container flex flex-col">
+            <TaskList
+              tasks={items}
+              categories={categories}
+              view={view}
+              narrowed={narrowsBoard(query)}
+              path={path}
+              hrefFor={(taskUid) => openTaskHref(path, query, taskUid)}
+              editHrefFor={(taskUid) => editTaskHref(path, query, taskUid)}
+              groupUid={uid}
+              myMemberUid={myMemberUid}
+              myRole={group.myRole}
+              now={now}
+              timeZone={timeZone}
+            />
 
-        <div className="gap-space-xs flex flex-col">
-          <h3 className="text-title-md text-foreground">Tasks are being built</h3>
-          <p className="text-body-md text-muted-foreground max-w-prose">
-            Soon you will add a chore here, give it to somebody, set how often it comes back and
-            tick it off when it is done. The group itself is ready, so bring everybody in with the
-            invite code while you wait.
-          </p>
-        </div>
-      </div>
+            <TaskPager
+              path={path}
+              query={query}
+              totalPages={board.totalPages ?? 1}
+              totalTasks={board.totalTasks ?? 0}
+            />
+          </div>
+
+          {open && round ? (
+            <RoundPanel
+              round={round}
+              label={open.name ?? "Task details"}
+              backHref={taskHref}
+              groupUid={uid}
+              canUndo={canUndoRound(open, round, newestUid, myMemberUid, group.myRole)}
+              undoneHref={undoneAt}
+              now={now}
+              timeZone={timeZone}
+            />
+          ) : null}
+
+          {(open && !round) || creating ? (
+            <TaskPanel
+              view={
+                open ? (
+                  <TaskView
+                    task={open}
+                    category={categories.find((held) => held.uid === open.categoryUid)}
+                    groupUid={uid}
+                    canClaim={canClaimTask(open)}
+                    now={now}
+                    timeZone={timeZone}
+                    history={
+                      history && open.uid ? (
+                        <HistoryList
+                          // Keyed on the count, so a round recorded just now
+                          // remounts the list: it holds its pages in state and
+                          // a revalidated page would not reach them.
+                          key={history.total}
+                          loadMore={loadRoundPageAction.bind(null, open.uid)}
+                          first={history}
+                          taskHref={taskHref}
+                          groupUid={uid}
+                          canUndoNewest={undoable}
+                          undoneHref={undoneAt}
+                          now={now}
+                          timeZone={timeZone}
+                        />
+                      ) : null
+                    }
+                  />
+                ) : null
+              }
+              label={open?.name ?? "Task details"}
+              creating={creating}
+              startEditing={startEditing}
+              groupUid={uid}
+              taskUid={open?.uid}
+              values={taskValues(open ?? null, timeZone)}
+              photoUid={open?.photoUid ?? null}
+              categories={labels}
+              tags={tags}
+              members={members}
+              today={dayKey(now, timeZone)}
+              byline={bylineLabel(open ?? null, now, timeZone)}
+              canEdit={editable}
+              canComplete={open ? canRecordRound(open) : true}
+              heldBy={heldBy}
+              doneFor={doneFor}
+              canSkip={skippable}
+              canArchive={open ? canArchiveTask(open, myMemberUid, group.myRole) : false}
+              undone={undone}
+              path={path}
+              query={query}
+              closeHref={closeHref}
+            />
+          ) : null}
+        </>
+      )}
     </section>
   );
 }

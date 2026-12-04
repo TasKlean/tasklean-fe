@@ -70,6 +70,36 @@ export function shortDate(date: Date, timeZone: string): string {
 }
 
 /**
+ * Dates an instant with its month spelled out, for a line with room for it.
+ *
+ * @param now What counts as this year, passed in like every other reading of
+ * the clock here so a whole board agrees and a test can fix it.
+ * @returns The day and the month in full, and the year too where it is not
+ * the one being read in.
+ */
+export function longDate(date: Date, now: Date, timeZone: string): string {
+  const sameYear = dayKey(date, timeZone).slice(0, 4) === dayKey(now, timeZone).slice(0, 4);
+  const year: Intl.DateTimeFormatOptions = sameYear ? {} : { year: "numeric" };
+
+  return formatIn(date, timeZone, { day: "numeric", month: "long", ...year });
+}
+
+/**
+ * Dates an instant in digits, for a column with room for nothing else.
+ *
+ * @param now What counts as this year, passed in like every other reading of
+ * the clock here so a whole board agrees and a test can fix it.
+ * @returns Day and month, and the year too where it is not the one being read
+ * in: a yearly task due next January must not read as one due this month.
+ */
+export function numericDate(date: Date, now: Date, timeZone: string): string {
+  const [year, month, day] = dayKey(date, timeZone).split("-");
+  const here = `${Number(day)}/${Number(month)}`;
+
+  return year === dayKey(now, timeZone).slice(0, 4) ? here : `${here}/${year.slice(2)}`;
+}
+
+/**
  * Spells an instant out in full, for the title on a time that shows less.
  *
  * @returns The date and the clock time, with no zone named: every time on the
@@ -104,19 +134,29 @@ function offsetMinutes(at: Date, timeZone: string): number {
 }
 
 /**
- * Finds the instant a day begins in one zone, which is `dayKey` backwards.
+ * Finds the instant a wall clock reads a given time on a given day in one zone.
  *
  * @param key A day as `YYYY-MM-DD`, which carries no zone of its own.
- * @returns Midnight that morning where the reader is. Invalid for a key that is
- * not a real date, which the caller checks.
+ * @param time That day's clock time as `HH:mm`.
+ * @returns The instant meant where the reader is. Invalid for a key that is not
+ * a real date, which the caller checks.
  */
-export function dayStart(key: string, timeZone: string): Date {
-  const asUtc = new Date(`${key}T00:00:00Z`);
+export function instantOn(key: string, time: string, timeZone: string): Date {
+  const asUtc = new Date(`${key}T${time}:00Z`);
   // Twice, because the offset that applies is the one at the instant we are
   // looking for, not the one at that clock time in UTC.
   const near = new Date(asUtc.getTime() - offsetMinutes(asUtc, timeZone) * 60_000);
 
   return new Date(asUtc.getTime() - offsetMinutes(near, timeZone) * 60_000);
+}
+
+/**
+ * Finds the instant a day begins in one zone, which is `dayKey` backwards.
+ *
+ * @returns Midnight that morning where the reader is.
+ */
+export function dayStart(key: string, timeZone: string): Date {
+  return instantOn(key, "00:00", timeZone);
 }
 
 /**
@@ -141,4 +181,21 @@ export function isDayKey(value: string): boolean {
   const at = new Date(`${value}T00:00:00Z`);
 
   return !Number.isNaN(at.getTime()) && dayKey(at, "UTC") === value;
+}
+
+/**
+ * Spells a calendar day out, for a range a reader typed.
+ *
+ * @param key The day, as `YYYY-MM-DD`.
+ * @returns The day, the month and the year. Formatted in UTC on purpose: a
+ * calendar day has no zone of its own, so reading one in the reader's would
+ * shift it by their offset.
+ */
+export function dayName(key: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(`${key}T00:00:00Z`));
 }

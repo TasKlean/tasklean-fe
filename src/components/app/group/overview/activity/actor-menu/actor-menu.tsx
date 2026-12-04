@@ -13,15 +13,17 @@
 import { ChevronDown, UserSearch } from "lucide-react";
 import { Fragment, useId } from "react";
 import { FormerDivider } from "@/components/app/group/overview/activity/former-divider";
-import { FilterMenuRow } from "@/components/common/activity/filter-menu-row";
-import { opensFormerBlock } from "@/components/common/activity/filter-menu-row.helpers";
+import { goneWords } from "@/components/app/group/overview/activity/type-menu/type-menu.helpers";
+import { FilterMenuRow } from "@/components/common/filter-menu/filter-menu-row";
+import { opensFormerBlock } from "@/components/common/filter-menu/filter-menu-row.helpers";
 import {
   PANEL,
   TRIGGER,
   TRIGGER_ARROW,
   TRIGGER_ON,
   TRIGGER_QUIET,
-} from "@/components/common/activity/filter-menu.styles";
+} from "@/components/common/filter-menu/filter-menu.styles";
+import { Tooltip } from "@/components/common/tooltip/tooltip";
 import { useDisclosure } from "@/hooks/use-disclosure/use-disclosure";
 import type { ActorChoice } from "@/lib/audit/audit.types";
 import { auditFilterParams } from "@/lib/audit/filter/filter";
@@ -39,6 +41,9 @@ type ActorMenuProps = {
 // The row that takes the filter off, and the value an unfiltered feed reads by
 // to anybody listening. The pill itself names the control instead.
 const ANYONE = "Anyone";
+
+// Always people here, where the entity list is told its kind.
+const GONE = goneWords("member");
 
 const NAME = "Actor";
 
@@ -59,20 +64,22 @@ export function ActorMenu({ path, filter, actors }: Readonly<ActorMenuProps>) {
 
   return (
     <div ref={root} className="relative min-w-0 flex-1 sm:w-fit sm:flex-none">
-      <button
-        ref={trigger}
-        type="button"
-        aria-haspopup="true"
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
-        aria-label={`Filter activity by who acted, showing ${label}`}
-        onClick={toggle}
-        className={`${TRIGGER} ${filter.actor ? TRIGGER_ON : TRIGGER_QUIET}`}
-      >
-        <UserSearch className="size-4 shrink-0" aria-hidden />
-        <span className="truncate">{chosen ? `${NAME}: ${chosen.name}` : NAME}</span>
-        <ChevronDown className={TRIGGER_ARROW} aria-hidden />
-      </button>
+      <Tooltip text="What this group member has done" width="fill" place="above-end">
+        <button
+          ref={trigger}
+          type="button"
+          aria-haspopup="true"
+          aria-expanded={open}
+          aria-controls={open ? panelId : undefined}
+          aria-label={`Filter activity by who acted, showing ${label}`}
+          onClick={toggle}
+          className={`${TRIGGER} ${filter.actor ? TRIGGER_ON : TRIGGER_QUIET}`}
+        >
+          <UserSearch className="size-4 shrink-0" aria-hidden />
+          <span className="truncate">{chosen ? `${NAME}: ${chosen.name}` : NAME}</span>
+          <ChevronDown className={TRIGGER_ARROW} aria-hidden />
+        </button>
+      </Tooltip>
 
       {open ? (
         // Capped and scrollable, as the member list is: a household is small,
@@ -90,13 +97,13 @@ export function ActorMenu({ path, filter, actors }: Readonly<ActorMenuProps>) {
 
           {actors.map((actor, index) => (
             <Fragment key={actor.ref}>
-              {opensFormerBlock(actors, index) ? <FormerDivider /> : null}
+              {opensFormerBlock(actors, index) ? <FormerDivider label={GONE.divider} /> : null}
 
               <FilterMenuRow
                 href={actorHref(path, filter, actor.ref)}
                 here={actor.ref === filter.actor}
                 name={actor.name}
-                former={actor.former}
+                note={actor.former ? GONE.note : undefined}
                 onPick={close}
               />
             </Fragment>

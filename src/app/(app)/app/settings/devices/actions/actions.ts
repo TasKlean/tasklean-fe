@@ -19,6 +19,7 @@ import {
   removeDevice,
   renameDevice,
 } from "@/lib/devices/devices";
+import { isDeviceGone } from "@/lib/devices/refusals/refusals";
 import { parseDeviceAction } from "@/lib/validation/forms/device-action.schema";
 import { parseRenameDevice } from "@/lib/validation/forms/rename-device.schema/rename-device.schema";
 
@@ -35,16 +36,29 @@ export type RenameDeviceState = {
 const DEVICES_PATH = "/app/settings/devices";
 
 /**
+ * Reports a press against a device that is not there any more.
+ *
+ * @returns The quiet state, the row it was pressed on leaving with the list
+ * this refreshes, or null when the failure was something else to report.
+ */
+function alreadyGone(error: unknown): DeviceActionState | null {
+  if (!isDeviceGone(error)) return null;
+
+  revalidatePath(DEVICES_PATH);
+  return { error: null };
+}
+
+/**
  * Reports whether a device is the browser making this request.
  *
  * Asked of the backend rather than of the form, so a tampered field cannot
  * sign anyone out, and answered `false` when unknown, so an unreadable list
  * leaves the session alone instead of ending it.
  */
-async function isThisBrowser(deviceId: number): Promise<boolean> {
+async function isThisBrowser(deviceUid: string): Promise<boolean> {
   try {
     const devices = await listMyDevices();
-    return devices.some((device) => device.id === deviceId && device.currentDevice === true);
+    return devices.some((device) => device.uid === deviceUid && device.currentDevice === true);
   } catch {
     return false;
   }
@@ -63,14 +77,14 @@ export async function signOutDeviceAction(
   formData: FormData,
 ): Promise<DeviceActionState> {
   const parsed = parseDeviceAction(Object.fromEntries(formData));
-  if (!parsed.ok) return { error: parsed.errors.deviceId ?? GENERIC_FAILURE };
+  if (!parsed.ok) return { error: parsed.errors.deviceUid ?? GENERIC_FAILURE };
 
-  const ourOwn = await isThisBrowser(parsed.values.deviceId);
+  const ourOwn = await isThisBrowser(parsed.values.deviceUid);
 
   try {
-    await logoutDevice(parsed.values.deviceId);
+    await logoutDevice(parsed.values.deviceUid);
   } catch (error) {
-    return { error: actionFailureMessage(error) };
+    return alreadyGone(error) ?? { error: actionFailureMessage(error) };
   }
 
   if (ourOwn) {
@@ -95,14 +109,14 @@ export async function removeDeviceAction(
   formData: FormData,
 ): Promise<DeviceActionState> {
   const parsed = parseDeviceAction(Object.fromEntries(formData));
-  if (!parsed.ok) return { error: parsed.errors.deviceId ?? GENERIC_FAILURE };
+  if (!parsed.ok) return { error: parsed.errors.deviceUid ?? GENERIC_FAILURE };
 
-  const ourOwn = await isThisBrowser(parsed.values.deviceId);
+  const ourOwn = await isThisBrowser(parsed.values.deviceUid);
 
   try {
-    await removeDevice(parsed.values.deviceId);
+    await removeDevice(parsed.values.deviceUid);
   } catch (error) {
-    return { error: actionFailureMessage(error) };
+    return alreadyGone(error) ?? { error: actionFailureMessage(error) };
   }
 
   if (ourOwn) {
@@ -127,13 +141,13 @@ export async function renameDeviceAction(
 ): Promise<RenameDeviceState> {
   const parsed = parseRenameDevice(Object.fromEntries(formData));
   if (!parsed.ok) {
-    return { error: parsed.errors.name ?? parsed.errors.deviceId ?? GENERIC_FAILURE };
+    return { error: parsed.errors.name ?? parsed.errors.deviceUid ?? GENERIC_FAILURE };
   }
 
   try {
-    await renameDevice(parsed.values.deviceId, parsed.values.name);
+    await renameDevice(parsed.values.deviceUid, parsed.values.name);
   } catch (error) {
-    return { error: actionFailureMessage(error) };
+    return alreadyGone(error) ?? { error: actionFailureMessage(error) };
   }
 
   revalidatePath(DEVICES_PATH);

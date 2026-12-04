@@ -3,16 +3,16 @@ import { parseRenameDevice } from "@/lib/validation/forms/rename-device.schema/r
 
 describe("parseRenameDevice", () => {
   it("accepts a device and a name, trimming the name", () => {
-    const parsed = parseRenameDevice({ deviceId: "7", name: "  Work laptop  " });
+    const parsed = parseRenameDevice({ deviceUid: "d7", name: "  Work laptop  " });
 
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
-      expect(parsed.values).toEqual({ deviceId: 7, name: "Work laptop" });
+      expect(parsed.values).toEqual({ deviceUid: "d7", name: "Work laptop" });
     }
   });
 
   it("refuses a name that is only whitespace", () => {
-    const parsed = parseRenameDevice({ deviceId: "7", name: "   " });
+    const parsed = parseRenameDevice({ deviceUid: "d7", name: "   " });
 
     expect(parsed.ok).toBe(false);
     if (!parsed.ok) {
@@ -21,7 +21,7 @@ describe("parseRenameDevice", () => {
   });
 
   it("refuses a name longer than the backend column", () => {
-    const parsed = parseRenameDevice({ deviceId: "7", name: "a".repeat(256) });
+    const parsed = parseRenameDevice({ deviceUid: "d7", name: "a".repeat(256) });
 
     expect(parsed.ok).toBe(false);
     if (!parsed.ok) {
@@ -29,12 +29,12 @@ describe("parseRenameDevice", () => {
     }
   });
 
-  it("refuses a device id that is not a number", () => {
-    const parsed = parseRenameDevice({ deviceId: "seven", name: "Work laptop" });
+  it("refuses a form naming no device", () => {
+    const parsed = parseRenameDevice({ deviceUid: "   ", name: "Work laptop" });
 
     expect(parsed.ok).toBe(false);
     if (!parsed.ok) {
-      expect(parsed.errors.deviceId).toBe("Pick a device.");
+      expect(parsed.errors.deviceUid).toBe("Pick a device.");
     }
   });
 });

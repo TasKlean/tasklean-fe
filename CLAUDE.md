@@ -18,18 +18,41 @@ Built: the API layer, the session, the public home page, `/login`, `/register`, 
 
 **Groups are partly built.** `/app` lists them behind a search, a role filter and a sort, all held in
 the URL and all answered by the backend. Creating one and joining by code work. `/app/groups/[uid]`
-is a shell: a rail that stands still beside a scrolling section. The group's own path is **Tasks**,
-which carries only a notice.
+is a shell: a rail that stands still beside a scrolling section. The group's own path is the
+**board**, and **Stats and Labels beside it are built**.
+
+**The board reads, creates, edits and deletes.** `/app/groups/[uid]` lists a page of tasks, as rows
+or as cards, behind a search and one `Filter and sort` panel holding every axis at once. The filter
+is the URL and the backend answers all of it; the layout is a cookie. **One full-height panel on the
+right serves every job**: `?task=<uid>` reads a task and `?task=new` creates one, each a link
+somebody can send, and **editing one is the panel's own state** rather than a URL of its own.
+Deleting is in the editor's footer and in **a row's own menu**, which the three dots open at a
+desk and a long press on a phone. **Completing is built**: one press records a round, a view off it
+takes the minutes, a note and a photo, and **the rounds already recorded are a list in the task's
+own facts**, each opening the round it names, and **the newest of them can be taken back**, from
+that round's own panel and from its row. **Skipping, claiming and archiving are built too**: a
+skip is a view off the Complete chevron taking a reason, a claim is the pool chip itself and a row
+in both menus, and archiving confirms in place in the task's footer and in both menus.
 
 - `overview/information` holds every field a group has; `overview/members` is the roster an admin
   promotes, demotes and removes from, with leaving at the end. `overview/activity` is the group's
   trail, newest first, a page of 20 at a time behind a Load more press, narrowed by
   `?type=&ref=&actor=&from=&to=` in the URL and picked from three dropdowns, the actor's an
-  admin's. It is one timeline cut into days, in the reader's own zone,
-  with what an update moved behind a press.
+  admin's. The kinds are Group, Members, Tasks, Categories and Tags, and the last four drill down
+  to one of them. It is one timeline cut into days, in the reader's own zone, with what an update
+  moved behind a press, and a row names the task, member, category or tag it is about.
+- `stats` is who did how much, over a window a segmented track picks and a dropdown picks on a
+  phone: three cards (the time, the rounds, and the podium in a filled one), then every member who
+  is still here ranked with the even split marked on their bar and named in that card's own (i),
+  whoever has left in a block under them, and the titles the window earned. `?by=minutes|rounds` is what the rankings are read by,
+  and it governs the podium as well as the list. One `task-stats` read, and one more for the trend
+  on a week or a month.
 - `settings/{preferences,notifications}` are everybody's, disabled with the reason beside them.
   `settings/{details,invite-code,delete}` are an admin's and redirect a member.
-- **Tags & Categories is the only dead entry left in the rail.**
+- `labels` is the household's categories and tags, two sections on one screen. Both lists are
+  everybody's and the presses are gated one at a time: a category is wholly an admin's, where any
+  member adds a tag and recolours one and only an admin renames or removes it. **Every entry in the
+  rail navigates**, so `NavEntry` draws a link and nothing else.
 
 **`/app/settings/activity` is the account's own trail**, last under Security: sign-ins, credential
 changes, two-factor and device events, newest first, a page of 20 behind a Load more press. The same
@@ -155,14 +178,23 @@ src/
       app/             everything behind the session
         page.tsx       every group the caller is in, split admin / joined
         groups/        new/ and join/ (page.tsx + actions/ each), and [uid]/:
-                       layout.tsx (the rail), page.tsx (the tasks a group opens
-                       on), group.helpers.ts (the shared read)
+                       layout.tsx (the rail), page.tsx (the board a group opens
+                       on) + page.helpers.ts (its seven reads, and what the
+                       open task's panel is drawn from),
+                       actions/ (the one press, the layout cookie),
+                       group.helpers.ts (the shared read)
+          labels/      the household's categories and tags, with page.helpers.ts
+                       for the two reads and actions/ for all six presses
           overview/    page.tsx redirects to information/; members/ is the
                        roster, with actions/ for a role change, a removal and
                        the leave that is the same call; activity/ is the trail,
-                       with actions/ for the page after a cursor and
-                       page.helpers.ts for the read: the first page, the roster
-                       its rows and its pickers read by, and the refusals
+                       with actions/ for the page after a cursor and the search
+                       in its task picker, and page.helpers.ts for the reads:
+                       the first page, the roster its rows read by, the three
+                       lists its pickers offer, and the refusals
+          stats/       who did how much of the work over one window, with
+                       page.helpers.ts for its two reads and the days they
+                       came to
           settings/    page.tsx redirects to preferences/; actions/ serves the
                        admin sections; settings.helpers.ts is the shared read.
                        One directory per section: preferences/, notifications/,
@@ -189,24 +221,47 @@ src/
     not-found.tsx      the 404
   assets/              images components import; next/image reads their size
   proxy.ts             the auth boundary (Next 16 renamed Middleware -> Proxy)
-  hooks/               use-disclosure (a popup's open state and the ways out),
-                       use-image-upload (a picked image on its way to the bucket)
+  hooks/               use-answer-once (what an action answered, reported once),
+                       use-disclosure (a popup's open state and the ways out),
+                       use-image-upload (a picked image on its way to the bucket),
+                       use-long-press (a held finger, and the click it ends in)
   components/
     common/            primitives and what more than one screen shares: avatar,
                        account-menu, logout-button, masked-email, load-error,
-                       form-notice, brand-mark, text-field, password-field,
+                       form-notice, brand-mark, clipped-name (a name on one
+                       line, the whole of it a press away), text-field, password-field,
                        code-input, two-factor-code-field, password-strength-meter,
                        submit-button, or-divider, greeting, copy-button,
                        qr-image, google-mark, busy-overlay, text-area,
                        switch-track, group-avatar, image-picker, recovery-codes,
+                       side-panel (a dialog anchored right, the page usable
+                       behind it),
+                       tooltip (+ .styles: a hover bubble naming what a pill is,
+                       and the paint both bubbles share),
+                       info-tip (that bubble beside a field's name, opened by a
+                       press as well, for a screen with no hover),
                        zone-probe (the browser's own zone, into a cookie),
+                       label-chip (a category or tag, tinted from its own hex),
+                       label-tint (that hex on its way into CSS, with the
+                       fallback, for every control that wears one),
+                       category-icon (the icon set and what draws a stored name),
+                       swatch (a dot in a label's own colour),
+                       swatch-select (a circle that opens a grid of them),
                        signed-out-listener and signed-out-broadcast (the two
                        ends of the sign-out a tab tells the others about),
                        invite-code/ (invite-code-field, share-invite),
+                       filter-chip (one choice in a filter panel, a real
+                       checkbox or radio under the paint, wearing a label's own
+                       colour where it is one),
+                       filter-select (a dropdown that posts a value, the
+                       listbox contract LocaleSelect runs; a row may carry a
+                       rule above it),
+                       filter-menu/ (what any filtered list shares:
+                       filter-menu-row (+ .helpers), filter-menu.styles,
+                       clear-filters),
                        activity/ (a trail, whichever one: activity-feed,
                        activity-timeline, activity-row, change-card, token-line,
-                       day-sections-toggle, activity-empty, clear-filters,
-                       filter-menu-row (+ .helpers, .styles), date-menu/
+                       day-sections-toggle, activity-empty, date-menu/
                        (+ preset-list, custom-range))
     app/               signed-in components, one directory per screen
       chrome/          app-header (+ header-bar), group-breadcrumb (+ crumb-pill),
@@ -215,13 +270,79 @@ src/
                        show-menu, sort-menu, no-matches), add-group,
                        add-group-bar, no-groups, create-group-form,
                        join-group-form
+      group/board/     the tasks a group opens on: board.styles.ts,
+                       menu-presses/ (what both task menus do once pressed, as
+                       a hook, + .types), menu-question/ (the question either
+                       one turns into), label-mark
+                       (a category's icon, or the dot that stands in), outcome-pill
+                       (what became of one round, read by a history row and by
+                       the round itself), status-pill
+                       (where a task has got to, read by a row and by the open
+                       task), task-list (+ no-tasks) drawing either task-row
+                       (+ row-press (the element, its long press and its menu),
+                       due-digits, due-chip, task-marks (repeat and photo
+                       proof), priority-mark, assignee-chip, claim-chip (that
+                       chip as the press that takes an unheld task), task-menu
+                       (+ menu-rows: view, claim, edit, archive and delete,
+                       + .types)) or
+                       task-card (+ card-menu (+ card-rows, .types), the card's
+                       own, which the lanes to come will share),
+                       task-pager/ (+ page-size-menu,
+                       the rows a page holds, and .styles, the quieter pill
+                       both its controls wear),
+                       task-panel/ (task-panel, the state the reader, the
+                       editor and the round are picked by, + .types (the line a
+                       press reports), task-reader, task-editor, delete-task,
+                       archive-task,
+                       complete-button/ (which press this task earns, drawn
+                       one file each: record-form, proof-press, dead-press and
+                       other-ways, the menu that leads to the longer way and to
+                       the skip, over one .styles), complete-form/ (the
+                       round's own view, + .labels), skip-form/ (the round
+                       nobody did, + .labels), round-panel/ (round-panel and round-view: one
+                       recorded round, read), undo-round/ (the press that takes
+                       one back, in that panel and on the newest row), task-view/ (task-view, .helpers,
+                       fact-card, fact-row, description-block,
+                       history/ (history-list, a page at a time,
+                       history-row (+ .helpers, the line it is read out as) and
+                       round-marks)) and
+                       task-form/ (category-pills, priority-pills, due-fields,
+                       estimate-field, photo-proof-card/, tag-editor/ (+
+                       add-tag-panel), create-header and edit-header (a bar
+                       each, and the words both own), form-row,
+                       .styles, .labels (what each field is for, in one line
+                       each), .helpers (the stretches both the field and the
+                       editor read, and the picture a save posts))),
+                       board-bar (+ view-picker (one pill on a
+                       track of two, at every width, + view.labels),
+                       task-search, filter-panel (+ filter-fields: sort, then
+                       assignee, category, tag, priority, status, due; field
+                       (one axis, as a disclosure), strip (the sideways row and
+                       the two ways to move it)))
       group/shell/     group-sidebar (+ group-summary, group-description),
                        group-bar (+ invite-control), group-nav (+ nav-sections,
-                       nav-entry, item-tone, open-group-area)
+                       nav-entry, item-tone, open-group-area),
+                       shell.styles (the column every section applies)
       group/overview/  member-row (+ member-actions, confirm-remove), leave-group,
                        activity/ (what only a group's trail has: former-divider,
-                       type-menu/ (+ kind-list, member-list, .helpers) and
-                       actor-menu/)
+                       type-menu/ (+ kind-list, entity-list/ (the things of one
+                       kind, searched where there are too many to offer),
+                       .helpers) and actor-menu/)
+      group/labels/    label-section (the heading, the card, and the add press
+                       that opens a form at the top of it), category-list
+                       (+ category-row, category-form), tag-list
+                       (+ tag-row, tag-form), confirm-delete (the question
+                       either row asks), color-picker, icon-picker (both
+                       one circle over swatch-select), labels.styles.ts
+      group/stats/     stats.styles, metric-toggle (the figure the rankings are
+                       read by), range-picker/ (range-picker, then range-days
+                       (the days a window covers, and the way into one of your
+                       own), range-track (the four presets from sm),
+                       range-menu (the same four as a dropdown below it) and
+                       custom-range), stats-hero (+ hero-card, the shell all
+                       three wear, and trend-chip, which way the rounds went),
+                       podium (+ lone-leader), share-list
+                       (+ share-row, former-block), title-cards, no-stats
       group/settings/  settings-section, group-preferences, group-notifications,
                        edit-group-form, invite-code (+ rotate-invite-code),
                        delete-group
@@ -239,9 +360,12 @@ src/
                        two-factor.ts
     audit/             audit.ts (one page of a trail, a group's or the caller's
                        own account), audit.types.ts,
-                       entity/ (the type set, and the six a group holds),
+                       entity/ (the type set, the five a group holds, and the
+                       key a name is resolved by),
                        labels/ (the line a row reads, from action + entity),
                        changes/ (the line one changed field reads),
+                       pins/ (what a name in a line narrows the feed to, and
+                       the link it leads to),
                        tokens/ (the pieces a line is built from),
                        days/ (a feed cut into the days it happened on),
                        dates/ (the ranges on offer and their words),
@@ -263,7 +387,8 @@ src/
       signed-out-channel/  the BroadcastChannel a tab reports a sign-out on,
                        the one module here that runs in the browser
     config/env.ts      validated environment
-    devices/           the caller's own devices and sessions
+    devices/           devices.ts (the caller's own devices and sessions),
+                       refusals/ (the 404 all three single-device presses share)
     groups/            groups.ts (create, join, mine, that list filtered,
                        detail, update, rotate, delete), groups.types.ts,
                        members/, role.ts (the one place a role is compared),
@@ -272,14 +397,43 @@ src/
                        unavailable.ts (the 403), last-admin.ts (the 409)
     images/            fit-box/ (the size drawn at), resize/ (decode, redraw,
                        re-encode in the browser)
+    labels/            categories/ and tags/ (four calls each, both lists
+                       scoped by the path and both taking the status the
+                       trail's pickers ask by), refusals/ (the two codeless
+                       409s), status/ (which of them a list answers with),
+                       palette/ (the colours a label may wear, as data)
     notifications/     settings.ts (GET, and a batch PUT answering with the
                        whole matrix), settings.types.ts
     preferences/       preferences.ts (/api/user-settings), theme-cookie.ts,
                        theme-attribute.ts (client-safe)
     qr/                qr-code.ts (the encoder, server only) + types
-    time/              api-date/ (API timestamps <-> Date), day/ (a day's name,
-                       its key, the clock and the instant a key starts at, in
-                       one zone), zone/ (the zone cookie's name and shape, and
+    stats/             stats.ts (the one read), stats.types.ts,
+                       window/ (URL <-> days <-> the endpoint's instants, the
+                       window before one, and the figure the rankings are read
+                       by), share/ (the places, the shares, the titles, and the
+                       words all three read in)
+    tasks/             tasks/ (the eight calls), tasks.types.ts,
+                       completions/ (the three writes and the two reads, the
+                       types, and the words a round reads in), due/ (how a due
+                       date reads),
+                       names/ (the names a trail's picker offers, deleted tasks
+                       among them, which the board cannot answer), filter/ (URL <-> query <-> endpoint params,
+                       the hrefs the board's controls hang off, and what those
+                       controls offer),
+                       permissions/ (who may change one task),
+                       recurrence/ (how often one comes back, in words),
+                       status/ (where one has got to, in words),
+                       refusals/ (the 403 and the 404 a press runs into, the
+                       four 409s a round does, and what refuses an undo),
+                       view/ (the list-or-cards cookie),
+                       write/ (form fields <-> the write body, and the due
+                       date's two halves <-> one instant)
+    text/              humanise/ (wording a backend constant nothing has words
+                       for, which a trail's lines and a task's panel both read)
+    time/              api-date/ (API timestamps <-> Date), since/ (how long ago,
+                       in words), day/ (a day's name, its key, the clock, the
+                       date in digits, a day key spelled out, and the instant a
+                       wall time reads in one zone), zone/ (the zone cookie's name and shape, and
                        zone-cookie.ts, the read)
     uploads/           uploads.ts (the presigns), uploads.types.ts (caps the
                        browser reads too), put-object/ (the browser's PUT),
@@ -287,9 +441,11 @@ src/
     users/             me/ (the profile: two reads and the one write, plus
                        me.types.ts), name/ (display name and initials)
     validation/        rules.ts (field-level Zod pieces), parse.ts, forms/ (one
-                       <form>.schema.ts each, plus upload-request, audit-page
-                       and account-page, which no form posts),
-                       password/ (policy.ts, strength.ts), code-length.ts
+                       <form>.schema.ts each, plus upload-request, audit-page,
+                       account-page, round-page, undo-round and task-search,
+                       which no form posts),
+                       password/ (policy.ts, strength.ts), code-length.ts,
+                       shown/ (which complaint a field shows)
   test/                msw.ts, server-only-stub.ts, password-policy-vectors.json
                        (mirrored from the backend, run by policy.contract.test.ts)
 ```
@@ -310,6 +466,11 @@ feature's knowledge, moves to `components/common/`. **Tests sit beside the code*
   `type FooProps` so one declaration serves anything composing the component.
 - **Server Components by default.** `'use client'` only for state, effects, handlers or browser
   APIs, pushed as far down the tree as possible.
+- **A component or a function cannot cross into a client component**, so a component built on a
+  client shell that takes either is itself a client component, state of its own or not. Neither the
+  build nor a jsdom test catches it, because jsdom renders the client component directly and never
+  crosses the boundary: it fails at render, in the running app. A shared disclosure taking an icon
+  and a render prop cost us the whole board screen once, with lint, build and six green tests.
 - **A client component never reads the environment.** A Server Component calls `getEnv()` and passes
   the value down as a prop. That is how the Google client id reaches the browser, and it keeps
   `config/env/env.ts` as the only gate.
@@ -324,7 +485,8 @@ feature's knowledge, moves to `components/common/`. **Tests sit beside the code*
 **A module reading a server variable, holding a secret, calling `serverApi` or touching a cookie
 imports `server-only`**: `config/env`, `api/client`, `api/server`, `api/action-failure`,
 `auth/session`, `auth/device`, `auth/signin/*`, `auth/tokens/refresh`, `auth/two-factor-challenge`,
-`account/`, `audit/audit.ts`, `devices/`, `users/`, `groups/groups.ts`, `groups/members`,
+`account/`, `audit/audit.ts`, `devices/devices`, `users/`, `groups/groups.ts`, `groups/members`,
+`labels/categories`, `labels/tags`, `stats/stats.ts`, `tasks/tasks`, `tasks/view`,
 `uploads/uploads.ts`,
 `qr/qr-code` (not for a secret: it keeps the encoder out of the browser bundle),
 `notifications/settings`, `preferences/preferences.ts`, `preferences/theme-cookie`.
@@ -333,8 +495,11 @@ It must **not** be imported by anything a client component imports: all of `vali
 `qr/qr-code.types.ts`, `preferences/preferences.types.ts`, `preferences/theme-attribute`,
 `notifications/settings.types.ts`, the four group modules a row in the browser reads
 (`groups/groups.types.ts`, which `rules.ts` imports for the role enum, `groups/role`,
-`groups/unavailable`, `groups/last-admin`), the five audit modules a feed in the browser reads
-(`audit/audit.types.ts`, `audit/entity`, `audit/labels`, `audit/changes`, `audit/tokens`), and the
+`groups/unavailable`, `groups/last-admin`), the six audit modules a feed in the browser reads
+(`audit/audit.types.ts`, `audit/entity`, `audit/labels`, `audit/changes`, `audit/tokens`,
+`audit/pins`), the four
+label modules a row or a picker in the browser reads (`labels/categories.types.ts`,
+`labels/tags.types.ts`, `labels/refusals`, `labels/palette`), and the
 three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploads/put-object`,
 `uploads/image-src`), and `auth/signed-out-channel`, whose two ends are both browser side.
 
@@ -358,7 +523,8 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 - **Two utilities for one property fight in the stylesheet, not in the class list.** `items-end`
   beside `items-center`, or `font-bold` beside a `text-label-*` token that carries a weight,
   resolves by Tailwind's output order and the class attribute has no say. Set each property in one
-  place.
+  place. **Every `text-label-*` token carries `font-weight: 600`**, so a
+  `font-semibold` beside one is that same fight and is simply deleted.
 - **Images are static imports from `src/assets/`**, rendered with `next/image`, never a bare `<img>`
   and never `public/`, which costs the intrinsic size and the blur placeholder. The logo has a
   dark-mode twin, so render `BrandMark`. **A remote profile photo is the exception**: it has no
@@ -392,6 +558,12 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   last box, so those fields are read with `getAll`.
 - **A field shows only its first unmet rule**, so the order in `rules.ts` is the order a user is
   asked to fix things.
+- **A rule for an optional field must accept the empty string**, because that is what a form posts
+  for a field nobody filled. `dayRule` and `timeOfDayRule` fold it into their own pattern, where
+  checking the shape first made the `|| undefined` after it unreachable.
+- **A rule a component also runs must take the shape the component holds.** `validateTask` runs the
+  same schema on live state, so `flagRule` takes a boolean as well as the `"on"` a tickbox posts: a
+  schema that only reads form text refuses the form's own component.
 - **A field complains on blur, but only once it has content.** Empty fields wait for submit. The
   password is never echoed back through server state; other values are.
 - **A required field is marked with a `*`, and nothing marks an optional one.** `TextField` renders
@@ -401,7 +573,7 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 - **A `labelAction` renders after the input, not before it**, placed back with `absolute`, so tab
   leads into the field rather than past it.
 - **The client's complaint wins while it is visible; the backend's stands until the field is
-  edited**: `shown = (visible ? clientError : undefined) ?? (edited ? undefined : serverError)`.
+  edited**: `shownError` is the one place that order is written, five forms reading it.
   Reading it as `visible ? clientError : serverError` swallows every refusal of a well-formed value,
   because `submitted` is true from the press onwards. Forms carrying it reset `edited` when a new
   action state arrives, in render rather than an effect.
@@ -446,8 +618,8 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   neutral button it stays `text-muted-foreground`, which is why `ConfirmAction` is told its tone.
 - **A control that cannot be used yet stays a disabled button, with the reason beside it**, since
   prose where a button belongs reads as a stray notice. **Where there is no room beside it, the
-  reason goes in its name** ("coming soon"), as in the header, a narrow rail and the bottom bar. The
-  add-task button **keeps its brand colour while disabled**, being the one thing the bar exists for.
+  reason goes in its name** ("coming soon"), as in a group's preferences and notifications and the
+  invite's share press.
 
 ### Data and caching
 
@@ -472,6 +644,8 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   make it work: the popup cancels `mousedown`, or the button blurs and the list closes before a
   press lands; and Enter and Space cancel the default, or the browser fires a second toggle. Each
   row is a `<button role="option">` with `tabIndex={-1}`. The cost is that it needs JavaScript.
+  **`SwatchSelect` is the same contract laid out as a grid**, for a choice with nothing to read:
+  five fixed columns, so up and down move by a row rather than by one cell.
 - **A tickbox is a real checkbox under the paint**: the input `sr-only` inside a `<label>`, the row
   carrying the focus ring with `has-[:focus-visible]:`. A button wearing `role="checkbox"`
   reimplements what the browser gives, and assistive tech treats the two differently.
@@ -483,6 +657,31 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 - **A field that appears on a press takes focus through a ref, never `autoFocus`**, which cannot
   tell an editor that was asked for from one that loaded on its own and is a finding wherever it
   sits.
+- **A hover bubble is CSS, and the whole of it is `pointer-fine:`**, down to the anchor's own
+  `relative`, so a touch screen is left exactly as it was: a tap counts as a hover there and would
+  leave a bubble sitting over whatever was tapped. The reveal and the resting state are one
+  property set once, since two opacity utilities in one class list resolve in the stylesheet.
+  `Tooltip`'s bubble is `aria-hidden` or it joins the accessible name of the row's own link;
+  `InfoTip`'s is a `role="tooltip"` the press is `aria-describedby`, so it is read whether it is
+  open or not.
+- **A pill under a stretched link has to be raised to be hovered at all.** `after:inset-0` covers
+  the whole row and takes every pointer, so the pill beneath it never knows it was pointed at:
+  the anchor carries `pointer-fine:z-10`. The cost is that a raised cell **outside** that link
+  stops opening the task on a desk, which is the date's slot; the avatar never did, `Avatar`
+  being `relative` already. Measured, both ways.
+- **An (i) opens on a press as well as a hover**, a touch screen having neither and Safari not
+  focusing a button it was tapped on. The press is cancelled and kept to itself, so an (i) inside a
+  `<label>` does not toggle that label's control, and the icon is 24px drawn with the hit area
+  taken out to 44 by a pseudo-element rather than by padding that would move the name beside it.
+- **A `<label>` holding an (i) names its control with `htmlFor`**, because a label's control is its
+  first labelable descendant and a `<button>` is one: the photo-proof card took the (i) as its
+  control, so hovering the card opened that bubble and a press on the switch pressed the (i)
+  instead. Measured.
+- **An info bubble sits above the field's own row, not against the icon**, which is why
+  `InfoTip`'s wrapper is deliberately not `relative`: anchored to a 24px circle it ran off a 390px
+  panel, and anchored to the row it hangs from the left edge and can never come out wider than the
+  field. Measured. **A row at the top of a scrolling box is the exception**, where `below` is the
+  only placement that is not clipped away.
 - **A live region with no name is an `<output>`**, which carries `role="status"` already, so the
   attribute is noise and `getByRole("status")` still finds it. `role="alert"` has no element of its
   own and stays an attribute.
@@ -531,7 +730,13 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   effect, and **a pressed filter carries whatever is in the box**; neither applies while a push of
   ours is in flight.
 - **A dropdown panel names the edge it hangs from.** `PANEL` sets no horizontal position: the show
-  menu adds `left-0`, the sort menu `right-0`.
+  menu adds `left-0`, the sort menu `right-0`, and `SwatchSelect` takes an `align` because a circle
+  at the right of its row opened a 246px grid off the screen. **One hanging off a narrow trigger
+  also needs `w-max`**: an absolute box shrinks to fit the width its containing block offers, so
+  `SwatchSelect`'s grid over a 44px circle came out one cell wide until it said otherwise. Measured.
+  **The vertical anchor is the one thing it does set**, so `PANEL` and `PANEL_UP` are composed from
+  one box: the board's page-size dropdown sits at the foot of the list and opens upward, with an up
+  chevron saying so.
 - **The two ways into a group are a bar on a phone and the title row on a desktop.** `AddGroup` is
   `hidden lg:flex`, `AddGroupBar` is `lg:hidden`. Each half of the bar is `flex-1 min-w-0` and
   **both carry the border**, colour apart. The list pays `pb-space-3xl` below `lg` so the bar clears
@@ -542,6 +747,14 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   path. Preferences and Notifications are everybody's; details, invite code and delete are an
   admin's, and `loadAdminGroup` redirects a member. Each action still reports its own refusal: the
   gate is UX, Spring is the authority. A form in a section is bounded at `max-w-2xl`.
+- **A section says what it is behind the (i) beside its heading, not in a line under it.** The
+  settings sections, the overview's three screens, both halves of Labels and the board's Sort and
+  Filter each carry one, and a heading's bubble opens **beside the words** from `sm`, hanging off
+  the (i) itself, where a field's hangs off its own row. Below `sm` it drops under the heading
+  instead: measured, a 224px bubble off the end of a heading runs out of a 360px screen. Labels
+  keeps its note for a member, which is a permission
+  rather than a description. **The trail's two pills say what they narrow on hover**, being named
+  by a word each.
 - **A step that cannot be undone asks for the name, not a second press.** `DeleteGroup` matches the
   typed name trimmed and case-insensitively. **Replacing the invite code confirms neutrally**,
   because nothing is lost.
@@ -550,11 +763,46 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   sentence. **A line is `AuditToken[]`, not a string**, so `audit/tokens` names what each piece is
   and `TokenLine` is the one place a name, a field and a value are painted: names and fields bold, a
   value in a pill.
-- **A row names the member it is about, and one roster read covers everyone who ever was one.** The
-  entry carries a ref and no label, so the page hands the feed a `ref -> name` map built from `GET
-  /api/groups/{uid}/members?status=ALL`, which names a departure as readily as a current member. A
-  ref nothing could name still reads as the kind ("a member"). The paging action reads the same
-  roster and returns the names with its page.
+- **An entry names the thing it is about, and only a person is read for.** `entity.name` carries the
+  task, group, category or tag as it is called **now**, so the row and the press that filters by it
+  cannot disagree; the backend leaves a `GROUP_MEMBER` and a `USER` unnamed on purpose, their lines
+  naming nobody, so the one read a name still costs is `GET /api/groups/{uid}/members?status=ALL`,
+  which names a departure as readily as a current member. That map is keyed by `nameKey`, the type
+  and the ref together, two refs being separate namespaces. **The wire name wins over the map**,
+  which is a render old, and the pickers' own lists go under both so a pinned pill is named even
+  where its feed came back empty. The paging action makes the one read rather than four.
+  **A line is one template per pair**, `THING_PHRASES` with `{thing}` where
+  the thing goes, and `KIND_NOUNS` is the one place each kind's noun is written, named ("the **Bins**
+  task") or not ("a task"), so the two read as one sentence with a different subject. A task keeps the
+  first group of its uid in brackets where nothing could name it, so the row still says which one.
+  A category or a tag nobody could name reads as the kind alone, its uid saying nothing a reader
+  could use.
+  **A deleted thing still reads by name**, the backend resolving a ref whether the row is live or
+  not, so only a target that is wholly gone arrives with neither ref nor name.
+- **A name in a line is the way into the filter, and the actor and the subject are two of them.**
+  Pressing a name narrows the feed to it and leaves the other axes alone, exactly as the dropdowns
+  do, so the row a reader is looking at is the shortest route to everything about that thing.
+  `audit/pins` owns the pin (`{ actor }` for a **user** uid, `{ type, ref }` for the thing) and
+  `pinHref`, which is the one place those three axes become a link. **A press that would do nothing
+  draws no link**: the feed is already pinned to it, the entity is a kind the filter cannot ask for,
+  or the reader is a member naming somebody else as an actor, which the endpoint refuses and
+  `allowedActor` would clear. The system is nobody, so its rows carry no actor link. **A value is
+  never a link**, a round's date being a fact rather than somewhere to go, and **a trail with no
+  filter of its own draws none at all**, which is the account's. The feed assembles the pinning from
+  its own `filter` and the page's `pins`, so the two cannot drift.
+- **A pinned name is underlined words and a hover colour, and nothing else.** A row is prose, so a
+  border, a pill or a fill mid-sentence reads as chrome rather than as part of the sentence. The
+  focus ring is the one addition, a link with no focus style being unreachable, and an inline link
+  in a sentence is the one control exempt from the 44px floor: it cannot be grown without breaking
+  the line it is in.
+- **A row about one round of a task says which round, in the line.** The backend carries it as a
+  shown `dueDate` field on `COMPLETE`, `TASK_SKIPPED`, `TASK_MISSED` and `COMPLETION_UNDONE`, which
+  `ROUND_PHRASES` is read for instead of `THING_PHRASES`: "completed the `14 Mar 2026` round of the
+  **Bins** task". It is **a value in a pill, not a name**, being a fact rather than something a
+  reader can press, and **it is then kept out of the change card**, which would otherwise repeat it
+  as "Due date set to". A one-off carries no field at all and reads as the task alone. The date is
+  drawn in the reader's zone through `auditDate`, which is the one place a trail draws one, so a
+  round, a changed due date and the board's own chip cannot disagree.
 - **A row whose actor is its own subject says what happened, not who did it to whom.** Group creation
   and a join by code both write `MEMBER_ADDED` against the actor's own membership, so the map carries
   the membership's `userUid` and those rows read "joined the group". Checked before any name is used.
@@ -603,10 +851,19 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   ("Member: Dan Novak", "Actor: Alice Johnson", and "One member" for a ref nothing can name), and
   `ClearFilters` is the one way back to the whole trail, on a line of its own at the right-hand end of
   the controls, drawn only while something narrows the feed. **A choice that needs more than a link
-  drills down in place**: Members carries a
-  press of its own at the row's end and the panel swaps the kinds for the roster, and Custom range is
-  a press rather than a link, having no days of its own until they are typed. Focus follows the panel
-  that replaced the button, both ways. **The custom range is a GET form** posting the two days to the
+  drills down in place**: Members, Tasks, Categories and Tags each carry a press of its own at the
+  row's end and the panel swaps the kinds for that list, which is one `EntityList` for all four, and
+  Custom range is a press rather than a link, having no days of its own until they are typed. Focus
+  follows the panel that replaced the button, both ways, landing back on the row it drilled from.
+  **A kind with nothing to offer keeps its row and loses only that press**, which would open an
+  empty panel. **The tasks are the one list with a search**, the panel offering what
+  `GET /api/groups/{uid}/task-names` answers with and a box that asks `searchTasksAction` 300ms
+  after typing stops, the same pause the board's own search waits: that list is capped at 25 by the
+  endpoint where a household's categories and tags are offered whole. **It is not the board**, which
+  answers live tasks with everything a card draws and can never name a deleted one.
+  **Every list sorts what is gone last and heads the block with its own word**: a member Left the
+  group, a task or a label Deleted, which `goneWords` is the one place for, and each row says it in
+  its own `aria-label` because the divider is hidden. **The custom range is a GET form** posting the two days to the
   same path with the rest of the filter as hidden fields, so it works with no JavaScript. Both panels are painted from `filter-menu.styles` and their
   rows are one `FilterMenuRow`, so a row in either measures the same.
 - **The people who have left are offered, and the block they sit in is labelled.** The roster sorts
@@ -632,6 +889,708 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 - **The invite code is a field with its presses beside it.** `InviteCodeField` paints it like every
   other field with the copy press inside as an icon; the replacement and the disabled share are
   round icon presses at the field's height, which `CODE_ACTION` is the one place for.
+
+### The board
+
+- **The shell gives a section the width, and the section applies it.**
+  `SECTION_COLUMN` in `group/shell/shell.styles` is the app's 1200px column, worn by every group
+  screen rather than by the shell's own wrapper, because the **cards layout drops it** and takes
+  the whole content area so a wide screen fits more of them. The list keeps it: a row spanning
+  1536px reads badly. The shell still owns the padding.
+- **The cards count their columns off the board, not the window.** The list's wrapper is an
+  `@container`, so `@xl`, `@5xl` and `@7xl` step 1 to 4 columns at 576, 1024 and 1280px of the
+  board's **own** width, which keeps a card near 300px and wider. The panel is an overlay, so an
+  open task takes none of that width and the grid is the same whether one is open.
+- **The board has no heading of its own.** The rail's card carries the group's name, which is this
+  screen's `h1`, and a second line saying what a board is told a reader nothing they came for.
+- **A group opens on its board, and the whole of what it shows is the URL.** `?q=`, `?status=`,
+  `?who=`, `?category=`, `?tag=`, `?priority=`, `?overdue=`, `?sort=`, `?page=` and `?size=`, so a
+  filtered board is a pasteable link and nothing is narrowed, ordered or paged on the client.
+  `taskQuery` reads them, `taskQueryParams` writes them and `taskApiQuery` is the one place they
+  become the endpoint's enums.
+- **Sending no status is what asks for the to-do list.** The endpoint reads an absent status as
+  `TaskStatus.OPEN`, so the default is written as nothing at all rather than as the pair it stands
+  for, and clearing the filters means a bare path. The menu offers three states, not four:
+  `IN_PROGRESS` is in the column's constraint and nothing ever sets it.
+- **`who` is one field because the endpoint refuses two.** `assignedToUid` with `unassigned` is a
+  400, so `?who=` is `me`, `free` or a membership uid and becomes one parameter or the other.
+  `me` resolves from `myMemberUid`, which rides on the group read rather than costing a roster call.
+- **A filter press returns to the first page.** `boardHref` resets `page` unless the page is what
+  changed, since narrowing a board while reading page four otherwise lands on a page that no longer
+  exists.
+- **Pages are one-based in the URL and zero-based on the wire**, and `?size=` is the rows one page
+  holds: 10, 20, 50 or 100, nothing else, since the endpoint refuses anything outside 1 to 100. The
+  default is the endpoint's own 20 and is left off the URL. **The pager is Previous and Next with
+  the size dropdown beside them**, at the right-hand end under the list, and a single page draws
+  the dropdown alone. **Its pills are 32px**, under the app's 44px floor as a card's halves are:
+  paging is the quietest thing on the board and at full height it read as a second bar. They carry
+  12px of side padding, wider than they are tall, so a short pill still reads as one. The rows the
+  dropdown opens keep the menu's own 44. **How many tasks the board holds is said once, on the
+  bar's own rule**, small and quiet above the list rather than under whatever the last page showed.
+- **The open task is `?task=`, and whether it is being edited is not.** The page reads the task by
+  uid, so the panel is a link somebody can send, survives a reload and closes with an ordinary
+  navigation. Read by uid rather than found in the page, because the filter or the page may not
+  hold it; a uid that is gone opens the board rather than an error. `?task=new` is the form for one
+  that does not exist yet, safe as a reserved value because a uid is a UUID. **Editing is
+  `TaskPanel`'s own state**, so Discard puts the facts straight back and leaves no history entry.
+  **`?edit=1` is the one thing that may ask for it from outside**, which is what a row's own menu
+  does: the panel starts on the form, and a discard or a save `replace`s the URL back to the plain
+  task, so a reload does not reopen a form nobody is in any more. The panel resets that state when
+  the pair the URL names changes, or Edit on a second row would open the first one's facts.
+- **Creating stays in the URL because it crosses a navigation, where editing never does.** Both Add
+  task presses are in the chrome, a subtree the board cannot reach, so the request has to survive
+  the trip to the board: `addTaskHref` takes the group's uid and points at its board, carrying the
+  filter only where the press already sits there. A context flag in the shell was tried and
+  **cannot work**: the App Router runs Strict Mode in dev, whose mount, unmount, remount cycle
+  fires the panel's own cleanup and clears the request before the remount reads it.
+- **Nothing behind the panel is dimmed, so it is not modal.** `SidePanel` is `role="dialog"` with
+  **no `aria-modal`, no scrim and no focus trap**, and it never freezes the page: a trap behind a
+  page that looks usable is worse than no trap, and a transparent full-screen link would swallow
+  every press on the board. It takes focus **on arrival only**, tying that to the close href having
+  fired on every render and taken focus off whatever was being typed into. **Escape and a press
+  outside close the reader and not the editor**, which `dismissable` is the one flag for: neither
+  must throw away a half-typed task, where a task being read has nothing to lose, and Escape is
+  also the key that closes the colour grid inside the form, which does not stop it bubbling. The
+  press is `pointerdown`, so one on a row behind the panel closes this task and opens that one.
+  **The leading control is a link or a press, by `close`**: a link where the URL names what is
+  open, so it works with no JavaScript, and a press where nothing but state does. **Only a panel
+  the URL holds wears a cross**: the editor's press leads back to the facts rather than out, so it
+  is an arrow, where a task being created has no facts behind it and keeps the cross and the
+  board's own link.
+- **The panel is the full height of the page, covering the chrome, and wears no shadow.** 32rem
+  from `sm`, 40rem from `lg`, a sheet below that. Its top bar carries the close press, then
+  whatever the mode puts there, which is why `SidePanel` takes a `header` slot rather than a title.
+- **A task just created opens as facts, not as the form it was typed into.** The save hands the
+  panel the new uid, which it replaces the URL with, and the form stays up until those facts
+  arrive: `editing || creating` is the condition, since a reader with no task to draw is a blank
+  panel.
+- **Reading a task goes: pills, name, words, picture, card, tags, byline.** Status, priority and
+  category as pills; the name as the body's own `h2`; the description capped at 260 characters
+  behind a Read more; the picture under a `Reference image` heading; then one card of what it is
+  set to (assigned to, task owner, due date, repeat, estimated time, photo proof); then its tags;
+  then who
+  added it and how long ago, which `sinceLabel` words. Complete sits in the header and again in
+  the footer, taking that row's width, with **Edit and Delete beside it as 44px icon presses**:
+  Complete is what the row is for, and two more labels do not fit a phone. **The question Delete
+  asks takes the whole row**, so the presses it is about stand aside while it is up, which
+  `onAsking` is the one flag for, and a refusal is a notice above that row.
+- **Each form has its own top bar.** A task being created carries its name and the one press that
+  writes it down; one being edited carries its name, who wrote it and when, Discard and Save. There
+  is nothing to discard a new task back to, so `CreateHeader` and `EditHeader` are two components
+  rather than one with a mode, and each owns the two words the panel's name and the footer's press
+  read from it. **Cancel is the one word for backing out**, in the editor's header and its footer
+  alike, and it splits the same way: a press that puts the facts back while editing, and a link out
+  of the panel while creating, as that header's own close already is.
+- **The description keeps its height rather than growing to fit.** `TextArea` takes `fixed` for a
+  field whose value arrives with it: a stored description otherwise made the box a different size
+  every time the editor opened and moved the fields under it. It is still dragged taller by hand,
+  and the group's description and a round's note still grow, both starting empty.
+- **One word for the press that writes a task down: `Add task`.** The chrome's two entry points
+  already said it, so the form's own submit says it in its header and its footer rather than
+  Create. The panel is still headed `New task`, which names the thing rather than the action.
+- **Editing goes: title, category, description, assignee, repeat and priority, due date and time,
+  estimate, picture, tags, photo proof.** Repeat beside priority and the two due fields are half
+  rows; everything else is whole. Only the title is marked required, and nothing says "optional",
+  the absence of a `*` being what says it.
+- **A task that repeats has two member pickers, side by side.** `Assigned to` is the round in hand
+  and `Task owner` is whose task it is between rounds, which the backend hands every finished
+  round back to. The owner picker is drawn for a repeating task alone, a one-off having no round
+  to come, so a task saved as a one-off is saved with no owner. **The two mirror while the other is
+  empty**, and picking an owner stops it for good: the backend hands an open round to an owner the
+  moment one is named, so a form that did not mirror would show one thing and save another, where a
+  form that kept mirroring could not say "Mark covers this round for John". The owner's own empty
+  row reads `Nobody`, where the round's reads `Unassigned`.
+- **Priority is one pill moving along a track of three, low to high, and none of them where nobody
+  said**, where the filter menu leads with High. A radio cannot be unticked, so **the press on the
+  one already on is what clears it**, hanging off the click because a value that has not moved
+  fires no change. **The estimate is one row of five**, four stretches and a box that is the fifth pill
+  rather than a field under them. The stretches are `aria-pressed` buttons rather than radios
+  because the field that posts is a single input: the box carries the name while it holds the
+  answer, and a hidden input carries a chosen stretch. Two controls sharing the name would post
+  twice.
+- **A tag is added from the task, and it is created the moment it is added.** The box holds the
+  task's tags and one `Add tag` press, which opens **the group's own tags first**, headed `Choose
+  one of the group's tags`, and the way to make a new one under an `OrDivider` and `Add a new one`,
+  for a reader who finds none that fits. **A tag on offer is the chip itself**, `LabelChip` at the
+  size the task wears it inside a transparent press carrying the focus ring, so what is being
+  picked and what lands on the task are the same pill rather than a 36px one. Focus lands on the
+  first tag offered, or on the name box where there are none, and **the box narrows the list as it
+  is typed**, so it is the way through a long list as well as the name of something new. A name the
+  household already holds reads `Attach tag` rather than `Create tag`. A save posts names alone, so a colour can only be kept by the tag
+  existing: `createTaskTagAction` writes it before the task is saved and the household keeps it
+  even if the edit is then discarded. **The box remembers the colour it was told**, the household's
+  list being a render old, or a tag made here would wear the fallback until the board was read
+  again. A name the household already holds comes back from a 409 as
+  itself rather than as a failure.
+- **The cap is a counter, not a sentence.** `2 / 5` sits at the right-hand end of the row the chips
+  are in, **bold and in the foreground once the fifth is on**, which is the one thing saying why
+  `Add tag` and the panel's presses have died: a dead press reading the cap out in its own name was
+  a line of prose where a button belongs, and the panel repeated it. The digits are `aria-hidden`
+  beside an `sr-only` sentence, nothing else announcing the cap, and the weight comes from
+  `text-label-sm-strong`, `label-sm` carrying 600 already.
+- **The panel stays open across adds, so several tags go on in one visit.** The list is what the
+  task does not already carry, so a tag leaves it the moment it goes on and comes back the moment
+  the chip's own cross takes it off. Its left-hand press is `Done` rather than Cancel, there being
+  nothing pending to cancel, **focus moves to the name box after each add**, the pill pressed
+  having left the list, and **the cap is enforced in the box**, which is no longer reachable only
+  through the press that opened the panel.
+- **A field is explained by an (i) beside its name, never by a line under it.** Eleven of them
+  would have pushed the form half as long again, so `task-form.labels` holds the sentences and
+  `InfoTip` draws them. Only the title, which needs none, and the estimate's own stretches go
+  without. **A field sharing a row hangs its bubble from the row's right-hand end**, which
+  `infoEnd` is the flag for: half a row is narrower than the bubble, so Priority's and Due time's
+  reached past the panel. Measured at 440, the width where the panel's own container crosses `@sm`
+  and the halves go two-up, which is why no narrower phone showed it. **The first field of a
+  scrolling box drops its bubble under the row instead**, which `infoBelow` is the flag for: the
+  box's own `overflow-y-auto` clips whatever sits above its first row, so the round's minutes lost
+  the top of a bubble to the panel's header and no z-index could have paid it back.
+- **Deleting is permanent and confirms in place**, in the reader's footer rather than the
+  editor's: it is a thing done to the task, not an edit to it, and a phone's form footer already
+  holds Cancel and Save.
+- **Finishing a task is one press, and the details are a way off it.** `POST
+  /api/tasks/{uid}/complete` with an empty body records the round, the backend snapshotting the
+  task's own estimate, so the footer's Complete is a form posting that and works with no
+  JavaScript. The chevron in the same pill opens one row, `Complete with details`; the header's
+  press is the simple one alone, there being no room beside it.
+- **A task asking for proof has no one-press path at all.** The backend refuses a round with no
+  photo, so both presses read `Complete with proof` and lead to the view that takes one. **The
+  photo is offered on every task** regardless, somebody being free to show work nobody demanded.
+- **The round's own view is the panel's third mode**, like editing and for the same reason: it is
+  state rather than a URL, so leaving it puts the facts straight back and writes no history entry.
+  It takes the minutes as the task form's own row of five, a note capped at 1000 and a picture,
+  and **`COMPLETION_PHOTO` presigns against the task** where `TASK_PHOTO` presigns against the
+  group, the submit being intercepted so the uid exists before the round is posted.
+- **A task may be finished early, once, and the press says so for the second one.** The backend
+  takes a round against a due date still ahead, so nothing gates the first press on the date, and
+  refuses the next until that round has passed. `roundAlreadyDone` is the one place that reads it,
+  off the task's own `nextDueDate` and the newest round the history page carries, and the press is
+  then a dead grey `Done for 14 Mar` like the one a task held elsewhere draws: a reader who filled
+  in the minutes, a note and a photo should never meet `TASK_ROUND_ALREADY_AHEAD` at the end of it.
+  **The backend stays the authority**, judging the same thing in its own zone, so the refusal is
+  still phrased.
+- **A refused round says why.** `TASK_ROUND_ALREADY_AHEAD`,
+  `TASK_INSTANCE_ALREADY_RECORDED`, `TASK_PHOTO_PROOF_REQUIRED`, `TASK_ARCHIVED` and
+  `TASK_ROUND_NOT_DUE` are the five 409s `completionRefusalMessage` phrases, and a 403 is somebody
+  else's task. An undo has its own reader for its own four, `TASK_ARCHIVED` and
+  `TASK_COMPLETION_NOT_LATEST` among them. **The last of those is only reachable on a skip**, which `canSkipRound` heads off:
+  early is allowed for a round that is done and refused for one nobody could have missed yet.
+- **The two Complete presses share one in-flight flag.** The header's and the footer's are two
+  forms with two pending flags of their own, so `TaskReader` holds `recording` and hands each press
+  the other's state: without it a quick pair of presses records two rounds and the second comes
+  back as the double tap. The backend's own cap is the backstop, not the guard.
+- **The line a round reports belongs to the panel, not the press.** The view that recorded it is
+  gone by the time it is read, so `TaskPanel` holds a `PanelNotice` and the reader draws it in the
+  footer, which is where a refused delete lands too. **The press tells the panel once**, through a
+  ref holding the state it last reported, since an action's answer outlives every other render.
+- **A task with no round left draws no Complete press at all.** `canRecordRound` is the one place
+  that says so: a repeating task is put back to `TODO` when a round is recorded, so `COMPLETED` is
+  only ever a one-off that is finished, and the Completed pill above the name is what says it.
+- **A task assigned to somebody else draws a dead press naming them.** The endpoint refuses
+  anybody but the assignee, **an admin included**, so `assignedElsewhere` is a permission of its
+  own rather than part of `canEditTask`, and the press reads `Assigned to Ana` in grey: a name the
+  roster could not resolve still blocks it, as "somebody else". An unassigned task is anybody's,
+  and **recording a round claims a one-off alone**: a repeating task's round goes back to its
+  owner, or to nobody where it has none, so doing somebody a favour does not inherit the task.
+- **A round nobody did is skipped from the Complete chevron, and the view takes a reason.**
+  `SkipForm` is the panel's fourth mode, state rather than a URL exactly as the editor is, and it
+  posts a note of up to 1000 characters and nothing else: the endpoint stores no minutes and asks
+  for no photo, even on a task that demands one to be marked done. **A skip is refused for a round
+  still ahead**, which completing one early is allowed for, so `canSkipRound` reads the task's own
+  `nextDueDate` against the reader's today and the chevron offers the row only where there is a
+  round to write off. A task asking for proof reaches the skip through that same chevron, which it
+  now grows: its one press cannot finish the round, so the menu holds the skip alone.
+- **Archiving confirms in place, in the task's footer and in both menus, and nothing undoes it.**
+  The backend has no unarchive and a save carries no status, so the press is the one thing on this
+  screen that cannot be walked back. It is **neutral rather than red**, the task and its rounds
+  staying and only its place on the board being lost, which is why the confirm pill is
+  `bg-secondary` where a delete's is `bg-destructive`. The footer's two questions are one row, so
+  `asking` names which of them is up rather than whether one is, and each stands the other aside.
+  **The panel stays open on the archived task**: the revalidated page redraws it with the Archived
+  pill and no Complete press, where a delete has to navigate out. **It freezes the history too**:
+  an undo would put the task back to `TODO`, so the backend refuses one on an archived task and no
+  round of it draws an undo press.
+- **Claiming is every member's, and the pool chip is the press.** `POST /api/tasks/{uid}/claim`
+  takes a task only while `assignedTo` is null, answering 409 `TASK_ALREADY_ASSIGNED` for one
+  somebody already holds, the caller included, which `claimRefusalMessage` is the one place that
+  reads. `ClaimChip` wraps the chip that says nobody holds it, **raised above the row's own
+  stretched link** so it can be pressed at all, which costs that cell its way into the task; the
+  menus' Claim row is the way in that keeps it. **The open task's own `Assigned to` row is the same
+  chip**, so a reader who opened a task before taking it does not have to close it again. A refusal
+  hangs off the chip as an `alert`, there being no notice slot on a row. **The press is the chip's
+  own 36px**, under the app's 44px floor as the filter panel's pills and a card's halves are: the
+  control is the chip rather than something beside it, and padding it out would move every row's
+  last column. **It touches neither the owner nor the status**: a claim moves the
+  round in hand, and a repeating task hands it back to its owner when the round is recorded.
+- **A trail line exists for all three**, keyed on the action and `TASK`, because the backend files
+  a round, a claim and an archive against the task rather than against the row it wrote:
+  `TASK_SKIPPED`, `TASK_MISSED`, `TASK_CLAIMED`, `TASK_ASSIGNED`, `TASK_ARCHIVED` and
+  `COMPLETION_UNDONE`.
+- **The task's name is one line with the whole of it a press away.** `ClippedName` is the group
+  card's own control, moved to `common/`: a 100-character name, or one unbroken word, otherwise
+  widened the panel on a phone. The description is the same idea by character count, and **the
+  whole of it is the toggle**, with `Read more` at its right-hand end.
+- **A row in the history is built like a row on the board**, down to `ROW_DUE`'s own width: the
+  round's date leads in digits, the outcome pill and the note and photo marks are the upper line,
+  when it was recorded and what it took the lower one, and the member and the chevron are centred
+  down both, the chip `compact` like the board's own so a phone shows the circle alone. The marks
+  are circles rather than bare glyphs, the digits carry no tone (a recorded round is never late),
+  and the whole row's `aria-label` spells all of it out. **The link is stretched over the row with
+  `after:inset-0`**, which is what lets the newest round carry an undo press beside it rather than
+  inside the anchor; the press and the chevron share one grid cell, so a row without one keeps the
+  chevron where every other row has it.
+- **`OutcomePill` is the one place a round's outcome is painted**, worn by a history row and by the
+  round it opens, toned per outcome: Done `success-subtle`, Missed `destructive-subtle`, Skipped
+  `muted`.
+- **The rounds already recorded are a list at the end of the task's facts.** `GET
+  /api/tasks/{uid}/completions` is cursor-paged, five a page, so `HistoryList` holds the pages and
+  the cursor in its own memory behind a Load more press, exactly as a group's trail does, and the
+  action it asks with carries the task bound to it. The list is drawn inside `TaskView`'s own body,
+  which is the box that scrolls, and a task nobody has recorded draws nothing at all. **It is
+  keyed on the count**, so a round recorded just now remounts it: the pages are state, and a
+  revalidated page would otherwise never reach them.
+- **One round is `?round=`, and the one thing to do with it is take it back.** A round is a fact
+  rather than a thing to change, so it lives in the URL where the editor does not: each row is a
+  link, the panel survives a reload, and the way back to the task's facts is a link wearing the
+  arrow. It is read by uid, because the round a link names may sit on a page the list never
+  loaded, and a stale one opens the task rather than an error. `roundRef` reads the parameter and
+  bounds it, reading nothing else into it.
+- **Undoing a round is the round panel's one press and the newest row's.** `DELETE
+  /api/task-completions/{uid}` puts the task's schedule back to that round and its status to
+  `TODO`, hands a repeating task back to its owner and **deletes the round's photo**, so it asks
+  first, in one sentence wherever it is drawn: "Undo this round? This cannot be undone." Neutral
+  rather than red, like Archive. `UndoRound` takes a `place` rather than being written twice, as
+  the Complete press takes a size, and the row's press is 36px, under the 44 floor as the claim
+  chip is.
+- **`canUndoRound` draws nothing where the endpoint would refuse.** An archived task refuses every
+  round, only the newest goes, and only the member it is attributed to or an admin may take it. A
+  round already undone is unreachable, its own URL answering 404. `undoRefusalMessage` phrases all
+  four refusals itself, in the endpoint's own order (archived before not-latest): the backend's
+  lines say chore, and its 404 is about the round rather than the task.
+- **The line an undo reports travels in the URL.** Every press that could hold it is gone by then,
+  the round panel having navigated away and the history list remounting on its own count, so
+  `?undone=1` is read into the panel's arriving notice and drawn in the reader's footer. The panel's
+  reset key carries the flag, so a press on the row seeds the line without an effect. It is
+  dateless: the round is gone, and the task's facts already say when it is next due. **The action
+  does not redirect**, like every other press here; the press navigates with `router.replace`,
+  since a round that is gone is not somewhere to go back to.
+- **The filter's states are worded by `statusLabel`**, off the status each one stands for, so a
+  filter and the pill on the task it finds cannot say different things: To do, Completed,
+  Archived. **The words are the backend's own constants**, so what a reader sees and what the
+  column holds read alike.
+- **`StatusPill` is toned and marked per status**, so a board reads as states rather than a column
+  of grey: To do wears `secondary`, the palette's own blue container, with a dashed circle,
+  Completed `success-subtle` with a tick, like a round's own Done, and Archived and anything else
+  `muted` with a box or a plain circle. It is shorter than `OutcomePill`, measuring like the other
+  pills in a row rather than like the round's own heading, and its words are
+  `text-label-sm-strong`, the one place that token is for. **A row passes `compact`**, so a phone
+  draws the icon alone with the state still read out, as the assignee's own chip does.
+- **The three pills on a row are told apart by shape, not only by colour.** A priority is the solid
+  tone, square-ish and tight (`PRIORITY_CHIP`), so it reads before the words beside it; a category
+  is the tinted pill with its icon and a border; a tag is the same tint with no border, led by a
+  hash. The order after the name is priority, then category, the loudest thing first.
+- **A tag is a `LabelChip` with `kind="tag"`, and that is the one place the hash is written.** It
+  is `aria-hidden`, the name being what a reader hears, and it stands in for the dot a tag used to
+  carry, which said nothing a pill wearing the colour did not. The filter's own strip says `hash`
+  on its `FilterChip` for the same mark, where the dot still confirms the pick.
+
+- **One form creates and saves, and it posts every field.** `PUT /api/tasks/{uid}` takes the task
+  as it will then be, so a field the form left out would be cleared on every edit: the two modes
+  differ only by which action runs and whether a `taskUid` rides along. The submit is intercepted
+  for the same reason a group's picture is, and **`TASK_PHOTO` presigns against the group**, not
+  the task, so a picture can be attached while creating one where a group's cannot.
+- **A repeating task needs a date, and the schema is where that is settled.** The endpoint refuses
+  the pair with a 400 carrying no code, so `taskSchema` carries an object-level refine reporting it
+  on `dueDate`.
+- **The due date is two fields here and one instant on the wire.** A day and an optional clock
+  time, which `taskWriteRequest` turns into an offset instant in the reader's own zone, passed in
+  like every other zone-aware call. **An empty time means the end of that day**, so a task due
+  Tuesday is overdue on Wednesday rather than at Tuesday midnight, and `dueFields` reads 23:59 back
+  as a blank time because nobody typed it.
+- **The form's assignee posts a membership uid, where the filter's posts `me`.** A filter is a link
+  anybody opens as themselves; an assignment names one person. People who have left are not offered
+  at all, a task having nowhere to go to somebody who is gone. **Both pickers read the same
+  roster**, so `assigneeOptions` takes the word for nobody rather than holding it.
+- **A refusal a write can blame on one field is `taskFieldRefusal`**, the one place that reads
+  them. `assignedToUid` and `defaultAssigneeUid` both answer 404 carrying no code, as the task
+  itself does, so those two are told apart by the backend's own message and `taskGoneMessage`
+  stands aside for them: a bad uid otherwise read as "That task has been removed". A due date in
+  the past is the same shape with a code, `TASK_DUE_DATE_PAST`, and lands on `dueDate`.
+- **The due date picker stops at today, and the schema has no say in it.** The endpoint refuses a
+  new task dated before the caller's own today, judged in the offset we send, so `DueFields` takes
+  a `min` the page works out as `dayKey(now, timeZone)` and hands down. **The floor is on both
+  modes**: an edit may keep a date that has gone by, which the stored value still shows and still
+  posts, but nothing may pick another past day. The rule cannot live in `taskSchema`, which knows
+  neither today nor the task's stored date, so the refusal is routed to the field instead.
+- **`FilterSelect` reports a pick and follows a value written from outside.** The mirror needs
+  both: the editor holds the answer in its own state, and a field whose value was mirrored has to
+  show what the form will post. The sync is in render, not an effect.
+- **Tags are free text the backend creates on the way through, capped at five.** Every picked name
+  is a real checkbox, so ticking the household's own works with no JavaScript, and a typed one is a
+  checked box too since nothing else would carry it. Folded case-insensitively before the cap,
+  because the backend matches that way and `Weekly` must not cost two of the five.
+- **The two Add task presses are links, drawn only inside a group**: the header's renders nothing
+  elsewhere, a task having no group to belong to.
+- **One bar, in two shapes, and one tree.** On a phone it is a two-column grid: the search takes
+  the top row and the layout and the filter take the corners of the one under it; from `sm` it is a
+  single flex row, the layout on the left and the search and the filter on the right. The grid's
+  placement classes do nothing once it is a flex row, so the corners are written once with no
+  `sm:` undoing them. Six pills across the top were tried and dropped: the row never fit a phone,
+  and a reader setting three things paid three page loads. **The count sits on the bar's bottom
+  rule**, `text-label-sm` and right-aligned, and a board that failed to load says nothing rather
+  than claiming none.
+- **The layout is one picker at every width: a pill that moves along a track of two.** The chosen
+  one carries its name, the other is its icon alone with the name still read out, so the control
+  fits a phone without becoming a second component. Two shapes were tried and the phone's
+  **could not work**: its rows closed the menu on the press that submitted them, and a form taken
+  out of the document during a click never submits, so the cookie was never written. `view.labels`
+  is the one place a layout's name and icon are read from, and the track is `w-fit`, or its column
+  stretches it and leaves dead space inside its border.
+- **The panel is a GET form and applies in one press**, in two sections: the order first, then
+  everything that narrows, as Assigned to, Category, Tag, Priority, Status, Due. Every axis posts a
+  plain form field to the board's own path, so the panel needs no JavaScript beyond the press that
+  opens it. **It never posts the page**, which is how a new filter starts at the first one, and the
+  trigger counts the axes it holds, leaving the search out: that has its own box.
+- **With JavaScript the submit is taken over, so an untouched axis is not in the URL.** A native GET
+  posts every field it holds, and an untouched one posts empty, which left `?category=&tag=` on a
+  board they narrow nothing on. The handler reads the form back through `taskQuery` and writes it
+  out through `boardHref`, so a press here and a link anywhere else cannot disagree, and the native
+  post stays for a browser with no JavaScript.
+- **The panel is a sheet wherever the phone's bar is, and a dropdown where it is not.** Below `lg`
+  `GroupBar` is fixed over the end of the page, so a panel hanging off the trigger put its own
+  footer underneath it on a short phone: there it is `fixed` above the bar instead, which is also
+  where a thumb reaches. `--spacing-shelf` is the one place the band that bar reserves is written.
+  Measured: 25px clear at 390x667, 390x844 and 768x1024.
+- **`FilterSelect`'s list is in flow, not an overlay.** It opens inside a box that scrolls its own
+  fields, and an absolutely positioned list is clipped by that box, which put most of it under the
+  panel's footer. In flow it extends the scroll content instead, and pushing the fields below it
+  down costs nothing where every answer is one line.
+- **Every field is a disclosure, and a collapsed one is hidden rather than unmounted.** The legend
+  is the whole press at `text-label-lg`, plus or minus at its end. A form posts a field it cannot
+  see, so a collapsed axis keeps the choice already on it; unmounting would clear the filter the
+  moment a reader tidied the panel. **jsdom loads no CSS, so the hiding itself is a browser
+  check**; what a test pins is `aria-expanded` and that a collapsed field still posts. Measured:
+  six 36px rows 4px apart, the whole block 381px, no scrolling on a 390x844 phone.
+- **Which fields are open lives in `FilterFields`, not in each one**, because one press in the
+  Filter heading sets them all: it reads "Expand all" until every field is open and "Close all"
+  after. `Field` is controlled, so the press and a field's own legend write the same state.
+- **A field opens on arrival only where something is picked.** `appliedAxes` is the one place that
+  says which axes hold something back, which the trigger counts and each field reads its own flag
+  from, so what is applied is never hidden behind a plus.
+- **A field is pills, a strip or a dropdown, by how many answers it has.** `Field`'s `layout` names
+  which: status, priority and overdue are pills; category and tag are **strips**, since a household
+  with twenty categories would stack five rows deep and push Apply off a phone; sort and assignee
+  are `FilterSelect`, our listbox rather than the platform's, posting through a hidden input. The
+  assignee is a `block`, since a full-width control collapses inside a flex row. **Overdue is its
+  own field, not a priority**, which is the three levels alone.
+- **A pill that names a label wears that label's colour, and a category its icon.** `label-pill`
+  tints it from the stored hex and **deepens the same colour when the input inside it is checked**,
+  so the strip reads as colours whether or not one is picked and no pill is ever filled with a hex
+  the text would disappear into. One utility rather than a second behind `has-[:checked]:`, which
+  would set the same two properties and leave the stylesheet's order to settle it. `LabelMark`
+  draws the icon, falling back to the dot for a tag and for an icon name the set does not hold, so
+  a pill never loses its mark. **A tag's dot waits for the pick**, which `markOn` is the flag for:
+  the pill already wears the colour, so the dot confirms the one that is on rather than repeating
+  on all of them. A category keeps its icon drawn throughout, that being what names it. The same
+  pill is the task form's category row, and the task's own tag chips carry the dot too.
+- **A strip takes the wheel and a drag, not just its scrollbar**, which is 6px at the foot of a
+  panel. `Strip` translates a vertical wheel sideways through a listener of its own, React's
+  `onWheel` being passive and unable to stop the panel scrolling too, and hands the wheel back at
+  either end so a reader is never stuck on it. A drag is **a mouse only**, a finger already
+  scrolling it, and it swallows the click it ends with: the press would otherwise tick the pill it
+  started on. Five pixels of slack, so a press with a twitch in it is still a press.
+- **Each section's name carries a rule under it**, so Sort and Filter read as two blocks rather
+  than one list with two labels in it, with the expand press at the right-hand end of Filter's.
+- **The assignee dropdown offers the reader once, and `who=me` is what it posts.** Anyone and
+  Unassigned come first, then a rule, then `Me (their name)` and everybody else: a second row under
+  the reader's own name was the same board twice. The row keeps `me` rather than their membership
+  uid, which is what makes a filtered board a link anybody can open as themselves, and `whoValue`
+  folds a URL naming their own uid onto that row, since a typed URL may say either and they mean one
+  board. The rule is a `divider` flag on the row below it, drawn as decoration rather than a
+  `separator`, since a listbox may own nothing but options.
+- **`WhoChoice` and `LabelChoice` are declared once**, in `tasks/filter/filter.types`. Four copies
+  had drifted: the page's `LabelChoice` carried no `color`, so every tag swatch in the filter was
+  drawing the default instead of the tag's own.
+- **`min-w-0` on the fieldset is load-bearing.** A fieldset defaults to `min-width: min-content`,
+  so it grows past the panel rather than letting a strip scroll inside it. Measured.
+- **Only the fields scroll; the footer is pinned.** `overflow-y-auto` on a box makes its `overflow-x`
+  auto as well, which let the fields box swallow the scroll the strips wanted, so it says
+  `overflow-x-hidden` too. Apply is outside that box, or it falls below the fold on a short screen.
+- **The panel's pills are 36px, under the app's 44px floor**, deliberately: six fields of them at
+  full height scroll before a phone can reach Apply. Everything on the bar itself stays 44. **The
+  task form's own choices are the same 36px**, so a pill in the panel and a pill in the filter
+  measure alike, and its footer presses and the panel's close stay 44. **The priority track's
+  chosen segment wears that priority's own tone**, not the brand fill, so the form shows what the
+  board will say.
+- **The search replaces the URL; it never submits its form.** `requestSubmit()` on a GET form is a
+  document navigation, so every keystroke reloaded the page and the arriving document put its own
+  older `q` back in the box. The submit is cancelled and `router.replace` runs instead, which is
+  what the group list's search does. The form and its hidden fields stay, for a browser with no
+  JavaScript.
+- **A pill in a strip is `relative`.** Its checkbox is `sr-only`, so absolutely positioned, and
+  with no containing block of its own it escapes the strip's overflow and widens the whole page.
+  Measured: 85px of horizontal page scroll at 1280.
+- **The layout is a cookie, not the URL.** `tasklean_view` holds `list` or `cards`, because it is
+  the reader's own preference and should follow them to the next group where a filter should not.
+  Only an action may write a cookie, so the pills are a form with two submit buttons carrying the
+  value, which also makes them work with no JavaScript.
+- **A row is a grid of four columns and two lines, and the same tree draws both shapes.** The due
+  date leads, then the status pill, the name and the rest of its pills, then the assignee and the
+  menu; the repeat and the
+  photo proof go on the line below. The date, the assignee and the menu **span both lines and are
+  centred** down them, the date answering for the whole task rather than for its upper line. On a
+  phone the pills drop under the name, the assignee is its avatar alone, the menu's column is not
+  drawn at all and the marks ride at the end of the pills. Measured at 360, 390, 768 and 1280:
+  nothing scrolls sideways.
+- **A task due today shows the hour instead of the date, where somebody typed one.** Today's date
+  is the one thing a reader already knows, so the row's column reads `19:00` and the bubble says
+  which day. A task saved as a day alone is stored as 23:59, which `dueFields` is the one place
+  that reads back as no time at all, so the board and the form cannot disagree about whether a task
+  has one.
+- **The date is digits in a fixed slot, and the slot is kept on a task with no date**, so every
+  name down a board starts on one line. It is the name's own size at `text-body-lg-strong`, so the
+  date leads the row, and **it keeps the foreground colour whatever it says**: the tone
+  `dueDigits` carries is drawn as a 2px rule under the digits instead, `bg-destructive` for overdue
+  and `bg-warning` for due soon, with nothing at all under an ordinary date. The wording is in the
+  bubble and in the text a reader hears, not in the colour. The digits read `11/3`, with the year
+  only where it is not the one being read in.
+- **The marks are written once and placed twice**, since no one container is both the line under
+  the name and the end of the row of pills. One copy is `sm:hidden` and icon-only, the other
+  `hidden sm:flex` with the words; a hidden copy is out of the accessible tree, so neither is read
+  twice.
+- **A row's own menu views, edits and deletes, and every reader has one.** View is the row's own
+  link, so the menu is never empty; Edit and Delete are drawn for the author or an admin alone.
+  Edit carries `?edit=1`, since the editor is the panel's state and a row cannot reach it; Delete
+  asks in the panel it opened and reports a refusal there rather than taking the board. Nothing
+  navigates on a success: the action revalidates the board and the row goes away with it.
+- **The menu hangs under whatever opened it**: the three dots where they are drawn, and the row
+  itself on a phone, where the hold was, the wrapper being positioned from `sm` only so the row is
+  what the panel resolves against below it. **It flips above that where the screen has no room
+  underneath**, measured off the wrapper as it opens, since a row near the foot of the page
+  otherwise puts its panel under the group bar, which is fixed there up to `lg`. **The wrapper is
+  raised to `z-30` while it is open**: the next row's menu is positioned at the same level and
+  later in the document, so at `z-10` it painted over the panel. **The press wears the hover's own
+  fill while the menu is open**, a hover not surviving the press that opened it and never having
+  been there on a touch screen.
+- **On a phone the menu is a long press on the row, and the three dots are not drawn.** A control
+  per row costs width a phone has not got, and nothing is lost to anybody who cannot hold a finger
+  down: the open task carries Edit and Delete of its own. `useLongPress` is touch and pen only, a
+  mouse having the dots and meaning to select, gives up on a finger that moves and **swallows the
+  click it ends in**, which would otherwise open the task over the menu. The row is `select-none`
+  below `sm` for the same press.
+- **The row is a client component for those two things alone.** `RowPress` holds the disclosure and
+  the handlers and takes the cells as `children`, so everything in a row is still rendered on the
+  server.
+- **The row's link is stretched over the whole row with `after:inset-0`**, which is what lets the
+  menu be a real button beside it rather than a control nested in an anchor. The row carries the
+  focus ring for it with `has-[a:focus-visible]:`, and the menu sits above it on `z-10`.
+- **An unassigned task is drawn exactly like an assigned one**, down to the circle: `Avatar` falls
+  back to a person where it is given no name and no picture, so a column of assignees reads as one
+  column rather than as two kinds of thing.
+- **Every pill says what kind of thing it is, on hover**, in the open task as well as on a row.
+  `Tooltip` names the axis over the category, the status, the priority and the assignee, where the
+  date and the marks put their own wording there instead, the digits and the icons not carrying it.
+  The chip keeps the `sr-only` text it already had, the bubble being `aria-hidden`. **The open
+  task's three hang below their row**, being the first row of a box that scrolls, which clips
+  whatever sits above it.
+- **A card is the photo, or the category's colour where there is none**, so a grid of tasks
+  nobody has photographed still reads as a grid. The colour sits under the picture rather than
+  beside it, so a dead upload falls back with no handler and one request. **It clips nothing**, a
+  bubble being an absolute child, so the photo rounds its own top corners. The picture is `h-36`
+  on a phone and `h-48` from `sm`, where a card is the face of the board rather than a strip. **The
+  name is `text-title-lg`**, a step the scale grew between DESIGN.md's `headline-sm` and
+  `headline-md`, and **the wash over it is as long as the picture lets it be**: `pt-space-3xl` is
+  the gradient's own length, three stops from solid under the name to gone at the top, since a
+  short one reads as an edge rather than as a fade. The body pays `py-space-sm` against the sides'
+  `space-md`, so the height under the picture is its three lines rather than its padding.
+- **A card reads in four bands: the picture, its facts, its pills, who has it.** On the picture sit
+  the status at the top left, the two presses at the top right and the name at the foot of it; then
+  the line that reads straight off it, the due date in words beside the repeat with the photo mark
+  at its far end;
+  then the priority and the category; then the assignee and the estimate, one at each end of the
+  foot. **One pill on the picture, and the status is the one**, where the rest have room for their
+  words below it. The status, the name and the body all keep the same `space-md` gutter, so the
+  card has one edge rather than three, and the foot is `items-end`, which puts the estimate on the
+  assignee chip's own base rather than against the middle of its circle. Every pill names its axis
+  on hover, as a row's do.
+- **A card dates a task in words, with no pill around it.** `dueSpelled` is `dueDigits`'s twin for
+  a line that has the width: `longDate` in `time/day` spells the month out and adds the year only
+  outside the one being read in, and `DUE_WORDS` tones the words where a row's pill tones a fill.
+  **The nearest two days are named rather than dated**, as they are on a row, so it reads `Today`
+  or `Tomorrow`, with the hour beside the word where there is one and the date itself behind it in
+  the bubble; a task already late keeps its date, which is how late it is. Where the words are the
+  whole date already, the bubble names the axis instead, unless there is a time they do not say. **The colour is the glance, never the whole message**: the state is in
+  the bubble and in an `sr-only` word before the date, so "Overdue 21 November" and "Due Today" are
+  what a reader who cannot see the red hears. It sits beside the repeat and the photo mark, which
+  already read as icon plus words.
+- **A card's bubbles hang from an edge, never centred.** A transformed box still counts towards the
+  scrollable overflow, so a centred bubble on a pill near the right-hand column widened the whole
+  page: the left-hand pills are `above-start`, the estimate `above-end` and the status `below`,
+  being the first thing on the card. `TaskMarks` takes a `place` for the same reason.
+- **Edit and the dots are one control in two halves, and the menu then holds View and Delete.**
+  `CARD_ACTIONS` is the shell, a bordered rectangle over the picture with `CARD_DIVIDER` down the
+  middle, and `CARD_ACTION` is a half: 32px, under the app's 44px floor as the filter panel's pills
+  are, measuring 73 by 36 together. **The shell cannot clip**, the menu's panel hanging out of it,
+  so its own `p-0.5` is what keeps a half's hover fill inside its corners. `CARD_FILL` is written
+  whole both ways, a resting half and an open one both setting a background.
+  The pair **fades in under a mouse and stays drawn for a finger**, which has no hover to reveal it
+  with, and an open menu holds it there (`has-[[aria-expanded=true]]`) so its panel is never left
+  hanging off nothing.
+- **`CardMenu` is the card's own menu, not the row's wearing another look.** It owns its
+  disclosure, which `RowPress` holds for a row, so the card itself stays a Server Component, and it
+  offers View and Delete alone, Edit being the half beside it. It is the one of the two menus with a
+  test of its own, holding the delete and the gate rather than inheriting the row's. The two are
+  drawn in different places and will drift, and the lane board to come opens this one, so the
+  panel's paint is written twice on purpose.
+- **What the two menus do is shared; what they look like is not.** `useMenuPresses` holds the
+  question that is up, the archive, the delete and the claim, and `MenuQuestion` draws whichever
+  question that is, where `MenuRows` and `CardRows` stay a file each: a row offers Edit and a card
+  has it as a press of its own. The behaviour was written out twice and stayed identical only by
+  hand, which is the half worth sharing.
+- **The name is the card's link, stretched over the whole of it with `after:inset-0`**, which is
+  what lets the menu be a real button over the picture rather than a control nested in an anchor.
+  The card carries the focus ring for it with `has-[a:focus-visible]:`, and the menu sits above the
+  stretched link on its own `z-10`, as a row's does.
+- **The name is read off the card's own colour rising out of the picture.** `SCRIM` is a gradient
+  `from-card` under `text-foreground`, so it is dark words over a pale wash in one scheme and pale
+  words over a dark one in the other, with no second palette to keep in step.
+- **A card's controls are drawn at every width.** A card has no long press to reach the menu with,
+  so neither half can be a desktop control, and the shell's own fill is what keeps them legible
+  over a photo.
+- **A flex column stretches its children**, so a pill inside a card needs a row of its own or it
+  spans the card. Measured.
+- **Who may change a task is a third permission model.** `canEdit` on the backend is the author or
+  a group admin, where every member may view, complete, skip and claim. `canEditTask` reads it from
+  `createdBy.memberUid` against `myMemberUid`, and it is UX: each press still handles its own 403.
+- **A due date is named rather than dated for the nearest days**, and `overdue` is the backend's own
+  verdict against its clock rather than one worked out again here. The whole board is measured
+  against one instant passed down from the page, so every row agrees and the browser hydrates to
+  what the server drew.
+- **A named day carries what it is not saying in brackets.** `Overdue (21 Nov, 19:00)` and `Due
+  tomorrow (22 Nov, 19:00)`, where a dated one appends instead: `Due 28 Nov, 19:00`. Today needs no
+  date in its own brackets, the word being the day. The panel's pill is the one place a due date is
+  drawn with no bubble to put the rest in, so "Overdue" alone never said when, and `dueLabel` is
+  the one place all four are worded: the row's bubble and the card's are the same string.
+- **Seven reads at the most, run together and reported separately.** The board, the roster, the two
+  label lists, and the open task with its first page of rounds and the round `?round=` names. Only
+  the board's own failure costs the reader anything they came for; a failed roster or label read
+  costs a filter menu. The rows carry their own tags and assignee, so the category list is the only
+  one a row needs. **A 404 on what `?task=` or `?round=` named is that uid, not the group**, so
+  those three reads have their own catch: `isGroupUnavailable` answers for 403 and 404 alike, and
+  sharing the group's one bounced a stale link out of the group altogether.
+
+### The share
+
+- **One read answers the whole page.** `GET /api/groups/{uid}/task-stats` carries every active
+  member, a former one who worked in the window, and the totals, so the percentages, the places and
+  the titles are worked out from those rows and nothing costs a second call.
+- **The window is a token, not a pair of dates.** `?range=week|last-week|month|all` resolves against
+  the reader's own today, so a link still means this week next week. A range of the reader's own is
+  the exception and carries `?from=&to=` as calendar days, either end able to stand alone because
+  the endpoint opens the other. The default week is the bare path, so where a reader lands and what
+  the track points at are one URL.
+- **The default is written out rather than left off.** Sending neither end asks for the current
+  **UTC** week, which is a different week for most of the world, so `statsWindow` always resolves
+  one. A week runs Monday to Sunday and a month to its last day: nothing is recorded ahead, so a
+  ceiling in the future costs nothing and the words stay true all week.
+- **Both ends carry an offset**, this endpoint binding `OffsetDateTime` where most of ours take UTC
+  with no marker, so `statsQuery` sends `toApiOffsetDate(dayStart(...))` and **`dateTo` is
+  exclusive**, as the trail's range is. A pair reading backwards is dropped rather than sent: the
+  endpoint answers it with a 400 carrying no code.
+- **`?by=` is the second axis, and it governs every ranking on the page.** The rows arrive busiest
+  by minutes and that order is kept until the reader asks for rounds, which sorts a copy with the
+  backend's own order as the tie-break, so the sort is still deterministic. The podium follows it
+  too: one leader on the card and another in the rows below would be a bug nobody could unsee. The
+  default is minutes and it is left off the URL, and each control keeps the other's value, so a
+  window pressed while reading by rounds stays by rounds.
+- **Equal figures take equal places**, `=1`, `=1`, `3`. **A former member is not placed at all**:
+  they sit in a block at the foot of the list with their figures, since a place is about who is
+  keeping the household going now. The window's totals still include their work, so the visible
+  percentages add to less than a hundred wherever somebody has left, which that block is what
+  explains, and **the fair share is counted over the members who are still here**.
+- **The trend wears the way it went.** `TrendChip` marks it with a drifting arrow, up, down or a
+  bar for no change, beside the sentence that already says which. A rise is the one coloured chip on
+  the page; a fall is grey.
+- **The trend is the first thing given up.** The window before is a second read run in parallel and
+  allowed to fail on its own, and it is offered only where the words can honestly name what it is
+  measured against: last week, the week before, and for a month **the same stretch of the month
+  before**, since four days of December against the whole of November would read as a collapse. A
+  rise is coloured and a fall is not.
+- **A title needs a number behind it**, so the two averages need a second round, Quick draw is
+  withheld where one person would hold it and Marathon both, and nobody at zero gets one. A row with
+  rounds and no minutes reads as "9 rounds, no time recorded", never as 0%. `titleFor` is the one
+  place a member's own title is found, which the podium's footer and a row's chip both read.
+- **The page is three cards, a list and a quiet strip.** Time recorded and rounds done are plain
+  cards, each with its mark in the corner and a footer under a rule holding the average and the
+  trend; **the podium takes the third, brand-filled**, which is the one place the brand colour is
+  spent on this screen. The three go across only from `xl`: at `lg` the rail leaves each card 232px,
+  so below that the podium takes the width of two and no card is ever under 290px. The titles are
+  the page's footnotes rather than its figures, so they are a quieter block at the end.
+- **Every podium step wears the same 40px picture** inside that card, and the crown and the taller
+  block say who won; two steps drop the grid to two columns. The steps are drawn in rank order and
+  placed by CSS, so a reader hears first, second, third while the eye sees the winner in the middle.
+  A step shows the **first name** alone, a column being 84px at the narrowest, with the whole name
+  and the place in its own `sr-only` line. One worker alone draws a single 64px leader instead,
+  which is the `md` avatar size's only caller.
+- **The window is one control in two shapes, and the days are the way into your own.** From `sm` the
+  four presets are a segmented track, the same shape the board's layout picker runs on; below it
+  they collapse to one dropdown, four 32px segments measuring some 340px and a phone not having it
+  once the shell's gutter is paid. **Every control here is that 32px**, under the app's 44px floor
+  as the board's pager is: they pick what the figures are read over rather than doing anything to
+  the household, so the track, the days pill and the figure toggle read as chrome by the heading.
+  Above
+  both sits a pill naming the days the window actually covers, which is the one thing a preset's
+  name does not say, and **that pill is the custom window's own trigger**: a calendar and the dates
+  are one press rather than a fifth segment. Both panels hang off the **control column** rather than
+  off the pill, a 288px box anchored to a 90px pill running off a phone.
+- **Everything but opening a panel works with no JavaScript.** Every preset and both figures are
+  links, so the server decides what is current, and the custom window is a GET form posting two
+  days to the page's own path. The figure rides along as a hidden field: a GET form posts only what
+  it holds, so without it a window of your own would quietly put the page back to minutes.
+
+### Labels
+
+- **A category is the household's filing system; a tag is a member's label.** A task has one
+  category and up to five tags, a category is referenced by `categoryUid` and a tag **by name**, and
+  a category cannot be deleted while tasks are filed under it where a tag can be deleted whenever.
+- **The permissions split per control, not per screen.** Both lists are everybody's. A category is
+  wholly an admin's. A tag is added and recoloured by any member and renamed or removed only by an
+  admin, and **the backend splits that one PUT by field**: the body is refused when a non-admin
+  sent a different name, compared exactly, so changing only the case is still a rename. A member's
+  save therefore reposts the stored name as a hidden field.
+- **A control the reader will never have is not drawn**, where one that is merely unbuilt stays a
+  disabled button. **Only a member is told why**: an admin is drawn every press there is, so a line
+  listing them says nothing, which is why `note` is optional and passed for a member alone.
+- **The add press shares the title's line and wears the brand colour.** It is the thing each section
+  is for, so it is the filled pill rather than the quiet one, on the `h2`'s own row at every width
+  with the description running the full width below it.
+- **Both PUTs replace the whole label**, so a save carries the colour and the icon it already holds.
+- **A deleted name stays taken.** Creating it again revives the original row, with its id, its
+  colour and the tasks still filed under it. Renaming onto that name is refused instead, since only
+  a create revives. **Nothing in the response says which happened**, so the screen cannot call it
+  restored rather than created, and a 409 on a create can therefore only be a live label.
+- **The taken-name refusal is one sentence, and says nothing about deleted labels.** A create
+  refused that way collided with a label the reader can see, and a rename never revives anything.
+- **A label's colour is data, not a token.** `labels/palette` holds the hex codes because the value
+  is stored on the label and has to outlive any change to the design. How it is painted is
+  `label-tint` in `globals.css`, which reads `--label-color` off an inline style and mixes it into
+  the background: 16% in light and 26% in dark, where the same percentage reads as no colour.
+  `label-pill` is the same recipe for a label that is a choice, deepened to 38% and 52% once the
+  input inside it is checked. `labelTint` is the one place the value and its fallback are written.
+- **The list reads first and the fields appear on a press.** The press sits at the top right of the
+  section's heading and opens the form at the **top of the card**, so a household with forty labels
+  scrolls to neither. It takes the same label as the form's own submit and is drawn only while the
+  form is closed, so one label never names two controls. `LabelSection` owns that state, and builds
+  the two forms itself, because the press and the form sit in its two halves and a Server Component
+  cannot hand a client form its `onCancel`. **Nothing on this screen works without JavaScript**:
+  revealing the form, a row that swaps into an editor and the confirm step are all client state, the
+  same standing the roster's presses already have.
+- **A colour and an icon are one circle each, showing the choice and opening the rest.**
+  `SwatchSelect` is built on `LocaleSelect`'s mechanics rather than `useDisclosure`, because it
+  posts a value: focus stays on the button, `aria-activedescendant` names the active cell, the panel
+  cancels `mousedown` so a press is not preceded by the blur that closes it, Enter and Space cancel
+  the default, and the grid has a fixed five columns so up and down can move by a row.
+- **A name field is capped at `sm:max-w-xs`.** A name is 100 characters at most, so a field spanning
+  a desktop card is far wider than anything typed into it.
 
 ### The group shell
 
@@ -681,6 +1640,9 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 
 ### Images and uploads
 
+- **`TASK_PHOTO` is signed against the group, not the task**, so unlike a group's own picture one
+  can be attached while the task is still being created. **`COMPLETION_PHOTO` is signed against
+  the task**, proof of one round being no use against another, and by then the task exists.
 - **An uploaded picture is addressed by uid and painted as a background.** The bucket is private, so
   `photoUid` is an upload rather than a URL and `uploads/image-src` turns any uid into
   `/api/image/{uid}`, whatever the picture is of. A group's is a square with its first letter where a
@@ -693,6 +1655,10 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   `next/image`: the optimizer allows that host and is worth having, where our own route is behind the
   session and may legitimately 404. `isRenderable` and `next.config.ts`'s `remotePatterns` therefore
   guard only the URL half.
+- **The picker is a bordered block, and the border is the drop target.** It is dashed at all times
+  and only its colour changes, a border appearing on a drag having shifted everything inside it:
+  the form's own edge colour at rest, the brand's over a dragged file. The dashes are what say the
+  block takes a file.
 - **The picker previews the shape the picture will be saved in.** `ImagePicker` takes a `shape`,
   square for a group and `circle` for a person, so what is chosen is seen as it will be drawn. Each
   shape names its own radius in `previewBox`, since two radius utilities in one class list resolve in
@@ -724,6 +1690,8 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 
 - **No em or en dashes.** Not in UI copy, not in comments, not in docs. Older files get swept as
   they are touched.
+- **A task is a task, everywhere.** Copy, comments and both documents say task, never chore, so
+  the screens, the API, the column and the URL all carry the one noun.
 - **Line endings are LF**, pinned by `.gitattributes`. A CRLF checkout fails `format:check` on every
   file and looks like a formatting problem.
 - **Run `/pre-commit` before committing**: gates, conventions, docs, message. It never commits.
@@ -980,12 +1948,36 @@ backend bugs. Reasoning in [the bible](PROJECT_BIBLE.md).
 - **A 2xx that breaks the contract throws `TypeError`.** A success carrying no token pair, no secret
   or no recovery codes is a value that is not the type we require, not a failure the backend
   reported. `Error` is kept for configuration that is wrong before any request is made.
-- **`uid` vs `id` is not interchangeable.** `User`, `Group`, `Task` and `GroupMember` are addressed
-  by string `uid`; everything else by numeric `id`. Payloads are flat, so foreign keys are ids, never
-  nested objects, except that a membership carries its `user` nested.
-- **`assignedToId` / `createdById` / `groupMemberId` are GroupMember ids, a third namespace.** Name
-  them `memberId`, never `userId`. Still numeric on the task and completion endpoints; the membership
-  routes take the membership's own `uid`.
+- **`uid` vs `id` is not interchangeable.** `User`, `Group`, `Task`, `GroupMember`, `Category`,
+  `Tag`, a task completion and a device are all addressed by string `uid`. **A notification is the
+  last one still addressed by a numeric `id`, and that is a backlog item rather than an
+  exception**: it is due the same treatment the rest have had. Payloads are flat, so foreign keys
+  are ids, never nested objects, except that a membership carries its `user` nested.
+- **A uid is opaque, whatever it looks like.** Every one issued is a UUID and the columns hold 100
+  or 500 characters, so nothing of ours parses one, sorts by one or derives anything from one, and
+  every uid becoming a path segment goes through `encodeURIComponent`. `uidRule` bounds one at
+  `UID_MAX_LENGTH`, which is a cap on a hidden field rather than a claim about the format.
+- **A device carries two identifiers and they are not interchangeable.** Its `uid` is the server's
+  own name for the row, which the three single-device routes take in the path; `X-Device-Id` is the
+  value Proxy mints into `tasklean_device` and every call carries in a header, which is what the
+  backend resolves `currentDevice` and the forwarded IP from. Swapping them creates a second device
+  row on the next sign-in, so the form field is `deviceUid` and nothing else is called `deviceId`.
+- **The three single-device routes answer 404 for a device that is not there**, whether the uid is
+  unknown, somebody else's or already removed: the lookup is scoped to the caller's own active
+  rows. Rename, sign out and remove therefore say nothing about a 404 and refresh the list instead,
+  `devices/refusals` being the one place that reads it. The row the press sat on goes with it, so
+  there is nowhere left to put a notice.
+- **A membership id is a third namespace, whatever it is called.** A field pointing at a
+  `GroupMember` is named `memberId` or `memberUid`, never `userId`: `assignedToUid`,
+  `defaultAssigneeUid` and the trail's `?ref=` all carry a membership's uid rather than the
+  account's. The task and completion endpoints answer with the membership nested as a
+  `MemberSummary`, so nothing of ours reads a bare numeric one any more.
+- **A task carries two members, and only one of them moves.** `assignedTo` is the round in hand
+  and `defaultAssignee` is whose task it is; a finished round, skipped or missed alike, puts
+  `assignedTo` back to `defaultAssignee`, and a create with an owner and no assignee starts the
+  first round with the owner. A write names them `assignedToUid` and `defaultAssigneeUid`, both
+  membership uids. `PUT /api/tasks/{uid}/assignee` moves the round alone and **has no caller
+  yet**: the form's whole-state PUT already does it.
 - **A person carries a `photoUid` or a `photoUrl`, never both, and the uid is ours.** `photoUid` is
   an upload read through `/api/image/{uid}`; `photoUrl` is only what Google provisioned the account
   with, and clearing ours makes it reappear. Both fields ride on `/users/me`, `/users/{uid}`, every
@@ -1010,12 +2002,22 @@ backend bugs. Reasoning in [the bible](PROJECT_BIBLE.md).
   the already-a-member refusal on join, which is a different thing with the same status.
 - **List endpoints need a scope parameter**: `?groupId=`, `?userId=`, `?taskId=`. Missing one is a
   `400`, not an empty list. **The group and membership routes are the exception**, carrying their
-  scope in the path, though tasks, categories, tags and audit logs still take `?groupId=`.
-- **No pagination exists, and only the group list filters, sorts and searches.** `GET
-  /api/groups/mine` takes `q`, a repeatable `role` and a `sort`, and refuses a value it does not know
-  with a `400` rather than falling back, so a query is normalised before it is sent. Every other
-  resource is filtered and sorted on the client, with the predicates in one place per resource. **The
-  search cap is a shared constant**: `QUERY_MAX_LENGTH` is the backend's `FieldLimits.SEARCH_TEXT`.
+  scope in the path, as do a group's categories, tags and share
+  (`GET /api/groups/{uid}/categories`, `/tags`, `/task-stats`), though tasks and audit logs still
+  take `?groupId=`. **A write to a label carries no
+  group at all**: it addresses one by its own uid, and a create names the group in the body.
+- **No pagination exists, and only some lists filter, sort and search.** `GET /api/groups/mine`
+  takes `q`, a repeatable `role` and a `sort`, the board takes the whole filter, and a group's tags
+  and task names take a `q`. Each refuses a value it does not know with a `400` rather than falling
+  back, so a query is normalised before it is sent. Everything else is filtered and sorted on the
+  client, with the predicates in one place per resource. **The search cap is a shared constant**:
+  `QUERY_MAX_LENGTH` is the backend's `FieldLimits.SEARCH_TEXT`.
+- **A list answering with what is deleted says so per row, and only where it was asked.** A group's
+  categories and tags take `status=ACTIVE | DELETED | ALL`, defaulting to the live ones, and
+  `GET /api/groups/{uid}/task-names` always reaches both and marks each with `isActive`. **An empty
+  `status=` is a 400**, binding to null server side, so the parameter is left off rather than sent
+  blank. Only the trail's pickers ask for anything but the live ones: a screen that files a task
+  under a label must not offer one that is gone.
 - **Types are hand-written per feature** from `openapi.json`. We do not generate a client.
 
 ## Tests

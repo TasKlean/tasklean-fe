@@ -5,7 +5,7 @@
  * today is.
  */
 
-import { dayKey, shiftDays } from "@/lib/time/day/day";
+import { dayKey, dayName, shiftDays } from "@/lib/time/day/day";
 
 // One range the dropdown offers, as the two calendar days the URL carries.
 // Both empty is the whole trail.
@@ -16,16 +16,6 @@ export type DateChoice = {
 };
 
 export const ANY_TIME = "Any time";
-
-/** Names one day without a zone, because a calendar day has none. */
-function dayName(key: string): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone: "UTC",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(new Date(`${key}T00:00:00Z`));
-}
 
 /**
  * Builds the ranges the dropdown offers.

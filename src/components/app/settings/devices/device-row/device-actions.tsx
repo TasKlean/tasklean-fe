@@ -7,7 +7,7 @@ import { Loader2, LogOut, Trash2 } from "lucide-react";
 import { BUTTON, SPINNER } from "@/components/app/settings/devices/device-row/device-row.styles";
 
 type DeviceActionsProps = {
-  id: number;
+  uid: string;
   label: string;
   active: boolean;
   signOut: (formData: FormData) => void;
@@ -18,7 +18,7 @@ type DeviceActionsProps = {
 
 /** Renders the two things that can be done to a device. */
 export function DeviceActions({
-  id,
+  uid,
   label,
   active,
   signOut,
@@ -30,7 +30,7 @@ export function DeviceActions({
     <>
       {active ? (
         <form action={signOut}>
-          <input type="hidden" name="deviceId" value={id} />
+          <input type="hidden" name="deviceUid" value={uid} />
           <button
             type="submit"
             disabled={busy}
