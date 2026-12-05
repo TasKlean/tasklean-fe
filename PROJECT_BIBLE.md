@@ -1309,33 +1309,40 @@ previous account's theme. The API stays the authority; the cookie is a cache.
 device left the other painting the old scheme while its own settings form showed the new value: the
 form reads the API, the paint reads the cookie, and nothing reconciled them. Three fixes were on the
 table. The root layout could read the API whenever there is a session, which is exact and puts a
-blocking call in front of the first paint of every page, the thing the cookie exists to avoid. The
-appearance page could spot the mismatch and repaint from the browser, which costs no requests and
-fixes one screen while every other page stays wrong. Proxy could re-read, which is what it now
-does: it is already the one place on the navigation path that can both call the backend and write a
-cookie.
+blocking call in front of the first paint of every page, the thing the cookie exists to avoid. Proxy
+could re-read, being the one place on the navigation path that can both call the backend and write a
+cookie. Or the browser could spot the mismatch after the paint and correct it.
 
-**The check has no trust window, and the first attempt at one was the bug all over again.** A marker
-cookie held for five minutes looked like an obvious saving, until `writeTheme` set it at sign-in:
-the blind window then covered exactly the five minutes after signing in on a second device, which
-is the only moment anyone compares two devices. That version shipped and the reported symptom did
-not move. So Proxy re-reads on every request that ends in a document, the only kind whose render can
-repaint `<html>`. An RSC payload replaces a subtree and leaves the document's attributes alone, so
-it is skipped, and that is where the saving actually lives: prefetches and soft navigations are the
-frequent traffic and they read nothing. What is left is one small `GET` per hard page load.
+**Proxy re-read it for a time, and the cost turned out to be the whole page.** That version had no
+trust window, deliberately: a marker cookie held for five minutes was tried first and `writeTheme`
+set it at sign-in, so the blind window covered exactly the five minutes after signing in on a second
+device, which is the only moment anyone compares two devices. It shipped and the reported symptom did
+not move. What replaced it read on every request ending in a document and was correct, but the read
+is `await`ed before `NextResponse.next()`, so **every hard page load paid one serial API call before
+Next began rendering at all.** Measured on staging, that is around 150ms in front of everything, plus
+one more request against a 0.1 CPU backend, and it sat above all the work done to stop layouts
+blocking their own children. The scheme was right on arrival and the page was late.
 
-`sec-fetch-dest` is the signal, and it has to be, because **Next's own `RSC` header does not reach
-Proxy.** Measured against a running build: a request carrying `RSC: 1` and nothing else was treated
-as a document, while `sec-fetch-dest: empty` was skipped correctly. Every browser sends
-`sec-fetch-dest`, and an RSC payload is a `fetch`, so it reports `empty`.
+**So the check moved after the paint, and the browser corrects it.** `ThemeProbe` sits in the
+signed-in shell and calls `syncThemeAction`, which reads `/api/user-settings`, compares it against
+the cookie and answers with the theme only where the two disagree. The probe then writes
+`data-theme` on `<html>` directly. The frequency is unchanged, since the probe mounts once per
+document exactly as Proxy read once per document, and a soft navigation does not remount the shell.
+What changed is that none of it is in front of the render.
 
-**The fresh theme goes onto the request, not only the response.** A cookie set on a response is
-invisible to the render that response carries, so writing only there would paint the old scheme one
-more time, which on a hard refresh looks exactly like the original bug. `request.cookies.set()`
-rewrites the request's own `cookie` header and `NextResponse.next({ request })` forwards it.
-Verified against a running production build: a request arriving with a stale `tasklean_theme=LIGHT`
-came back with `data-theme="dark"` in that same response. A failed read keeps the cached colour,
-since an outage should cost a stale scheme and never a navigation.
+**The price is a flash, and it is paid only when the theme actually changed elsewhere.** On the
+common path the action answers null and nothing moves. On the rare path the reader sees the old
+scheme for one round trip and then the right one. The old arrangement paid 150ms on **every** load to
+prevent a flash that can only happen after a change on another device, which is the trade that was
+got backwards. A failed read still keeps the cached colour, so an outage costs a stale scheme and
+never a navigation.
+
+**The attribute is written from the browser because nothing else can reach it.** `data-theme` sits on
+`<html>`, above every route, and neither a Server Action's re-render nor an RSC payload touches a
+document's own attributes. `paintTheme` is therefore shared rather than duplicated: the appearance
+form already repainted this way while waiting for its own save, and the probe does the same thing for
+a change made somewhere else. `router.refresh()` would not do, for the same reason Proxy had to write
+onto the request rather than only the response.
 
 **The dark palette is still written once.** `globals.css` declares the condition as a
 `@custom-variant dark` with two branches, the OS preference unless `data-theme="light"` overrides

@@ -13,7 +13,7 @@ import {
   type AppearanceActionState,
   saveAppearanceAction,
 } from "@/app/(app)/app/settings/appearance/actions";
-import { paint } from "@/components/app/settings/appearance/appearance-form/paint";
+import { paintTheme } from "@/lib/preferences/theme-paint/theme-paint";
 import { ThemePreview } from "@/components/app/settings/appearance/theme-preview/theme-preview";
 import { FormNotice } from "@/components/common/form-notice";
 import { THEMES, type Theme } from "@/lib/preferences/preferences.types";
@@ -41,7 +41,7 @@ export function AppearanceForm({ theme }: Readonly<AppearanceFormProps>) {
   const chosen = state.error ? theme : (picked ?? theme);
 
   useEffect(() => {
-    if (state.error) paint(theme);
+    if (state.error) paintTheme(theme);
   }, [state.error, theme]);
 
   return (
@@ -67,7 +67,7 @@ export function AppearanceForm({ theme }: Readonly<AppearanceFormProps>) {
                   aria-pressed={active}
                   onClick={() => {
                     setPicked(option);
-                    paint(option);
+                    paintTheme(option);
                   }}
                   className={`p-space-sm gap-space-md sm:p-space-md sm:gap-space-xs focus-visible:ring-ring flex items-center rounded-xl border text-left transition-colors focus-visible:ring-2 focus-visible:outline-none sm:flex-col sm:items-stretch ${
                     active

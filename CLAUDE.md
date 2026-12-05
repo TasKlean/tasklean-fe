@@ -174,7 +174,8 @@ src/
     api/health/        the 200 Render polls; outside Proxy's matcher
     api/image/[uid]/   the bytes of one uploaded image, read from the private
                        bucket so no signed URL reaches the browser
-    (app)/             the signed-in shell: layout.tsx, actions.ts (logout)
+    (app)/             the signed-in shell: layout.tsx, actions/ (logout, and
+                       the theme check the probe calls after each paint)
       app/             everything behind the session
         page.tsx       every group the caller is in, split admin / joined
         groups/        new/ and join/ (page.tsx + actions/ each), and [uid]/:
@@ -243,6 +244,8 @@ src/
                        info-tip (that bubble beside a field's name, opened by a
                        press as well, for a screen with no hover),
                        zone-probe (the browser's own zone, into a cookie),
+                       theme-probe (the saved theme against the cached one,
+                       after the paint rather than in front of it),
                        label-chip (a category or tag, tinted from its own hex),
                        label-tint (that hex on its way into CSS, with the
                        fallback, for every control that wears one),
@@ -418,7 +421,9 @@ src/
     notifications/     settings.ts (GET, and a batch PUT answering with the
                        whole matrix), settings.types.ts
     preferences/       preferences.ts (/api/user-settings), theme-cookie.ts,
-                       theme-attribute.ts (client-safe)
+                       theme-attribute.ts and theme-paint.ts (both client-safe:
+                       the value `<html>` carries, and writing it from the
+                       browser, which the picker and the probe both do)
     qr/                qr-code.ts (the encoder, server only) + types
     stats/             stats.ts (the one read), stats.types.ts,
                        window/ (URL <-> days <-> the endpoint's instants, the
@@ -1838,12 +1843,15 @@ layout.
 - **Sign-in caches the theme as well as the avatar.** `startSession` reads `/api/user-settings` and
   writes `tasklean_theme`, always, so a browser never keeps painting the theme of whoever used it
   last. The API stays the authority.
-- **Proxy keeps that cache honest, so the theme follows the account across devices.** Every request
-  ending in a document render re-reads `/api/user-settings` and writes the theme onto the **request**
-  as well as the response, so the render in flight paints the new scheme. There is no trust window:
-  one was tried and it swallowed the case the cache exists for. An RSC payload is skipped because it
-  cannot repaint `<html>`, told apart by `sec-fetch-dest` since Next's own `RSC` header never reaches
-  Proxy. A failed read keeps the cached colour.
+- **The browser keeps that cache honest, after the paint rather than before it.** `ThemeProbe` sits
+  in the signed-in shell and calls `syncThemeAction`, which reads `/api/user-settings`, compares it
+  against the cookie and answers with the theme **only where they disagree**; the probe then writes
+  `data-theme` on `<html>` itself, since no re-render of a route below it can. Proxy used to re-read
+  on every document request, which put one serial API call in front of the render of every hard page
+  load. The frequency is the same, the shell mounting once per document, but a scheme changed on
+  another device is now corrected a round trip late instead of being right on arrival. A failed read
+  keeps the cached colour. **No trust window**: one was tried and it swallowed the case the cache
+  exists for.
 - **The reader's zone is a cookie the browser writes, `tasklean_tz`.** Nothing on the server knows a
   zone: no API field holds one and no request header carries one. `ZoneProbe` sits in the signed-in
   layout, writes the cookie when it differs from the one there and refreshes once, so a first document

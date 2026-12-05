@@ -30,12 +30,6 @@ import {
   sealSession,
   unsealSession,
 } from "@/lib/auth/session/session";
-import { fetchPreferences } from "@/lib/preferences/preferences";
-import type { Theme } from "@/lib/preferences/preferences.types";
-import {
-  THEME_COOKIE_NAME,
-  THEME_COOKIE_OPTIONS,
-} from "@/lib/preferences/theme-cookie/theme-cookie";
 
 export const config = {
   // `/api` excluded: Route Handlers must answer 401, not redirect to HTML.
@@ -129,21 +123,6 @@ function dropSpentCredentials(request: NextRequest, response: NextResponse): Nex
 }
 
 /**
- * Reports whether this request ends in a document render, the only kind that
- * can repaint `<html>`.
- *
- * An RSC payload replaces a subtree and leaves the document's own attributes
- * where they are, so reading the theme for one would spend a call on nothing.
- * Next's own `RSC` header never reaches Proxy, so `sec-fetch-dest` is the
- * signal: every browser sends it and an RSC fetch reports `empty`. A client
- * that sends none at all is treated as a document.
- */
-function paintsDocument(request: NextRequest): boolean {
-  const destination = request.headers.get("sec-fetch-dest");
-  return destination === null || destination === "document";
-}
-
-/**
  * Builds the device headers for a call Proxy makes on this request's behalf.
  *
  * Proxy cannot use `deviceHeaders()`, which reads `next/headers`, so it reads
@@ -158,47 +137,19 @@ function deviceHeadersFor(request: NextRequest, deviceId: string): DeviceHeaders
 }
 
 /**
- * Reads the saved theme for the theme cache.
+ * Builds the pass-through response for a path a visitor may stay on.
  *
- * @returns The saved theme, or null when the read failed, which must cost a
- * colour and never a navigation.
- */
-async function freshTheme(accessToken: string, device: DeviceHeaders): Promise<Theme | null> {
-  try {
-    return (await fetchPreferences(accessToken, device)).theme;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Builds the pass-through response for a path a visitor may stay on, and
- * re-reads the cached theme whenever a document is about to be painted.
- *
- * The fresh theme goes onto the request as well as the response, or this very
- * render still paints from the cookie the browser sent and the new scheme
- * arrives a navigation late.
+ * Nothing here calls the API. The theme cache used to be re-read at this point,
+ * which put one call in front of the render of every hard page load; `ThemeProbe`
+ * checks it after the paint instead.
  *
  * @returns One carrying a nonce where a Google widget needs one, and a plain
  * one everywhere else, dropping whatever nonce was left behind.
  */
-async function passThrough(
-  request: NextRequest,
-  accessToken: string,
-  deviceId: string,
-): Promise<NextResponse> {
-  const theme = paintsDocument(request)
-    ? await freshTheme(accessToken, deviceHeadersFor(request, deviceId))
-    : null;
-  if (theme) request.cookies.set(THEME_COOKIE_NAME, theme);
-
-  const response = matches(GOOGLE_PATHS, request.nextUrl.pathname)
+async function passThrough(request: NextRequest): Promise<NextResponse> {
+  return matches(GOOGLE_PATHS, request.nextUrl.pathname)
     ? await withGoogleNonce(request)
     : dropSpentCredentials(request, NextResponse.next({ request }));
-
-  if (theme) response.cookies.set(THEME_COOKIE_NAME, theme, THEME_COOKIE_OPTIONS);
-
-  return response;
 }
 
 /**
@@ -262,7 +213,7 @@ async function route(
   }
 
   if (!accessTokenExpiresWithin(session.accessToken)) {
-    return passThrough(request, session.accessToken, deviceId);
+    return passThrough(request);
   }
 
   try {
@@ -278,7 +229,7 @@ async function route(
       name: refreshed.name || session.name,
     };
 
-    const response = await passThrough(request, refreshed.accessToken, deviceId);
+    const response = await passThrough(request);
     // Writing this back is not optional: the backend has already revoked the
     // old refresh token, so losing the new one ends the session.
     response.cookies.set(SESSION_COOKIE_NAME, await sealSession(rotated), SESSION_COOKIE_OPTIONS);
