@@ -100,7 +100,7 @@ describe("createTaskAction", () => {
 
     expect(sent).toMatchObject({ groupUid: "g1", name: "Bins", priority: "HIGH" });
     expect(state).toEqual({ error: null, savedUid: "t9" });
-    expect(revalidatePath).toHaveBeenCalledWith(BOARD, "layout");
+    expect(revalidatePath).toHaveBeenCalledWith(BOARD);
   });
 
   it("sends nothing for a task with no name, and echoes what was typed", async () => {
@@ -169,7 +169,7 @@ describe("deleteTaskAction", () => {
     );
 
     expect(await deleteTaskAction("g1", "t1")).toEqual({ error: null });
-    expect(revalidatePath).toHaveBeenCalledWith(BOARD, "layout");
+    expect(revalidatePath).toHaveBeenCalledWith(BOARD);
   });
 
   it("reports a task that is somebody else's to change", async () => {
@@ -263,7 +263,7 @@ describe("archiveTaskAction", () => {
     );
 
     expect(await archiveTaskAction("g1", "t1")).toEqual(PRESS);
-    expect(revalidatePath).toHaveBeenCalledWith(BOARD, "layout");
+    expect(revalidatePath).toHaveBeenCalledWith(BOARD);
   });
 });
 
@@ -306,7 +306,7 @@ describe("undoRoundAction", () => {
     );
 
     expect(await undoRoundAction("g1", "c1")).toEqual(PRESS);
-    expect(revalidatePath).toHaveBeenCalledWith(BOARD, "layout");
+    expect(revalidatePath).toHaveBeenCalledWith(BOARD);
   });
 
   it("refuses anything but the newest round in the backend's own words", async () => {

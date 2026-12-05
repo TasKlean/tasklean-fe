@@ -3023,6 +3023,13 @@ the panel revalidated the board, redrew the facts and left the list exactly as i
 round just added. A key off the total remounts it, which also resets the Load more position, and
 that is correct: the list it had is a page older than the task.
 
+**The board's writes revalidate the page, not the layout.** A task write changes nothing outside the
+board: the rail counts members, and no group screen draws a task count at all. Layout scope would
+discard the cached render of every nested group route, a dozen of them, and have the router refetch
+whichever had links on screen, all for a press that moved one row. The membership and label writes
+keep layout scope for the opposite reason: a role change moves the rail's own count and a label
+write moves the lists the board's filter offers.
+
 **Whose task it is decides whether the press is alive, and an admin is no exception.** The endpoint
 refuses a round from anybody but the assignee, whatever their role, so this is a third question
 beside "may they edit it" and "is there a round left": `assignedElsewhere` answers it and the press
