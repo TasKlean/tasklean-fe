@@ -1,0 +1,227 @@
+/**
+ * Everything a board draws, once its reads have landed. A component of its own
+ * so the page can hand back the column and a standing-in board at once and let
+ * this stream in behind a boundary, rather than holding the screen blank until
+ * the last of seven reads answers.
+ */
+
+import { loadGroup } from "@/app/(app)/app/groups/[uid]/group.helpers";
+import {
+  categoryChoices,
+  loadBoard,
+  openTaskFacts,
+} from "@/app/(app)/app/groups/[uid]/page.helpers";
+import { BoardBar } from "@/components/app/group/board/board-bar/board-bar";
+import { TaskList } from "@/components/app/group/board/task-list/task-list";
+import { TaskPager } from "@/components/app/group/board/task-pager/task-pager";
+import { RoundPanel } from "@/components/app/group/board/task-panel/round-panel/round-panel";
+import { TaskPanel } from "@/components/app/group/board/task-panel/task-panel";
+import { HistoryList } from "@/components/app/group/board/task-panel/task-view/history/history-list";
+import { TaskView } from "@/components/app/group/board/task-panel/task-view/task-view";
+import { bylineLabel } from "@/components/app/group/board/task-panel/task-view/task-view.helpers";
+import { LoadError } from "@/components/common/load-error";
+import { loadRoundPageAction } from "@/app/(app)/app/groups/[uid]/actions/actions";
+import { canRecordRound } from "@/lib/tasks/completions/completions.helpers";
+import {
+  boardHref,
+  EDIT_TASK,
+  editTaskHref,
+  narrowsBoard,
+  NEW_TASK,
+  openTaskHref,
+  roundRef,
+  taskQuery,
+  UNDONE_ROUND,
+  undoneHref,
+} from "@/lib/tasks/filter/filter";
+import type { TaskSearchParams } from "@/lib/tasks/filter/filter.types";
+import { canArchiveTask, canClaimTask, canUndoRound } from "@/lib/tasks/permissions/permissions";
+import type { BoardView } from "@/lib/tasks/view/view.types";
+import { taskValues } from "@/lib/tasks/write/write";
+import { dayKey } from "@/lib/time/day/day";
+
+type BoardContentProps = {
+  uid: string;
+  // The URL's own parameters, read here rather than in the page: everything
+  // they decide is drawn inside this boundary.
+  asked: TaskSearchParams;
+  view: BoardView;
+  timeZone: string;
+};
+
+/** Takes the first value of a search param that may have arrived repeated. */
+function one(value: string | string[] | undefined): string {
+  return (Array.isArray(value) ? value[0] : value) ?? "";
+}
+
+/** Renders the bar, the rows, the pager and whichever panel the URL opened. */
+export async function BoardContent({ uid, asked, view, timeZone }: Readonly<BoardContentProps>) {
+  // Started, not awaited: the reads below need nothing from it but the board's
+  // own `who=me`, so awaiting here would queue all seven behind one call.
+  const groupRead = loadGroup(uid);
+
+  const query = taskQuery(asked);
+  const path = `/app/groups/${uid}`;
+
+  const asking = one(asked.task);
+  const askedRound = roundRef(one(asked.round));
+
+  // Nothing to read for a task being created, which has no uid yet.
+  const { board, failure, members, categories, tags, open, history, round } = await loadBoard(
+    uid,
+    query,
+    groupRead,
+    asking === NEW_TASK ? "" : asking,
+    askedRound,
+  );
+
+  const { group } = await groupRead;
+
+  // `ShellFailure` reports a group that would not load, in this screen's own
+  // column, so there is nothing left for the board to say about one.
+  if (!group) return null;
+
+  const myMemberUid = group.myMemberUid ?? null;
+
+  // One instant for the whole board, so every row agrees about what "today"
+  // means and the browser hydrates to what the server drew.
+  const now = new Date();
+  const items = board.items ?? [];
+  const closeHref = boardHref(path, query, { page: query.page });
+  const taskHref = open?.uid ? openTaskHref(path, query, open.uid) : closeHref;
+  const undoneAt = undoneHref(taskHref);
+  const { editable, heldBy, doneFor, skippable, newestUid, undoable } = openTaskFacts(
+    open,
+    history,
+    myMemberUid,
+    group.myRole,
+    now,
+    timeZone,
+  );
+
+  // Only where the task is the reader's to change: the panel would otherwise
+  // open a form on a task every save of which the backend refuses.
+  const startEditing = editable && one(asked.edit) === EDIT_TASK;
+
+  // A round taken back reports itself here rather than from the press, which
+  // has navigated by the time the line is read.
+  const undone = one(asked.undone) === UNDONE_ROUND;
+
+  const creating = asking === NEW_TASK;
+  const labels = categoryChoices(categories);
+
+  return (
+    <>
+      <BoardBar
+        path={path}
+        query={query}
+        view={view}
+        members={members}
+        categories={labels}
+        tags={tags}
+        totalTasks={failure ? null : (board.totalTasks ?? null)}
+      />
+
+      {failure ? (
+        <LoadError title="The board would not load" message={failure} />
+      ) : (
+        <>
+          {/* A container, so the cards count their columns off the width the
+              board has rather than the window's. */}
+          <div className="gap-space-md @container flex flex-col">
+            <TaskList
+              tasks={items}
+              categories={categories}
+              view={view}
+              narrowed={narrowsBoard(query)}
+              path={path}
+              hrefFor={(taskUid) => openTaskHref(path, query, taskUid)}
+              editHrefFor={(taskUid) => editTaskHref(path, query, taskUid)}
+              groupUid={uid}
+              myMemberUid={myMemberUid}
+              myRole={group.myRole}
+              now={now}
+              timeZone={timeZone}
+            />
+
+            <TaskPager
+              path={path}
+              query={query}
+              totalPages={board.totalPages ?? 1}
+              totalTasks={board.totalTasks ?? 0}
+            />
+          </div>
+
+          {open && round ? (
+            <RoundPanel
+              round={round}
+              label={open.name ?? "Task details"}
+              backHref={taskHref}
+              groupUid={uid}
+              canUndo={canUndoRound(open, round, newestUid, myMemberUid, group.myRole)}
+              undoneHref={undoneAt}
+              now={now}
+              timeZone={timeZone}
+            />
+          ) : null}
+
+          {(open && !round) || creating ? (
+            <TaskPanel
+              view={
+                open ? (
+                  <TaskView
+                    task={open}
+                    category={categories.find((held) => held.uid === open.categoryUid)}
+                    groupUid={uid}
+                    canClaim={canClaimTask(open)}
+                    now={now}
+                    timeZone={timeZone}
+                    history={
+                      history && open.uid ? (
+                        <HistoryList
+                          // Keyed on the count, so a round recorded just now remounts
+                          // it: the pages are state, and a revalidation misses them.
+                          key={history.total}
+                          loadMore={loadRoundPageAction.bind(null, open.uid)}
+                          first={history}
+                          taskHref={taskHref}
+                          groupUid={uid}
+                          canUndoNewest={undoable}
+                          undoneHref={undoneAt}
+                          now={now}
+                          timeZone={timeZone}
+                        />
+                      ) : null
+                    }
+                  />
+                ) : null
+              }
+              label={open?.name ?? "Task details"}
+              creating={creating}
+              startEditing={startEditing}
+              groupUid={uid}
+              taskUid={open?.uid}
+              values={taskValues(open ?? null, timeZone)}
+              photoUid={open?.photoUid ?? null}
+              categories={labels}
+              tags={tags}
+              members={members}
+              today={dayKey(now, timeZone)}
+              byline={bylineLabel(open ?? null, now, timeZone)}
+              canEdit={editable}
+              canComplete={open ? canRecordRound(open) : true}
+              heldBy={heldBy}
+              doneFor={doneFor}
+              canSkip={skippable}
+              canArchive={open ? canArchiveTask(open, myMemberUid, group.myRole) : false}
+              undone={undone}
+              path={path}
+              query={query}
+              closeHref={closeHref}
+            />
+          ) : null}
+        </>
+      )}
+    </>
+  );
+}

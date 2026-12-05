@@ -179,7 +179,9 @@ src/
         page.tsx       every group the caller is in, split admin / joined
         groups/        new/ and join/ (page.tsx + actions/ each), and [uid]/:
                        layout.tsx (the rail), page.tsx (the board a group opens
-                       on) + page.helpers.ts (its seven reads, and what the
+                       on, which reads no API at all: it hands back the column
+                       and a standing-in board and streams the rest)
+                       + page.helpers.ts (its seven reads, and what the
                        open task's panel is drawn from),
                        actions/ (the one press, the layout cookie),
                        group.helpers.ts (the shared read)
@@ -315,6 +317,11 @@ src/
                        .styles, .labels (what each field is for, in one line
                        each), .helpers (the stretches both the field and the
                        editor read, and the picture a save posts))),
+                       board-content (everything a board draws once its reads
+                       have landed, behind the page's own boundary),
+                       board-skeleton/ (what stands in meanwhile: board-skeleton
+                       picks the shape off the view cookie, then bar-skeleton,
+                       row-skeleton and card-skeleton, over one .styles),
                        board-bar (+ view-picker (one pill on a
                        track of two, at every width, + view.labels),
                        task-search, filter-panel (+ filter-fields: sort, then
@@ -1483,6 +1490,20 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   date in its own brackets, the word being the day. The panel's pill is the one place a due date is
   drawn with no bubble to put the rest in, so "Overdue" alone never said when, and `dueLabel` is
   the one place all four are worded: the row's bubble and the card's are the same string.
+- **The page reads nothing over the network, so the board paints before its rows exist.** It awaits
+  the route's own parameters and the two cookies, none of which costs a request, then hands back the
+  column with `BoardContent` inside a `Suspense`. `BoardSkeleton` stands in, picking rows or cards
+  off the same view cookie the column is drawn from, and each placeholder wears the real geometry
+  (`ROW` and its five column constants, the card's own two picture heights) rather than a copy of
+  it. **The placeholder is `aria-hidden`**: the list semantics are there to inherit the real grid,
+  and six empty rows announce as six empty rows.
+- **The boundary is deliberately unkeyed, so nothing a reader presses blanks the board.** A filter
+  press, a page turn and opening a task are all transitions, which keep the content already on
+  screen; keying it on the query or on `?task=` would swap a board the reader is using for a
+  placeholder. The skeleton is for a cold arrival alone.
+- **There is no `loading.tsx`, on purpose.** One at `[uid]/` wraps every nested group route, so the
+  board's placeholder would have stood in for Stats, Labels and the overview as well. A boundary
+  inside the page buys the same instant paint and keeps the geometry the board's own.
 - **Seven reads at the most, run together and reported separately, and none of them waits on the
   group.** `loadBoard` takes the group as a promise rather than a membership uid, and only `?who=me`
   resolves one out of it, so a default board is read while the group still is. The board, the roster, the two

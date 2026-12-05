@@ -119,6 +119,35 @@ spoken, so the two can never both appear. A reader sees what they saw before; th
 it is different, and the ten `if (!group) return null` branches are now load-bearing rather than
 merely defensive.
 
+**A page that reads nothing paints at once, so the board streams behind a boundary.** Removing the
+layouts' awaits left the board's own seven reads as the last thing holding the screen blank, around
+250 to 1000ms on staging. The page now awaits only the route's parameters and the two cookies, none
+of which costs a request, and hands back the column with `BoardContent` inside a `Suspense`. The
+reads did not change and nor did their number; what changed is that the reader sees the shell, the
+column and a board-shaped placeholder while they run.
+
+**The placeholders wear the real geometry rather than a copy of it.** `RowSkeleton` imports `ROW`
+and its five column constants and `CardSkeleton` the card's own two picture heights, so a real row
+lands where its placeholder stood and nothing on the board moves as the rows arrive. A guessed
+height is how the first rail skeleton came out 128px too tall on a phone, which no jsdom test could
+have caught. The skeleton follows the view cookie for the same reason the column does: what stands
+in should be the shape that is coming.
+
+**There is no `loading.tsx`, and the boundary is unkeyed.** A `loading.tsx` at `[uid]/` wraps every
+nested group route, so a board placeholder would have stood in for Stats, Labels and the overview
+too; a boundary inside the page buys the same first paint and keeps the geometry where it belongs.
+The cost is that the page segment is no longer prefetched on hover, which on 0.1 CPU is as likely a
+saving as a loss. Leaving the boundary unkeyed is what keeps a board on screen through a filter
+press, a page turn and opening a task, all of which are transitions: React shows a fallback on mount
+or on a key change, so keying it on the query would swap a board the reader is reading for a
+placeholder.
+
+**One boundary, not three.** Splitting the bar, the list and the panel would mean breaking
+`loadBoard` into seven promises handed out one subset per boundary, and would buy about 100ms, the
+gap between the roster landing and the board landing. It also makes an unawaited rejecting promise
+possible, where one `Promise.all` cannot leave one behind. Worth revisiting only if that gap is
+measured and matters.
+
 **Only `?who=me` makes the board wait for the group.** `taskApiQuery` reads the reader's own
 membership uid for that one filter and for nothing else, so `loadBoard` takes the group as a promise
 and `readBoard` awaits it only in that case. The roster, both label lists, the open task, its
