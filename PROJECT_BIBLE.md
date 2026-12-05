@@ -148,6 +148,23 @@ gap between the roster landing and the board landing. It also makes an unawaited
 possible, where one `Promise.all` cannot leave one behind. Worth revisiting only if that gap is
 measured and matters.
 
+**A memoised read still costs a wave if you await it.** Every group screen called `loadGroup(uid)`
+before starting its own reads, and the comment above two of them said this was free because
+`getGroup` is `cache()`d and the shell had already read it. That is true about requests and false
+about time: the shell starts the read and does not finish it, so awaiting it first put each screen's
+own reads a full round trip behind, around 150ms on staging for nothing. Labels, Stats and Members
+now run `Promise.all([loadGroup(uid), ...])`; the trail hands the promise to `loadTrail`, which
+awaits it only for `?actor=`, since that is the one axis needing the reader's role.
+
+**The ten `if (!group) return null` branches are load-bearing, and two were missing.** The claim that
+let the shell draw its failure beside the children rather than in place of them was that every
+section renders nothing without a group. `overview/activity` and `overview/members` did not: both
+read `group?.myRole` and carried on, so a group failing with anything other than a 403 or a dead
+session would have drawn the shell's notice and the screen's own, two messages where there was one.
+Both guard now. Two static settings screens read no group at all and so cannot guard; they draw
+their sections beside the notice, which is wrong-looking rather than wrong, and making them await a
+read they do not need was judged the worse trade.
+
 **Only `?who=me` makes the board wait for the group.** `taskApiQuery` reads the reader's own
 membership uid for that one filter and for nothing else, so `loadBoard` takes the group as a promise
 and `readBoard` awaits it only in that case. The roster, both label lists, the open task, its

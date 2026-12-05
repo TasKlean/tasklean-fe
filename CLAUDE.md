@@ -189,7 +189,8 @@ src/
           labels/      the household's categories and tags, with page.helpers.ts
                        for the two reads and actions/ for all six presses
           overview/    page.tsx redirects to information/; members/ is the
-                       roster, with actions/ for a role change, a removal and
+                       roster, with page.helpers.ts for the one read, actions/
+                       for a role change, a removal and
                        the leave that is the same call; activity/ is the trail,
                        with actions/ for the page after a cursor and the search
                        in its task picker, and page.helpers.ts for the reads:
@@ -648,6 +649,16 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   is the whole point. **The cost is that a layout can no longer swap its children for an error**,
   since deciding that would mean awaiting: a group that will not load is reported beside the section
   by `ShellFailure` rather than in place of it.
+- **A screen does not await the group before starting its own reads either.** The shell starts the
+  group read and `getGroup` is `cache()`d, so a page awaiting it costs no second request, but it
+  still costs a whole wave: the read is in flight, not finished. Labels, Stats and Members run
+  `Promise.all([loadGroup(uid), ...])`, since the labels, the share and the roster need nothing from
+  it. The trail is the one with a real dependency, and it is conditional, so `loadTrail` takes the
+  group as a promise and awaits it **only for `?actor=`**, exactly as `loadBoard` does for `?who=me`.
+- **Every screen inside a group guards on the group, and that guard is load-bearing.** Since the
+  shell draws its failure beside the children rather than in place of them, a page that renders
+  anyway puts its own failure notice next to the shell's. `if (!group) return null` is what stops
+  that, not defensiveness.
 - **A read two renders in one request both need is wrapped in `cache()`.** `getMyGroups` and
   `getGroup` are, because `request()` sends `cache: "no-store"` so fetch will not dedupe them. React
   memoises per request, so the second caller gets the first one's promise and a failure reaches both.
@@ -859,6 +870,9 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   normalised before it is sent**: the endpoint answers a member naming anybody but themselves with a
   403 carrying no code, which `isGroupUnavailable` cannot tell from the group being gone, so
   `allowedActor` clears it and `loadTrail`'s bounce is gated on the filter holding no actor.
+  **It runs inside `loadTrail`, not in the page**, so the feed can be read while the group is still
+  in flight: only an actor filter needs the role, and `loadTrail` answers with the filter it
+  actually sent, which is what the pills and links are drawn from.
 - **The range is calendar days in the URL and instants on the wire.** `?from=&to=` carries
   `YYYY-MM-DD`, which `auditFilterQuery` turns into `dateFrom` and `dateTo` using the reader's zone,
   passed in like every other zone-aware call. **`dateTo` is exclusive**, so the ceiling is sent as

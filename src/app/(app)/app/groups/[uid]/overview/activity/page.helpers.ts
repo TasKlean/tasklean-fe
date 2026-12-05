@@ -9,6 +9,7 @@
  */
 
 import { redirect } from "next/navigation";
+import type { LoadedGroup } from "@/app/(app)/app/groups/[uid]/group.helpers";
 import { isApiError } from "@/lib/api/errors";
 import { isSessionExpiredError } from "@/lib/api/server/server";
 import { getGroupActivity } from "@/lib/audit/audit";
@@ -20,9 +21,10 @@ import type {
   MemberChoice,
 } from "@/lib/audit/audit.types";
 import { nameKey } from "@/lib/audit/entity/entity";
-import { ENTITY_FOR_TYPE, auditFilterQuery } from "@/lib/audit/filter/filter";
+import { ENTITY_FOR_TYPE, allowedActor, auditFilterQuery } from "@/lib/audit/filter/filter";
 import type { AuditFilter } from "@/lib/audit/filter/filter.types";
 import { listGroupMembers } from "@/lib/groups/members/members";
+import { isGroupAdmin } from "@/lib/groups/role/role";
 import { getCategories } from "@/lib/labels/categories/categories";
 import { getTags } from "@/lib/labels/tags/tags";
 import { GROUP_UNAVAILABLE_PATH, isGroupUnavailable } from "@/lib/groups/unavailable/unavailable";
@@ -57,6 +59,9 @@ export type TrailView = {
   subjects: TrailSubjects;
   // The line shown in the feed's place, null where it loaded.
   failure: string | null;
+  // The filter actually sent, which is what the screen must draw: a member
+  // naming somebody else as an actor has that axis cleared.
+  filter: AuditFilter;
 };
 
 const EMPTY_PAGE: AuditPage = { entries: [], nextCursor: null, total: 0 };
@@ -264,19 +269,31 @@ export function subjectName(
  * Reads the first page of a trail, with the roster its rows read by.
  *
  * @param groupUid The group in the route.
- * @param filter The filter the URL carried, with an actor the reader may not
- * ask for already cleared.
+ * @param asked The filter the URL carried, exactly as it arrived.
  * @param timeZone The reader's zone, which the range is read in.
- * @returns The page, what names its rows, and the line to show instead where
- * the feed was refused.
+ * @param groupRead The group, started by the shell and not yet awaited: only an
+ * actor filter needs the role, so every other feed is read while it is in
+ * flight.
+ * @param viewerUid The reader's own **user** uid, a member being allowed to ask
+ * for their own actions and nobody else's.
+ * @returns The page, what names its rows, the filter actually sent, and the
+ * line to show instead where the feed was refused.
  * @throws A redirect for a dead session or a group that is not the reader's,
  * and anything that is not an `ApiError`.
  */
 export async function loadTrail(
   groupUid: string,
-  filter: AuditFilter,
+  asked: AuditFilter,
   timeZone: string,
+  groupRead: Promise<LoadedGroup>,
+  viewerUid: string | null | undefined,
 ): Promise<TrailView> {
+  // Only an actor filter needs the role, so every other feed is read while the
+  // group still is: awaiting it for all of them cost this screen a whole wave.
+  const filter = asked.actor
+    ? allowedActor(asked, isGroupAdmin((await groupRead).group?.myRole), viewerUid)
+    : asked;
+
   try {
     // Read together: none answers anything about another, and serially the
     // names would add their own round trips to what the reader waits for. Only
@@ -292,6 +309,7 @@ export async function loadTrail(
       page,
       subjects: { ...subjects, names: { ...entryNames(page), ...subjects.names } },
       failure: null,
+      filter,
     };
   } catch (error) {
     if (isSessionExpiredError(error)) redirect("/login");
@@ -301,6 +319,6 @@ export async function loadTrail(
 
     if (!isApiError(error)) throw error;
 
-    return { page: EMPTY_PAGE, subjects: EMPTY_SUBJECTS, failure: error.message };
+    return { page: EMPTY_PAGE, subjects: EMPTY_SUBJECTS, failure: error.message, filter };
   }
 }

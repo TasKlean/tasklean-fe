@@ -17,6 +17,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
+import type { LoadedGroup } from "@/app/(app)/app/groups/[uid]/group.helpers";
 import {
   labelSubjects,
   loadTrail,
@@ -80,6 +81,10 @@ const DAN = {
 
 function filter(fields: Partial<AuditFilter> = {}): AuditFilter {
   return { type: null, ref: "", actor: "", from: "", to: "", ...fields };
+}
+
+function groupRead(myRole = "GROUP_ADMIN"): Promise<LoadedGroup> {
+  return Promise.resolve({ group: { uid: "g1", name: "Home", myRole }, failure: null });
 }
 
 const NAMES: AuditNames = {
@@ -345,7 +350,7 @@ describe("loadTrail", () => {
       ),
     );
 
-    const view = await loadTrail("g1", filter(), "UTC");
+    const view = await loadTrail("g1", filter(), "UTC", groupRead(), "u1");
 
     expect(view.failure).toBeNull();
     expect(view.subjects.names["GROUP_MEMBER:m2"]?.name).toBe("Dan Novak");
@@ -357,21 +362,70 @@ describe("loadTrail", () => {
   it("sends a reader whose session has gone back to the login screen", async () => {
     server.use(...quietReads(), trail(401, "Unauthorized"));
 
-    await expect(loadTrail("g1", filter(), "UTC")).rejects.toThrow("REDIRECT:/login");
+    await expect(loadTrail("g1", filter(), "UTC", groupRead(), "u1")).rejects.toThrow(
+      "REDIRECT:/login",
+    );
   });
 
   it("bounces a reader out of a group that is not theirs", async () => {
     server.use(...quietReads(), trail(403, "Forbidden"));
 
-    await expect(loadTrail("g1", filter(), "UTC")).rejects.toThrow("REDIRECT:/app?unavailable=1");
+    await expect(loadTrail("g1", filter(), "UTC", groupRead(), "u1")).rejects.toThrow(
+      "REDIRECT:/app?unavailable=1",
+    );
   });
 
   it("reports the refusal of an actor filter rather than bouncing on it", async () => {
     server.use(...quietReads(), trail(403, "Forbidden"));
 
-    const view = await loadTrail("g1", filter({ actor: "u2" }), "UTC");
+    const view = await loadTrail("g1", filter({ actor: "u2" }), "UTC", groupRead(), "u1");
 
     expect(view.failure).toBe("Forbidden");
     expect(view.page.entries).toEqual([]);
+  });
+
+  it("asks for the feed before the group has landed", async () => {
+    let asked = false;
+    server.use(
+      ...quietReads(),
+      http.get(`${BASE}/api/audit-logs/groups/g1`, () => {
+        asked = true;
+        return envelope({ items: [], nextCursor: null, total: 0 });
+      }),
+    );
+    const pending = new Promise<LoadedGroup>((resolve) => {
+      const tick = setInterval(() => {
+        if (!asked) return;
+        clearInterval(tick);
+        resolve({ group: { uid: "g1", name: "Home", myRole: "GROUP_ADMIN" }, failure: null });
+      }, 1);
+    });
+
+    const view = await loadTrail("g1", filter(), "UTC", pending, "u1");
+
+    expect(asked).toBe(true);
+    expect(view.failure).toBeNull();
+  });
+
+  it("clears an actor a member may not ask for, reading the role off the group", async () => {
+    let sent: string | null = null;
+    server.use(
+      ...quietReads(),
+      http.get(`${BASE}/api/audit-logs/groups/g1`, ({ request }) => {
+        sent = new URL(request.url).searchParams.get("actorUserUid");
+        return envelope({ items: [], nextCursor: null, total: 0 });
+      }),
+    );
+
+    const view = await loadTrail(
+      "g1",
+      filter({ actor: "u2" }),
+      "UTC",
+      groupRead("GROUP_MEMBER"),
+      "u1",
+    );
+
+    expect(sent).toBeNull();
+    expect(view.filter.actor).toBe("");
   });
 });
