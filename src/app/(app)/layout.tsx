@@ -28,7 +28,9 @@ async function groupsForSwitcher(): Promise<MyGroup[]> {
 /** Renders the signed-in chrome around a page. */
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const session = await getSession();
-  const groups = session ? await groupsForSwitcher() : [];
+  // Started rather than awaited: a layout that awaits blocks its own children,
+  // so this would hold every page's reads behind it. The header suspends on it.
+  const groups = session ? groupsForSwitcher() : Promise.resolve<MyGroup[]>([]);
 
   return (
     // A grid, not a flex column: under a flex column a page that centres itself

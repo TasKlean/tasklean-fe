@@ -264,7 +264,9 @@ src/
                        day-sections-toggle, activity-empty, date-menu/
                        (+ preset-list, custom-range))
     app/               signed-in components, one directory per screen
-      chrome/          app-header (+ header-bar), group-breadcrumb (+ crumb-pill),
+      chrome/          app-header (+ header-bar, header-groups: the switcher and
+                       the trail, which suspend on the one read they share),
+                       group-breadcrumb (+ crumb-pill),
                        group-switcher (+ open-group-uid), add-task-button
       groups/          group-card, group-section, group-filters (+ group-search,
                        show-menu, sort-menu, no-matches), add-group,
@@ -322,7 +324,11 @@ src/
       group/shell/     group-sidebar (+ group-summary, group-description),
                        group-bar (+ invite-control), group-nav (+ nav-sections,
                        nav-entry, item-tone, open-group-area),
-                       shell.styles (the column every section applies)
+                       shell-rail, shell-bar and shell-failure (the three places
+                       the group read lands, one boundary each), rail-skeleton
+                       (the rail's own place while it is out),
+                       shell.styles (the column every section applies, and the
+                       rail's frame, which the skeleton wears too)
       group/overview/  member-row (+ member-actions, confirm-remove), leave-group,
                        activity/ (what only a group's trail has: former-divider,
                        type-menu/ (+ kind-list, entity-list/ (the things of one
@@ -623,6 +629,13 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 
 ### Data and caching
 
+- **A layout starts its reads and never awaits them.** A layout that awaits cannot render its own
+  children until it finishes, so every page below it queues behind that call: the signed-in shell and
+  a group's shell cost two waves before a board read even began. Both now hand the promise to a
+  component inside a `Suspense`, and `{children}` sits outside every one of those boundaries, which
+  is the whole point. **The cost is that a layout can no longer swap its children for an error**,
+  since deciding that would mean awaiting: a group that will not load is reported beside the section
+  by `ShellFailure` rather than in place of it.
 - **A read two renders in one request both need is wrapped in `cache()`.** `getMyGroups` and
   `getGroup` are, because `request()` sends `cache: "no-store"` so fetch will not dedupe them. React
   memoises per request, so the second caller gets the first one's promise and a failure reaches both.
@@ -1470,7 +1483,9 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   date in its own brackets, the word being the day. The panel's pill is the one place a due date is
   drawn with no bubble to put the rest in, so "Overdue" alone never said when, and `dueLabel` is
   the one place all four are worded: the row's bubble and the card's are the same string.
-- **Seven reads at the most, run together and reported separately.** The board, the roster, the two
+- **Seven reads at the most, run together and reported separately, and none of them waits on the
+  group.** `loadBoard` takes the group as a promise rather than a membership uid, and only `?who=me`
+  resolves one out of it, so a default board is read while the group still is. The board, the roster, the two
   label lists, and the open task with its first page of rounds and the round `?round=` names. Only
   the board's own failure costs the reader anything they came for; a failed roster or label read
   costs a filter menu. The rows carry their own tags and assignee, so the category list is the only
@@ -1596,6 +1611,12 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 
 - **The header is as wide as the page under it.** `HeaderBar` reads the path: it spans the window on
   a group's own screens, and keeps `max-w-app` everywhere else.
+- **The group read lands in three places, each with its own boundary**: `ShellRail`, `ShellBar` and
+  `ShellFailure`. The first two render nothing where the group would not load and the third renders
+  the message and the way back, in the section's own column. Every section already draws nothing
+  without a group, so the failure and a section never both appear. `RailSkeleton` holds the rail's
+  frame, its opened width and its shape at each size, the strip on a phone included, so the section
+  beside it is laid out once.
 - **The signed-in shell is a grid, so a page can fill the height.** `(app)/layout.tsx` is
   `grid-cols-1 grid-rows-[auto_minmax(0,1fr)]`. Both halves are load-bearing: a flex column shrinks
   every centred page, and an implicit column takes the width of the widest thing on it.
@@ -1783,7 +1804,9 @@ layout.
   "Log in" and "Get started" for "Go to app".
 - **The signed-in chrome costs one group read per render, and a failed one costs only the
   switcher.** `(app)/layout.tsx` reads `/api/groups/mine` and catches everything, so an outage leaves
-  the header without a switcher rather than taking the page. `getMyGroups` is `cache()`d.
+  the header without a switcher rather than taking the page. `getMyGroups` is `cache()`d. **It is
+  started, never awaited**: `HeaderGroups` suspends on it behind a pill of the switcher's own height,
+  so the read costs the switcher a moment and costs the page nothing.
 - **The display name rides in the session cookie**, carried by every auth response including
   refresh, so the chrome can greet by name without an API call per page. Display only, and may be
   stale.

@@ -12,6 +12,7 @@
 import "server-only";
 
 import { redirect } from "next/navigation";
+import type { LoadedGroup } from "@/app/(app)/app/groups/[uid]/group.helpers";
 import { isApiError } from "@/lib/api/errors";
 import { isSessionExpiredError } from "@/lib/api/server/server";
 import { listGroupMembers } from "@/lib/groups/members/members";
@@ -104,12 +105,20 @@ async function named<Value>(read: () => Promise<Value>): Promise<Value | null> {
   }
 }
 
-/** Reads the board itself, which is the one failure worth reporting. */
+/**
+ * Reads the board itself, which is the one failure worth reporting.
+ *
+ * @param groupRead The group, still in flight. Only `who=me` resolves to a
+ * membership uid, so every other board starts this read without waiting on it.
+ */
 async function readBoard(
   groupUid: string,
   query: TaskQuery,
-  myMemberUid: string | null,
+  groupRead: Promise<LoadedGroup>,
 ): Promise<{ board: TaskBoard; failure: string | null }> {
+  const myMemberUid =
+    query.who.kind === "me" ? ((await groupRead).group?.myMemberUid ?? null) : null;
+
   try {
     return { board: await getBoard(groupUid, taskApiQuery(query, myMemberUid)), failure: null };
   } catch (error) {
@@ -177,7 +186,9 @@ function labelChoices(tags: Tag[]): LabelChoice[] {
  *
  * @param groupUid The group in the route.
  * @param query The board's query, already read out of the URL.
- * @param myMemberUid The reader's own membership, which `who=me` needs.
+ * @param groupRead The group, started by the layout and not yet awaited: the
+ * roster, the labels and the open task need nothing from it, so they are read
+ * while it is still in flight.
  * @param openUid The task `?task=` named, if any.
  * @param openRound The round `?round=` named, if any, read by uid because the
  * page it sits on may not be the one the list has loaded.
@@ -185,12 +196,12 @@ function labelChoices(tags: Tag[]): LabelChoice[] {
 export async function loadBoard(
   groupUid: string,
   query: TaskQuery,
-  myMemberUid: string | null,
+  groupRead: Promise<LoadedGroup>,
   openUid: string,
   openRound: string | null,
 ): Promise<LoadedBoard> {
   const [result, roster, categories, tags, open, history, round] = await Promise.all([
-    readBoard(groupUid, query, myMemberUid),
+    readBoard(groupUid, query, groupRead),
     quietly(() => listGroupMembers(groupUid, "ALL"), []),
     quietly(() => getCategories(groupUid), []),
     quietly(() => getTags(groupUid), []),
@@ -199,10 +210,13 @@ export async function loadBoard(
     openRound ? named(() => getCompletion(openRound)) : Promise.resolve(null),
   ]);
 
+  // Resolved already: every read above either awaited it or outlived it.
+  const { group } = await groupRead;
+
   return {
     board: result.board,
     failure: result.failure,
-    members: whoChoices(roster, myMemberUid),
+    members: whoChoices(roster, group?.myMemberUid ?? null),
     categories,
     tags: labelChoices(tags),
     open,

@@ -101,6 +101,30 @@ badge. Adding it when we meet that problem means its concepts land on something 
 **One hard rule**: never put per-user data in a shared server cache. Per-session caching on the
 client is fine; a group's task list in a shared cache leaks between households.
 
+**A layout starts its reads and never awaits them.** React renders a layout before its children, so
+a layout that awaits a call has to finish before any page below it reads anything of its own.
+Measured on staging, that cost a board three waves instead of one: the signed-in shell read
+`/groups/mine`, a group's shell then read the group, and only then did the board's own seven reads
+begin, roughly 150 + 150 + 500ms where one wave is 500. Both layouts now start the read, hand the
+promise to a component inside a `Suspense`, and keep `{children}` outside every boundary, which is
+what lets the page render at the same moment. The reads themselves did not change and neither did
+their count; only when they start.
+
+**The price is that a layout can no longer put an error in place of its children.** Deciding that
+means awaiting, which is the thing being removed, so a group that will not load is now reported
+beside the section rather than instead of it: `ShellFailure` draws the message and the way back in
+the section's own column, and the rail and the bottom bar draw nothing. It works because every one
+of the ten group sections already rendered nothing without a group, trusting the layout to have
+spoken, so the two can never both appear. A reader sees what they saw before; the mechanism behind
+it is different, and the ten `if (!group) return null` branches are now load-bearing rather than
+merely defensive.
+
+**Only `?who=me` makes the board wait for the group.** `taskApiQuery` reads the reader's own
+membership uid for that one filter and for nothing else, so `loadBoard` takes the group as a promise
+and `readBoard` awaits it only in that case. The roster, both label lists, the open task, its
+history and the round never touch it. A test resolves that promise only once the board has been
+asked for, so a read that went back to waiting would deadlock rather than quietly cost a wave again.
+
 ### API client
 
 `src/lib/api/client/client.ts` exposes a single `request<T>()`. The choices worth the reasoning:

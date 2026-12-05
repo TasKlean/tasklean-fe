@@ -73,27 +73,32 @@ export default async function GroupTasksPage({
   searchParams,
 }: PageProps<"/app/groups/[uid]">) {
   const { uid } = await params;
-  const { group } = await loadGroup(uid);
-
-  // The shell reports a group it could not load and renders no children, so
-  // there is nothing left for this screen to say about one.
-  if (!group) return null;
+  // Started, not awaited: the reads below need nothing from it but the board's
+  // own `who=me`, so awaiting here would queue all seven behind one call.
+  const groupRead = loadGroup(uid);
 
   const asked = (await searchParams) as TaskSearchParams;
   const query = taskQuery(asked);
   const path = `/app/groups/${uid}`;
-  const myMemberUid = group.myMemberUid ?? null;
 
   const asking = one(asked.task);
   const askedRound = roundRef(one(asked.round));
 
   const [loaded, timeZone, view] = await Promise.all([
     // Nothing to read for a task being created, which has no uid yet.
-    loadBoard(uid, query, myMemberUid, asking === NEW_TASK ? "" : asking, askedRound),
+    loadBoard(uid, query, groupRead, asking === NEW_TASK ? "" : asking, askedRound),
     readTimeZone(),
     readBoardView(),
   ]);
   const { board, failure, members, categories, tags, open, history, round } = loaded;
+
+  const { group } = await groupRead;
+
+  // `ShellFailure` reports a group that would not load, in this screen's own
+  // column, so there is nothing left for the board to say about one.
+  if (!group) return null;
+
+  const myMemberUid = group.myMemberUid ?? null;
 
   // One instant for the whole board, so every row agrees about what "today"
   // means and the browser hydrates to what the server drew.
