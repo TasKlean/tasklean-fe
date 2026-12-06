@@ -12,8 +12,20 @@ import { usePathname } from "next/navigation";
 import { NavEntry } from "@/components/app/group/shell/group-nav/nav-entry";
 import { navSections } from "@/components/app/group/shell/group-nav/nav-sections";
 
+// Everything the two rail states agree on, which is the strip's own shape:
+// there is no collapsing below `lg`, so both states speak at `lg` alone.
 const ITEM =
-  "text-label-lg gap-space-sm px-space-md flex min-h-11 shrink-0 items-center rounded-xl whitespace-nowrap transition-colors lg:w-full";
+  "text-label-lg gap-space-sm px-space-md flex min-h-11 shrink-0 items-center rounded-xl whitespace-nowrap transition-colors";
+
+// Open, an entry takes the rail's width.
+const WIDE = "lg:w-full";
+
+// Collapsed, it is the icon in a circle: 44px square, centred in the 48px the
+// rail leaves inside its padding. Every property the two states disagree about
+// is stated here rather than overridden, since `lg:w-full` beside a width of
+// its own resolves in the stylesheet and the class list has no say. At the
+// rail's full width the same fill came out 48 by 44, which reads as an oval.
+const NARROW = "lg:mx-auto lg:size-11 lg:justify-center lg:rounded-full lg:px-0";
 
 const BAND = "gap-space-xs shrink-0 items-center lg:flex-col lg:items-stretch";
 
@@ -43,7 +55,7 @@ function backLabel(collapsed: boolean): string {
 export function GroupNav({ uid, collapsed, admin }: Readonly<GroupNavProps>) {
   const pathname = usePathname();
   const away = collapsed ? "lg:hidden" : "";
-  const shape = `${ITEM} ${collapsed ? "lg:justify-center lg:px-0" : ""}`;
+  const shape = `${ITEM} ${collapsed ? NARROW : WIDE}`;
 
   return (
     <nav

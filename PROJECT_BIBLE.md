@@ -148,6 +148,18 @@ gap between the roster landing and the board landing. It also makes an unawaited
 possible, where one `Promise.all` cannot leave one behind. Worth revisiting only if that gap is
 measured and matters.
 
+**The unawaited rejecting promise arrived anyway, and `cache()` is what closed it.** Deleting a
+character from a uid in the address bar logged `unhandledRejection: Error: NEXT_REDIRECT` out of
+`loadGroup`. Nothing was broken on screen, the bounce still happened, and Node did not fall over
+because Next installs its own handler, but the cause is worth having written down: `loadGroup` is a
+plain async function, so the layout and the section under it each made a promise of their own, and a
+403 rejects both. The board is where the window was widest, holding its promise across `loadBoard`,
+which awaits it only for `?who=me`, and awaiting it itself after the board lands, so for the whole of
+that read a rejected promise had no handler. Wrapping `loadGroup` in `cache()` makes it one promise
+per request, which the shell awaits at once, so there is no second one to leave behind. Memoising the
+request was never the point here; memoising the promise is. **No test pins it**: React's `cache` does
+not memoise outside a render scope, so a Vitest assertion on it would pass against the bug.
+
 **A memoised read still costs a wave if you await it.** Every group screen called `loadGroup(uid)`
 before starting its own reads, and the comment above two of them said this was free because
 `getGroup` is `cache()`d and the shell had already read it. That is true about requests and false
@@ -1727,10 +1739,27 @@ would be a second place to forget. The trail filters out the way back, which is 
 affordance, and links everything else: every section a group has is built, so neither the rail nor
 the trail carries a way to draw one that is not.
 
+**A group has five areas, and the trail is why.** `openGroupArea` knew three, folding Stats and
+Labels into `tasks` because the rail lists all three in one Workspace band and needed no more. The
+trail does: on `/stats` the area crumb read "Tasks", naming the wrong screen, and the area dropdown
+could only ever offer the three the type held, so Labels and Stats were missing from it. The type now
+names all five and the dropdown offers all five, divided by a rule above Overview, which is where
+what a group is for stops and the group itself starts. The one thing that could not stay a comparison
+against `tasks` is the rail's own: `inArea` decided whether the group's card gives up its space, and
+with five areas it would have taken the card off Stats and Labels, which bring no menu to put there.
+It asks `areaHasSections` now, which is what it always meant.
+
 **A crumb is keyed by its level.** A group's own page is both the group and its tasks, so those two
 crumbs carry the same href, and React reported duplicate keys on every group landing page. The href
 was never unique by construction; the level is. The suite rendered that exact path and said nothing,
 because a duplicate key is a console warning, so a test now asserts the levels are distinct.
+
+**A row in a crumb's list is keyed by its href, and a group with no uid is not offered.** The rows
+were keyed on their label, which is a group's name, so two groups called the same thing, or two the
+backend sent no name for at all, were two rows with one key. The switcher beside it had never had the
+bug, keying on the uid. The href is the uid, which makes it unique by construction, and a group that
+arrived without one was building `/app/groups/` and colliding the same way, so it is dropped: a row
+that links nowhere is worse than a row that is absent.
 
 **The crumbs are 36px where the switcher is 44.** Four pills at the switcher's height read as a wall,
 and the trail is drawn at `lg` and up only, where every press is a mouse. The rows each crumb drops
@@ -2063,6 +2092,17 @@ where it is the arrow alone: a label there costs the sections their room, and th
 for on those screens, and a card plus a menu plus Administration pushed the sections down past
 anything a short window could show. The heading survives as `lg:sr-only`, so the page keeps the only
 `h1` it has. Below `lg` the card stays, because there it is the page's own header.
+
+**A collapsed rail has 48px, and nothing in it was built to that.** `lg:w-20` is 80px and the rail's
+own padding takes 32 of it, which three things ignored. The card kept its border and its 16px of
+padding, leaving 14px of content box for a 56px picture, so the picture overflowed its own card by
+42px and the rail by 8, and `lg:overflow-y-auto` makes `overflow-x` auto with it, so the rail could
+be scrolled sideways. The entries kept `lg:w-full`, which made each fill 48 by 44 at a 12px radius:
+read as a squashed oval rather than the circle a narrowed rail is supposed to be. Both are now 44px,
+the entries as `lg:size-11 lg:rounded-full` centred with `mx-auto` and the picture as `GroupAvatar`'s
+`rail` size, so the collapsed rail is one column of 44px marks with 2px either side. The card reuses
+the stripping an area already had, since a 48px rail has no more room for chrome than an area has for
+an empty box.
 
 **An empty card is what "too much space at the top" turned out to be.** Hiding the card meant
 `lg:p-0 lg:border-0 lg:bg-transparent` beside the `lg:p-space-md lg:border lg:bg-card` that paints

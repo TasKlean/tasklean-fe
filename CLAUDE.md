@@ -662,6 +662,11 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   shell draws its failure beside the children rather than in place of them, a page that renders
   anyway puts its own failure notice next to the shell's. `if (!group) return null` is what stops
   that, not defensiveness.
+- **A promise two renders both hold is wrapped in `cache()` too, not just the request behind it.**
+  `loadGroup` is, because the layout and the section under it each made one of their own: `getGroup`
+  spares them the second call, but a bounce here is a rejection, and the promise nobody had awaited
+  yet was reported as an unhandled one. The board is where it showed, holding the read across
+  `loadBoard` and awaiting it after.
 - **A read two renders in one request both need is wrapped in `cache()`.** `getMyGroups` and
   `getGroup` are, because `request()` sends `cache: "no-store"` so fetch will not dedupe them. React
   memoises per request, so the second caller gets the first one's promise and a failure reaches both.
@@ -1679,6 +1684,12 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 - **A collapsed rail is an `lg:` class, never a second tree.** A collapsed label is `lg:hidden`,
   which takes it out of the accessible name, so every entry carries an `aria-label` and the `h1`
   goes `lg:sr-only` rather than away.
+- **Everything in a collapsed rail is 44px, because 48px is all it has.** `lg:w-20` less the rail's
+  own padding leaves 48, so an entry is `lg:size-11 lg:rounded-full` centred rather than the rail's
+  full width, which made the fill 48 by 44 and read as an oval, and the card strips its paint so the
+  picture can be `GroupAvatar`'s `rail` size instead of the 56px that overflowed both. **Each state's
+  width, radius and padding are written once**, since two of either at one breakpoint resolve in the
+  stylesheet.
 - **A group's sections are two bands, and each behaves differently below `lg`.** Workspace is the
   daily work, Administration the group itself. Below `lg` Workspace is the strip above the section
   and Administration moves into the bottom bar's More menu, which the band itself says
@@ -1686,6 +1697,11 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 - **The rail's top band is the open area's own sections, headed by the way back.** `navSections`
   takes the path and the role. Only the open sub-section is marked, never the area, which is why
   both Administration entries point at a path that redirects.
+- **A group has five areas, and two of them hold sections.** `openGroupArea` names Tasks, Stats,
+  Labels, Overview or Group settings off the path, and `areaHasSections` is what the rail and the
+  trail ask rather than comparing against `tasks`: Stats and Labels sit in the Workspace band beside
+  Tasks and bring no menu of their own, so the card keeps its space on them and the trail stops at
+  three crumbs. Folded into `tasks`, as they once were, both read as "Tasks" in the breadcrumb.
 - **Inside an area the group's card gives up its space, at `lg` only**, keeping the `h1` as
   `lg:sr-only`. **The paint it drops is written in one place per state**, since `lg:p-0` beside
   `lg:p-space-md` resolves in the stylesheet.
@@ -1693,9 +1709,12 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   opens the list, and each half is a real element with its own name.
 - **The header carries a trail at `lg` and the pill alone below it.** Four crumbs at the deepest,
   each two halves like the pill and each dropping its own list. **A crumb wears no border until
-  hovered**, with a `/` between. Its sections come from `navSections`, so the trail cannot disagree
-  with the rail, and **a crumb is keyed by its level, never its href**, because a group's own page is
-  both the group and its tasks. `MY_GROUPS_LABEL` lives in `groups/labels`.
+  hovered**, with a `/` between. Its areas are all five, with a rule above Overview dividing what a
+  group is for from the group itself, and its sections come from `navSections`, so the trail cannot
+  disagree with the rail. **A crumb is keyed by its level, never its href**, because a group's own
+  page is both the group and its tasks, and **a row in a crumb's list is keyed by its href**, since
+  two groups may share a name and a group the backend named no uid for is left out rather than
+  linked nowhere. `MY_GROUPS_LABEL` lives in `groups/labels`.
 - **A phone's bottom bar carries one label at a time.** The add-task pill at `flex-2`, then a
   `flex-1` pill holding the invite control for an admin and the Administration button; whichever
   panel is open takes the label. The task pill wears `bg-primary`, an open control `bg-secondary`.

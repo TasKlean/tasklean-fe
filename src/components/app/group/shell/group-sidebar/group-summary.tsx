@@ -35,10 +35,12 @@ type GroupSummaryProps = {
 const CARD =
   "gap-x-space-sm gap-y-space-xs bg-card border-border/60 p-space-md grid grid-cols-[auto_minmax(0,1fr)] items-center rounded-xl border";
 
-// What the card gives up inside an area, at `lg` only. Every property the two
-// states disagree about is dropped here in one place: `lg:p-0` beside
+// What the card gives up in either stripped state, at `lg` only. Every property
+// it disagrees with itself about is dropped here in one place: `lg:p-0` beside
 // `lg:p-space-md` resolves by Tailwind's own output order, and the padding is
-// what won, leaving an empty 32px box behind. Measured.
+// what won, leaving an empty 32px box behind. Measured. Collapsed it is the
+// chrome as well as the room: a 48px rail has nothing to spare for a border and
+// 16px of padding either side of a picture.
 const BARE_AT_LG = "lg:gap-0 lg:border-0 lg:bg-transparent lg:p-0";
 
 // Collapsed, the picture is all that is left, so the second track goes with the
@@ -77,11 +79,11 @@ export function GroupSummary({
   const stripped = collapsed || inArea;
 
   return (
-    <section className={`${CARD} ${inArea ? BARE_AT_LG : ""} ${collapsed ? NARROW_AT_LG : ""}`}>
+    <section className={`${CARD} ${stripped ? BARE_AT_LG : ""} ${collapsed ? NARROW_AT_LG : ""}`}>
       {/* Decoration, both of them: the sentence below is what is announced, so
           neither the count nor the role is read out twice. */}
       <span aria-hidden className={`${PICTURE} ${inArea ? "lg:hidden" : ""}`}>
-        <GroupAvatar name={name} photoUid={photoUid} size="card" />
+        <GroupAvatar name={name} photoUid={photoUid} size={collapsed ? "rail" : "card"} />
       </span>
 
       <span
