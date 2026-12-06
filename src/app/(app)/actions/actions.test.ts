@@ -2,8 +2,12 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/msw";
 
+const { jar } = vi.hoisted(() => ({ jar: new Map<string, string>() }));
+
+type Stub = { accessToken: string; refreshToken: string; userUid: string } | null;
+
 const clearSession = vi.fn(async () => {});
-const getSession = vi.fn(async () => ({
+const getSession = vi.fn<() => Promise<Stub>>(async () => ({
   accessToken: "at-1",
   refreshToken: "rt-1",
   userUid: "u1",
@@ -15,11 +19,15 @@ vi.mock("@/lib/auth/session/session", () => ({
 }));
 
 vi.mock("next/headers", () => ({
-  cookies: async () => ({ get: (name: string) => ({ name, value: "dev-1" }) }),
+  cookies: async () => ({
+    get: (name: string) => ({ name, value: jar.get(name) ?? "dev-1" }),
+    set: (name: string, value: string) => jar.set(name, value),
+  }),
   headers: async () => new Headers({ "user-agent": "Vitest UA" }),
 }));
 
-import { logoutAction } from "@/app/(app)/actions/actions";
+import { logoutAction, syncThemeAction } from "@/app/(app)/actions/actions";
+import { THEME_COOKIE_NAME } from "@/lib/preferences/theme-cookie/theme-cookie";
 
 const BASE = "http://api.test";
 
@@ -32,6 +40,7 @@ beforeAll(() => {
 beforeEach(() => {
   clearSession.mockClear();
   getSession.mockClear();
+  jar.clear();
 });
 
 afterEach(() => {
@@ -100,5 +109,48 @@ describe("logoutAction device binding", () => {
     await redirectedTo();
 
     expect(seen.headers?.get("x-device-id")).toBe("dev-1");
+  });
+});
+
+describe("syncThemeAction", () => {
+  function settings(counter: { calls: number }, theme = "DARK", status = 200) {
+    return http.get(`${BASE}/api/user-settings`, () => {
+      counter.calls += 1;
+      return status === 200
+        ? HttpResponse.json({ success: true, data: { theme, locale: "EN" } })
+        : HttpResponse.json({ success: false, message: "No." }, { status });
+    });
+  }
+
+  it("answers with the saved theme where the cached one disagrees", async () => {
+    jar.set(THEME_COOKIE_NAME, "LIGHT");
+    server.use(settings({ calls: 0 }, "DARK"));
+
+    await expect(syncThemeAction()).resolves.toBe("DARK");
+    expect(jar.get(THEME_COOKIE_NAME)).toBe("DARK");
+  });
+
+  it("answers with nothing where the cached theme already agrees", async () => {
+    jar.set(THEME_COOKIE_NAME, "DARK");
+    server.use(settings({ calls: 0 }, "DARK"));
+
+    await expect(syncThemeAction()).resolves.toBeNull();
+  });
+
+  it("keeps the cached theme when the read fails", async () => {
+    jar.set(THEME_COOKIE_NAME, "LIGHT");
+    server.use(settings({ calls: 0 }, "DARK", 500));
+
+    await expect(syncThemeAction()).resolves.toBeNull();
+    expect(jar.get(THEME_COOKIE_NAME)).toBe("LIGHT");
+  });
+
+  it("spends no read without a session", async () => {
+    const counter = { calls: 0 };
+    getSession.mockImplementationOnce(async () => null);
+    server.use(settings(counter));
+
+    await expect(syncThemeAction()).resolves.toBeNull();
+    expect(counter.calls).toBe(0);
   });
 });

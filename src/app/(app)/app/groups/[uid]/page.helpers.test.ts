@@ -22,6 +22,7 @@ import {
   loadBoard,
   openTaskFacts,
 } from "@/app/(app)/app/groups/[uid]/page.helpers";
+import type { LoadedGroup } from "@/app/(app)/app/groups/[uid]/group.helpers";
 import type { RoundPage } from "@/lib/tasks/completions/completions.types";
 import { taskQuery } from "@/lib/tasks/filter/filter";
 import type { Task } from "@/lib/tasks/tasks/tasks.types";
@@ -59,6 +60,10 @@ function member(uid: string, name: string, fields: Record<string, unknown> = {})
   return { uid, user: { name, lastName: "Novak" }, ...fields };
 }
 
+function groupRead(myMemberUid = "m1"): Promise<LoadedGroup> {
+  return Promise.resolve({ group: { uid: "g1", myMemberUid }, failure: null });
+}
+
 function refuse(status: number, message: string) {
   return HttpResponse.json({ success: false, message, data: null }, { status });
 }
@@ -76,7 +81,7 @@ describe("loadBoard", () => {
       ),
     );
 
-    const view = await loadBoard("g1", QUERY, "m1", "", null);
+    const view = await loadBoard("g1", QUERY, groupRead(), "", null);
 
     expect(view.failure).toBeNull();
     expect(view.board.totalTasks).toBe(1);
@@ -91,7 +96,7 @@ describe("loadBoard", () => {
       ...labels(),
     );
 
-    const view = await loadBoard("g1", QUERY, "m1", "", null);
+    const view = await loadBoard("g1", QUERY, groupRead(), "", null);
 
     expect(view.failure).toBe("The board is down");
     expect(view.members).toHaveLength(1);
@@ -105,7 +110,7 @@ describe("loadBoard", () => {
       http.get(`${BASE}/api/groups/g1/tags`, () => refuse(500, "No tags")),
     );
 
-    const view = await loadBoard("g1", QUERY, "m1", "", null);
+    const view = await loadBoard("g1", QUERY, groupRead(), "", null);
 
     expect(view.failure).toBeNull();
     expect(view.categories).toEqual([]);
@@ -119,7 +124,7 @@ describe("loadBoard", () => {
       ...labels(),
     );
 
-    const view = await loadBoard("g1", QUERY, "m1", "", null);
+    const view = await loadBoard("g1", QUERY, groupRead(), "", null);
 
     expect(view.members).toEqual([
       { memberUid: "m1", name: "Dan Novak", former: false, self: true },
@@ -130,7 +135,7 @@ describe("loadBoard", () => {
   it("leaves out a member nothing can name", async () => {
     server.use(board(), roster(member("m1", "Dan"), { uid: "m2", user: {} }), ...labels());
 
-    const view = await loadBoard("g1", QUERY, "m1", "", null);
+    const view = await loadBoard("g1", QUERY, groupRead(), "", null);
 
     expect(view.members).toHaveLength(1);
   });
@@ -146,7 +151,7 @@ describe("loadBoard", () => {
       ),
     );
 
-    const view = await loadBoard("g1", QUERY, "m1", "t1", null);
+    const view = await loadBoard("g1", QUERY, groupRead(), "t1", null);
 
     expect(view.open?.name).toBe("Bins");
     expect(view.history?.total).toBe(1);
@@ -155,7 +160,7 @@ describe("loadBoard", () => {
   it("asks for nothing when the URL names no task", async () => {
     server.use(board(), roster(), ...labels());
 
-    const view = await loadBoard("g1", QUERY, "m1", "", null);
+    const view = await loadBoard("g1", QUERY, groupRead(), "", null);
 
     expect(view.open).toBeNull();
     expect(view.history).toBeNull();
@@ -171,7 +176,7 @@ describe("loadBoard", () => {
       http.get(`${BASE}/api/tasks/t1/completions`, () => refuse(404, "Task not found")),
     );
 
-    const view = await loadBoard("g1", QUERY, "m1", "t1", null);
+    const view = await loadBoard("g1", QUERY, groupRead(), "t1", null);
 
     expect(view.open).toBeNull();
     expect(view.failure).toBeNull();
@@ -185,7 +190,7 @@ describe("loadBoard", () => {
       http.get(`${BASE}/api/task-completions/c9`, () => envelope({ uid: "c9", outcome: "DONE" })),
     );
 
-    const view = await loadBoard("g1", QUERY, "m1", "", "c9");
+    const view = await loadBoard("g1", QUERY, groupRead(), "", "c9");
 
     expect(view.round?.uid).toBe("c9");
   });
@@ -197,7 +202,52 @@ describe("loadBoard", () => {
       ...labels(),
     );
 
-    await expect(loadBoard("g1", QUERY, "m1", "", null)).rejects.toThrow(/REDIRECT:/);
+    await expect(loadBoard("g1", QUERY, groupRead(), "", null)).rejects.toThrow(/REDIRECT:/);
+  });
+
+  it("asks for the board before the group has landed", async () => {
+    let asked: string | null = null;
+
+    server.use(
+      http.get(`${BASE}/api/groups/g1/tasks`, ({ request }) => {
+        asked = new URL(request.url).search;
+        return envelope({ items: [], totalTasks: 0 });
+      }),
+      roster(member("m1", "Dan")),
+      ...labels(),
+    );
+
+    const pending = new Promise<LoadedGroup>((resolve) => {
+      const tick = setInterval(() => {
+        if (asked === null) return;
+        clearInterval(tick);
+        resolve({ group: { uid: "g1", myMemberUid: "m1" }, failure: null });
+      }, 1);
+    });
+
+    const view = await loadBoard("g1", QUERY, pending, "", null);
+
+    expect(asked).toBe("");
+    expect(view.members).toEqual([
+      { memberUid: "m1", name: "Dan Novak", former: false, self: true },
+    ]);
+  });
+
+  it("waits for the group only to resolve who=me into a membership", async () => {
+    let asked: string | null = null;
+
+    server.use(
+      http.get(`${BASE}/api/groups/g1/tasks`, ({ request }) => {
+        asked = new URL(request.url).searchParams.get("assignedToUid");
+        return envelope({ items: [], totalTasks: 0 });
+      }),
+      roster(),
+      ...labels(),
+    );
+
+    await loadBoard("g1", taskQuery({ who: "me" }), groupRead("m7"), "", null);
+
+    expect(asked).toBe("m7");
   });
 });
 

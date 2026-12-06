@@ -33,11 +33,6 @@ export default async function GroupStatsPage({
 }: PageProps<"/app/groups/[uid]/stats">) {
   const { uid } = await params;
   const path = `/app/groups/${encodeURIComponent(uid)}/stats`;
-  const { group } = await loadGroup(uid);
-
-  // The shell reports a group it could not load and renders no children, so
-  // there is nothing left for this screen to say about one.
-  if (!group) return null;
 
   const filter = statsFilter(await searchParams);
   // Read before the share: the window the URL carries is in calendar days, and
@@ -47,7 +42,18 @@ export default async function GroupStatsPage({
   // trend all agree, and the browser hydrates to what the server drew.
   const now = new Date();
 
-  const { stats, previous, shown, failure } = await loadShare(uid, filter, now, timeZone);
+  // Run together: the share needs nothing from the group but the member uid the
+  // rows are marked with, which is read below once both have landed.
+  const [{ group }, loaded] = await Promise.all([
+    loadGroup(uid),
+    loadShare(uid, filter, now, timeZone),
+  ]);
+
+  // `ShellFailure` reports a group that would not load, in this screen's own
+  // column, so there is nothing left here to say about one.
+  if (!group) return null;
+
+  const { stats, previous, shown, failure } = loaded;
   const table = shareTable(stats, filter.by);
   const titles = shareTitles(stats, previous);
   const against = filter.range ? TREND_AGAINST[filter.range] : undefined;

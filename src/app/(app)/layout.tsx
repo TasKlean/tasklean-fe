@@ -6,6 +6,7 @@
 
 import { AppHeader } from "@/components/app/chrome/app-header/app-header";
 import { SignedOutListener } from "@/components/common/signed-out-listener/signed-out-listener";
+import { ThemeProbe } from "@/components/common/theme-probe/theme-probe";
 import { ZoneProbe } from "@/components/common/zone-probe/zone-probe";
 import { getSession } from "@/lib/auth/session/session";
 import { getMyGroups } from "@/lib/groups/groups";
@@ -28,7 +29,9 @@ async function groupsForSwitcher(): Promise<MyGroup[]> {
 /** Renders the signed-in chrome around a page. */
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const session = await getSession();
-  const groups = session ? await groupsForSwitcher() : [];
+  // Started rather than awaited: a layout that awaits blocks its own children,
+  // so this would hold every page's reads behind it. The header suspends on it.
+  const groups = session ? groupsForSwitcher() : Promise.resolve<MyGroup[]>([]);
 
   return (
     // A grid, not a flex column: under a flex column a page that centres itself
@@ -46,6 +49,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       {/* Writes the zone cookie every signed-in page is drawn from. Here rather
           than on the one screen that reads it, so the cookie is already there. */}
       <ZoneProbe />
+
+      {/* Checks the theme cookie against the account's, after the paint rather
+          than in front of it, which is where Proxy used to do it. */}
+      <ThemeProbe />
 
       {/* In the shell, so every signed-in page is listening: a sign-out in one
           tab leaves all the others painted as though they were still in. */}

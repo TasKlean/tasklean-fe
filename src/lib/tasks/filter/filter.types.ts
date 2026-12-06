@@ -98,3 +98,23 @@ export type LabelChoice = {
   // carry one the set does not hold, which draws the dot instead.
   icon?: string;
 };
+
+/** What the URL is asking of the panel, which the board's own query leaves out. */
+export type BoardRequest = {
+  // The task `?task=` named, or "" where it named none or named `NEW_TASK`,
+  // which has nothing to read.
+  openUid: string;
+  creating: boolean;
+  round: string | null;
+  editing: boolean;
+  undone: boolean;
+};
+
+/** The three links a panel hangs off, which differ only by what is open. */
+export type BoardHrefs = {
+  // The board behind the panel, which the close press goes to.
+  close: string;
+  // The open task's own link, or the board's where no task is open.
+  task: string;
+  undone: string;
+};

@@ -101,6 +101,76 @@ badge. Adding it when we meet that problem means its concepts land on something 
 **One hard rule**: never put per-user data in a shared server cache. Per-session caching on the
 client is fine; a group's task list in a shared cache leaks between households.
 
+**A layout starts its reads and never awaits them.** React renders a layout before its children, so
+a layout that awaits a call has to finish before any page below it reads anything of its own.
+Measured on staging, that cost a board three waves instead of one: the signed-in shell read
+`/groups/mine`, a group's shell then read the group, and only then did the board's own seven reads
+begin, roughly 150 + 150 + 500ms where one wave is 500. Both layouts now start the read, hand the
+promise to a component inside a `Suspense`, and keep `{children}` outside every boundary, which is
+what lets the page render at the same moment. The reads themselves did not change and neither did
+their count; only when they start.
+
+**The price is that a layout can no longer put an error in place of its children.** Deciding that
+means awaiting, which is the thing being removed, so a group that will not load is now reported
+beside the section rather than instead of it: `ShellFailure` draws the message and the way back in
+the section's own column, and the rail and the bottom bar draw nothing. It works because every one
+of the ten group sections already rendered nothing without a group, trusting the layout to have
+spoken, so the two can never both appear. A reader sees what they saw before; the mechanism behind
+it is different, and the ten `if (!group) return null` branches are now load-bearing rather than
+merely defensive.
+
+**A page that reads nothing paints at once, so the board streams behind a boundary.** Removing the
+layouts' awaits left the board's own seven reads as the last thing holding the screen blank, around
+250 to 1000ms on staging. The page now awaits only the route's parameters and the two cookies, none
+of which costs a request, and hands back the column with `BoardContent` inside a `Suspense`. The
+reads did not change and nor did their number; what changed is that the reader sees the shell, the
+column and a board-shaped placeholder while they run.
+
+**The placeholders wear the real geometry rather than a copy of it.** `RowSkeleton` imports `ROW`
+and its five column constants and `CardSkeleton` the card's own two picture heights, so a real row
+lands where its placeholder stood and nothing on the board moves as the rows arrive. A guessed
+height is how the first rail skeleton came out 128px too tall on a phone, which no jsdom test could
+have caught. The skeleton follows the view cookie for the same reason the column does: what stands
+in should be the shape that is coming.
+
+**There is no `loading.tsx`, and the boundary is unkeyed.** A `loading.tsx` at `[uid]/` wraps every
+nested group route, so a board placeholder would have stood in for Stats, Labels and the overview
+too; a boundary inside the page buys the same first paint and keeps the geometry where it belongs.
+The cost is that the page segment is no longer prefetched on hover, which on 0.1 CPU is as likely a
+saving as a loss. Leaving the boundary unkeyed is what keeps a board on screen through a filter
+press, a page turn and opening a task, all of which are transitions: React shows a fallback on mount
+or on a key change, so keying it on the query would swap a board the reader is reading for a
+placeholder.
+
+**One boundary, not three.** Splitting the bar, the list and the panel would mean breaking
+`loadBoard` into seven promises handed out one subset per boundary, and would buy about 100ms, the
+gap between the roster landing and the board landing. It also makes an unawaited rejecting promise
+possible, where one `Promise.all` cannot leave one behind. Worth revisiting only if that gap is
+measured and matters.
+
+**A memoised read still costs a wave if you await it.** Every group screen called `loadGroup(uid)`
+before starting its own reads, and the comment above two of them said this was free because
+`getGroup` is `cache()`d and the shell had already read it. That is true about requests and false
+about time: the shell starts the read and does not finish it, so awaiting it first put each screen's
+own reads a full round trip behind, around 150ms on staging for nothing. Labels, Stats and Members
+now run `Promise.all([loadGroup(uid), ...])`; the trail hands the promise to `loadTrail`, which
+awaits it only for `?actor=`, since that is the one axis needing the reader's role.
+
+**The ten `if (!group) return null` branches are load-bearing, and two were missing.** The claim that
+let the shell draw its failure beside the children rather than in place of them was that every
+section renders nothing without a group. `overview/activity` and `overview/members` did not: both
+read `group?.myRole` and carried on, so a group failing with anything other than a 403 or a dead
+session would have drawn the shell's notice and the screen's own, two messages where there was one.
+Both guard now. Two static settings screens read no group at all and so cannot guard; they draw
+their sections beside the notice, which is wrong-looking rather than wrong, and making them await a
+read they do not need was judged the worse trade.
+
+**Only `?who=me` makes the board wait for the group.** `taskApiQuery` reads the reader's own
+membership uid for that one filter and for nothing else, so `loadBoard` takes the group as a promise
+and `readBoard` awaits it only in that case. The roster, both label lists, the open task, its
+history and the round never touch it. A test resolves that promise only once the board has been
+asked for, so a read that went back to waiting would deadlock rather than quietly cost a wave again.
+
 ### API client
 
 `src/lib/api/client/client.ts` exposes a single `request<T>()`. The choices worth the reasoning:
@@ -203,6 +273,48 @@ the network boundary rather than mocking our own modules.
 **Tests are cut as readily as they are written.** The suite is for defects that would hurt, not for
 coverage: class-name assertions, geometry and animation maths, and a second test of a rule another
 layer already owns were removed rather than maintained. CLAUDE.md carries the rule.
+
+**An async Server Component is testable where the await is a prop.** The blanket reading of the
+rule above cost us four files at nothing per cent. `ShellRail`, `ShellBar`, `ShellFailure` and
+`HeaderGroups` are async only because they await a promise their parent started: they touch no
+cookie, no header and no `fetch`, so `render(await ShellRail(props))` hands back the element and
+the guard inside it can be asserted. What stays out of reach is a component that does the reading,
+which is `BoardContent`: standing it up means a session, seven endpoints and the whole fan-out, and
+what such a test would prove is that props are threaded, which the types already say.
+
+**The coverage line is drawn around files that read, not around files that are new.** `page.tsx`
+and `layout.tsx` have always been excluded as wiring, and the pass that let both stream their reads
+moved their bodies into `components/`, where the line did not follow: twelve files landed at
+nothing per cent and Sonar's new-code gate read 25%. The answer was to put the branching somewhere
+a test can reach rather than to move the line. `boardRequest` and `boardHrefs` went to
+`tasks/filter`, the panel's choice of mode to `BoardPanels`, and the four shells, the board's
+placeholder and the theme probe earned tests of their own, which took the branch to 74% and the
+repo to 91%. Three files are named in both exclusion lists after that: `board-content.tsx`, which
+does the page's reads, and `rail-skeleton.tsx` and `header-groups.tsx`, which hold no branch at
+all. The cost is 22 unmeasured lines, and two lists kept in step by hand.
+
+**The suite's cost is jsdom, and isolation is what we are buying.** Measured: 155 node files run in
+13.6s and 104 jsdom files in 46.2s, so three quarters of the clock goes on constructing a DOM per
+file. Vitest prints a hint every run offering a third of the runtime for `isolate: false`. It was
+tried and refused. Whole-suite, it fails 49 tests in 13 files, because files then share a module
+registry and one file's `vi.mock` answers another's import. Narrowed to the jsdom half alone it is
+15.3s against 46.2s and fails only eight, but those eight are the argument rather than the
+exception: `SidePanel`'s Escape and press-outside and `SignedOutBroadcast`'s channel fail on leaked
+`document` listeners and a surviving module singleton, which means other DOM tests could equally
+be passing on state a previous file left behind. A fresh environment per file is what keeps them
+honest, and that is the bill.
+
+**What was tried instead, and what it bought.** Loading jest-dom and Testing Library only in a
+jsdom file took 96s to 84s, since 155 files were paying for react-dom they never call. `pool:
+"threads"` took it to roughly 64s: a file still gets its own worker, but spawning a thread is
+cheaper than forking a process. Four other levers measured nothing and were dropped: more workers
+than cores gains nothing and flakes a timing test at 24, dependency prebundling is slightly worse,
+and keeping MSW out of the files that never fetch saves 19ms each, which is under half a second of
+wall time across twelve workers. **happy-dom is the only lever left and is deliberately not taken**:
+it might halve the jsdom half, but the suite leans on jsdom specifics we have written down, no
+`ResizeObserver`, no CSS, no navigation, plus `BroadcastChannel` and `requestSubmit()`, so swapping
+the DOM under 104 component files to save twenty seconds would quietly change what some tests
+verify.
 
 **A hole to be honest about**: refresh and rotation cannot be exercised end to end locally, because
 the local backend issues year-long access tokens. It is unit-tested with a controlled clock and
@@ -1256,33 +1368,40 @@ previous account's theme. The API stays the authority; the cookie is a cache.
 device left the other painting the old scheme while its own settings form showed the new value: the
 form reads the API, the paint reads the cookie, and nothing reconciled them. Three fixes were on the
 table. The root layout could read the API whenever there is a session, which is exact and puts a
-blocking call in front of the first paint of every page, the thing the cookie exists to avoid. The
-appearance page could spot the mismatch and repaint from the browser, which costs no requests and
-fixes one screen while every other page stays wrong. Proxy could re-read, which is what it now
-does: it is already the one place on the navigation path that can both call the backend and write a
-cookie.
+blocking call in front of the first paint of every page, the thing the cookie exists to avoid. Proxy
+could re-read, being the one place on the navigation path that can both call the backend and write a
+cookie. Or the browser could spot the mismatch after the paint and correct it.
 
-**The check has no trust window, and the first attempt at one was the bug all over again.** A marker
-cookie held for five minutes looked like an obvious saving, until `writeTheme` set it at sign-in:
-the blind window then covered exactly the five minutes after signing in on a second device, which
-is the only moment anyone compares two devices. That version shipped and the reported symptom did
-not move. So Proxy re-reads on every request that ends in a document, the only kind whose render can
-repaint `<html>`. An RSC payload replaces a subtree and leaves the document's attributes alone, so
-it is skipped, and that is where the saving actually lives: prefetches and soft navigations are the
-frequent traffic and they read nothing. What is left is one small `GET` per hard page load.
+**Proxy re-read it for a time, and the cost turned out to be the whole page.** That version had no
+trust window, deliberately: a marker cookie held for five minutes was tried first and `writeTheme`
+set it at sign-in, so the blind window covered exactly the five minutes after signing in on a second
+device, which is the only moment anyone compares two devices. It shipped and the reported symptom did
+not move. What replaced it read on every request ending in a document and was correct, but the read
+is `await`ed before `NextResponse.next()`, so **every hard page load paid one serial API call before
+Next began rendering at all.** Measured on staging, that is around 150ms in front of everything, plus
+one more request against a 0.1 CPU backend, and it sat above all the work done to stop layouts
+blocking their own children. The scheme was right on arrival and the page was late.
 
-`sec-fetch-dest` is the signal, and it has to be, because **Next's own `RSC` header does not reach
-Proxy.** Measured against a running build: a request carrying `RSC: 1` and nothing else was treated
-as a document, while `sec-fetch-dest: empty` was skipped correctly. Every browser sends
-`sec-fetch-dest`, and an RSC payload is a `fetch`, so it reports `empty`.
+**So the check moved after the paint, and the browser corrects it.** `ThemeProbe` sits in the
+signed-in shell and calls `syncThemeAction`, which reads `/api/user-settings`, compares it against
+the cookie and answers with the theme only where the two disagree. The probe then writes
+`data-theme` on `<html>` directly. The frequency is unchanged, since the probe mounts once per
+document exactly as Proxy read once per document, and a soft navigation does not remount the shell.
+What changed is that none of it is in front of the render.
 
-**The fresh theme goes onto the request, not only the response.** A cookie set on a response is
-invisible to the render that response carries, so writing only there would paint the old scheme one
-more time, which on a hard refresh looks exactly like the original bug. `request.cookies.set()`
-rewrites the request's own `cookie` header and `NextResponse.next({ request })` forwards it.
-Verified against a running production build: a request arriving with a stale `tasklean_theme=LIGHT`
-came back with `data-theme="dark"` in that same response. A failed read keeps the cached colour,
-since an outage should cost a stale scheme and never a navigation.
+**The price is a flash, and it is paid only when the theme actually changed elsewhere.** On the
+common path the action answers null and nothing moves. On the rare path the reader sees the old
+scheme for one round trip and then the right one. The old arrangement paid 150ms on **every** load to
+prevent a flash that can only happen after a change on another device, which is the trade that was
+got backwards. A failed read still keeps the cached colour, so an outage costs a stale scheme and
+never a navigation.
+
+**The attribute is written from the browser because nothing else can reach it.** `data-theme` sits on
+`<html>`, above every route, and neither a Server Action's re-render nor an RSC payload touches a
+document's own attributes. `paintTheme` is therefore shared rather than duplicated: the appearance
+form already repainted this way while waiting for its own save, and the probe does the same thing for
+a change made somewhere else. `router.refresh()` would not do, for the same reason Proxy had to write
+onto the request rather than only the response.
 
 **The dark palette is still written once.** `globals.css` declares the condition as a
 `@custom-variant dark` with two branches, the OS preference unless `data-theme="light"` overrides
@@ -1453,12 +1572,21 @@ What came out of it was duplication rather than complexity: both task menus had 
 presses byte for byte, both label rows the same confirm step, three panels the same report-once
 ref, five forms the same complaint order. Each of those is now one module with one test.
 
-Two were left deliberately. The board's own `page.tsx` gave up its derivations to
-`openTaskFacts` and `categoryChoices` in `page.helpers`, which are facts about a task and a
-narrowing, and kept the panel assembly: pushing that under the threshold means a component taking
-some twenty props, which is a worse file than the page. The Complete press went the other way and
-was worth splitting, because each branch is a real control: a dead press, a press that only leads
-to a photo, and the form that records a round, which now owns its own action state.
+One was left deliberately. The Complete press went the other way and was worth splitting,
+because each branch is a real control: a dead press, a press that only leads to a photo, and the
+form that records a round, which now owns its own action state.
+
+**The board's panel assembly was left too, and then taken back.** It was kept on the reasoning
+that pushing it under the threshold means a component taking some twenty props, which is a worse
+file than the page it sat in. What changed is that it no longer sits in a page: streaming the
+layout's reads moved the body of `page.tsx` into `BoardContent`, and the shelter a page gets from
+the coverage and complexity lines does not reach a component. Split, `BoardPanels` takes
+seventeen props, three of them groups of what belongs together, and it buys what the page's
+version could not: the panel's choice of mode is a sync component, so which panel a URL opens is
+a test rather than an argument. The derivations went the same way they had already started: the
+URL's own parameters to `boardRequest` and the panel's three links to `boardHrefs`, beside the
+hrefs in `tasks/filter` rather than in a component, where `openTaskFacts` and `categoryChoices`
+were already waiting in `page.helpers`.
 
 ### A dropdown is ours, not the platform's
 
@@ -3022,6 +3150,13 @@ show the same rows most of the time and cost a field in a panel that already scr
 the panel revalidated the board, redrew the facts and left the list exactly as it was, missing the
 round just added. A key off the total remounts it, which also resets the Load more position, and
 that is correct: the list it had is a page older than the task.
+
+**The board's writes revalidate the page, not the layout.** A task write changes nothing outside the
+board: the rail counts members, and no group screen draws a task count at all. Layout scope would
+discard the cached render of every nested group route, a dozen of them, and have the router refetch
+whichever had links on screen, all for a press that moved one row. The membership and label writes
+keep layout scope for the opposite reason: a role change moves the rail's own count and a label
+write moves the lists the board's filter offers.
 
 **Whose task it is decides whether the press is alive, and an admin is no exception.** The endpoint
 refuses a round from anybody but the assignee, whatever their role, so this is a third question

@@ -10,10 +10,10 @@
  */
 
 import Link from "next/link";
+import { Suspense } from "react";
 import { AddTaskButton } from "@/components/app/chrome/add-task-button/add-task-button";
 import { HeaderBar } from "@/components/app/chrome/app-header/header-bar";
-import { GroupBreadcrumb } from "@/components/app/chrome/group-breadcrumb/group-breadcrumb";
-import { GroupSwitcher } from "@/components/app/chrome/group-switcher/group-switcher";
+import { HeaderGroups } from "@/components/app/chrome/app-header/header-groups";
 import { AccountMenu } from "@/components/common/account-menu/account-menu";
 import { BrandMark } from "@/components/common/brand-mark";
 import { Greeting } from "@/components/common/greeting";
@@ -23,7 +23,8 @@ type AppHeaderProps = {
   name: string | null;
   photoUid: string | null;
   photoUrl: string | null;
-  groups: MyGroup[];
+  // Still in flight, so the chrome paints before it lands.
+  groups: Promise<MyGroup[]>;
 };
 
 /** Renders the signed-in header. */
@@ -42,11 +43,13 @@ export function AppHeader({ name, photoUid, photoUrl, groups }: Readonly<AppHead
             <BrandMark wordmark="sm-up" />
           </Link>
 
-          <div className="min-w-0 lg:hidden">
-            <GroupSwitcher groups={groups} />
-          </div>
-
-          <GroupBreadcrumb groups={groups} />
+          {/* A pill of the switcher's own height stands in while the read is
+              out, so the name arriving moves nothing beside it. */}
+          <Suspense
+            fallback={<div className="bg-muted h-11 w-40 rounded-full motion-safe:animate-pulse" />}
+          >
+            <HeaderGroups groups={groups} />
+          </Suspense>
         </div>
 
         <div className="gap-space-xs flex shrink-0 items-center">

@@ -18,7 +18,7 @@ import { InfoTip } from "@/components/common/info-tip/info-tip";
 import { DateMenu } from "@/components/common/activity/date-menu/date-menu";
 import { LoadError } from "@/components/common/load-error";
 import { dateChoices } from "@/lib/audit/dates/dates";
-import { allowedActor, auditFilter, narrowsTrail } from "@/lib/audit/filter/filter";
+import { auditFilter, narrowsTrail } from "@/lib/audit/filter/filter";
 import { getSession } from "@/lib/auth/session/session";
 import { isGroupAdmin } from "@/lib/groups/role/role";
 import { readTimeZone } from "@/lib/time/zone/zone-cookie";
@@ -48,16 +48,13 @@ export default async function ActivityPage({
   const { uid } = await params;
   const path = `/app/groups/${encodeURIComponent(uid)}/overview/activity`;
 
-  // The shell read this already and `getGroup` is memoised per request, so the
-  // role costs nothing here. A group that would not load never gets this far.
-  const { group } = await loadGroup(uid);
-  const admin = isGroupAdmin(group?.myRole);
-  // Read before the feed, because the filter sent to it depends on who is
-  // asking: only an admin may narrow a group's trail to somebody else.
+  // Started, not awaited: only an actor filter needs the role, so the feed and
+  // its names are read while the group still is.
+  const groupRead = loadGroup(uid);
+
   const session = await getSession();
-  const filter = allowedActor(auditFilter(await searchParams), admin, session?.userUid);
-  // Read before the feed as well: the range the URL carries is in calendar
-  // days, and only the reader's zone says which instants those are.
+  // Read before the feed: the range the URL carries is in calendar days, and
+  // only the reader's zone says which instants those are.
   const timeZone = await readTimeZone();
   // One instant for the whole screen, so the presets, the day headings and
   // every "2 hours ago" agree, and the browser hydrates to what was drawn.
@@ -65,7 +62,16 @@ export default async function ActivityPage({
 
   // The feed and the roster the names come from, with a dead session and a
   // group that is not the reader's already turned into a redirect.
-  const { page, subjects, failure } = await loadTrail(uid, filter, timeZone);
+  const [{ page, subjects, failure, filter }, { group }] = await Promise.all([
+    loadTrail(uid, auditFilter(await searchParams), timeZone, groupRead, session?.userUid),
+    groupRead,
+  ]);
+
+  // `ShellFailure` reports a group that would not load, in this screen's own
+  // column, so there is nothing left here to say about one.
+  if (!group) return null;
+
+  const admin = isGroupAdmin(group.myRole);
   const names = subjects.names;
   const ranges = dateChoices(now, timeZone);
   // The three slots below are keyed because they reach a client component as
@@ -101,7 +107,7 @@ export default async function ActivityPage({
         // Bound here, so the box asks about this group's tasks without the
         // panel holding the group it is reading.
         onSearchTasks={searchTasksAction.bind(null, uid)}
-        pinned={subjectName(uid, filter, group?.name, names)}
+        pinned={subjectName(uid, filter, group.name, names)}
       />
       {actors.length > 0 ? <ActorMenu path={path} filter={filter} actors={actors} /> : null}
     </div>

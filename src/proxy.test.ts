@@ -553,7 +553,7 @@ function setCookie(response: Response): string {
 }
 
 describe("proxy theme cache", () => {
-  it("re-reads the saved theme before painting a document", async () => {
+  it("spends no call on the theme, whatever the request is", async () => {
     const counter = { calls: 0 };
     server.use(settingsHandler(counter, "DARK"));
 
@@ -562,80 +562,13 @@ describe("proxy theme cache", () => {
         [SESSION_COOKIE_NAME]: await sessionCookie(3600),
         [THEME_COOKIE_NAME]: "LIGHT",
       }),
-    );
-
-    expect(counter.calls).toBe(1);
-    expect(setCookie(response)).toContain(`${THEME_COOKIE_NAME}=DARK`);
-  });
-
-  it("paints this very render from the fresh theme, not the next one", async () => {
-    server.use(settingsHandler({ calls: 0 }, "DARK"));
-
-    const response = await proxy(
-      requestWithCookies("/app", {
-        [SESSION_COOKIE_NAME]: await sessionCookie(3600),
-        [THEME_COOKIE_NAME]: "LIGHT",
-      }),
-    );
-
-    expect(forwardedCookie(response)).toContain(`${THEME_COOKIE_NAME}=DARK`);
-    expect(forwardedCookie(response)).not.toContain("LIGHT");
-  });
-
-  it("re-reads it again on the very next document, with no window in the way", async () => {
-    const counter = { calls: 0 };
-    server.use(settingsHandler(counter, "DARK"));
-    const jar = {
-      [SESSION_COOKIE_NAME]: await sessionCookie(3600),
-      [THEME_COOKIE_NAME]: "LIGHT",
-    };
-
-    await proxy(requestWithCookies("/app", jar));
-    await proxy(requestWithCookies("/app", jar));
-
-    expect(counter.calls).toBe(2);
-  });
-
-  it("spends no read on an RSC payload, which cannot repaint the document", async () => {
-    const counter = { calls: 0 };
-    server.use(settingsHandler(counter));
-
-    const response = await proxy(
-      requestWithHeaders("/app", { "sec-fetch-dest": "empty" }, await sessionCookie(3600)),
     );
 
     expect(counter.calls).toBe(0);
-    expect(setCookie(response)).not.toContain(THEME_COOKIE_NAME);
-  });
-
-  it("reads for a real browser navigation", async () => {
-    const counter = { calls: 0 };
-    server.use(settingsHandler(counter));
-
-    await proxy(
-      requestWithHeaders("/app", { "sec-fetch-dest": "document" }, await sessionCookie(3600)),
-    );
-
-    expect(counter.calls).toBe(1);
-  });
-
-  it("keeps the cached theme when the read fails", async () => {
-    const counter = { calls: 0 };
-    server.use(settingsHandler(counter, "DARK", 500));
-
-    const response = await proxy(
-      requestWithCookies("/app", {
-        [SESSION_COOKIE_NAME]: await sessionCookie(3600),
-        [THEME_COOKIE_NAME]: "LIGHT",
-      }),
-    );
-
-    expect(counter.calls).toBe(1);
     expect(forwardedCookie(response)).toContain(`${THEME_COOKIE_NAME}=LIGHT`);
-    expect(setCookie(response)).not.toContain(`${THEME_COOKIE_NAME}=DARK`);
   });
 
-  it("re-reads on the response that also rotates the token pair", async () => {
+  it("spends none on the response that also rotates the token pair", async () => {
     const refreshes = { calls: 0 };
     const reads = { calls: 0 };
     server.use(refreshHandler(refreshes), settingsHandler(reads, "LIGHT"));
@@ -648,35 +581,20 @@ describe("proxy theme cache", () => {
     );
 
     expect(refreshes.calls).toBe(1);
-    expect(reads.calls).toBe(1);
-    expect(setCookie(response)).toContain(`${THEME_COOKIE_NAME}=LIGHT`);
+    expect(reads.calls).toBe(0);
+    expect(setCookie(response)).not.toContain(`${THEME_COOKIE_NAME}=LIGHT`);
   });
 
-  it("reads nothing for an anonymous visitor, who has no account to follow", async () => {
-    const counter = { calls: 0 };
-    server.use(settingsHandler(counter));
+  it("leaves the cached theme exactly as the browser sent it", async () => {
+    server.use(settingsHandler({ calls: 0 }, "DARK"));
 
-    const response = await proxy(requestFor("/"));
-
-    expect(counter.calls).toBe(0);
-    expect(setCookie(response)).not.toContain(THEME_COOKIE_NAME);
-  });
-});
-
-describe("proxy device attribution", () => {
-  it("attributes the theme read to the end user, not to our server", async () => {
-    const seen: { headers?: Headers } = {};
-    server.use(
-      http.get(`${BASE}/api/user-settings`, ({ request }) => {
-        seen.headers = request.headers;
-        return HttpResponse.json({ success: true, data: { theme: "DARK", locale: "EN" } });
+    const response = await proxy(
+      requestWithCookies("/app", {
+        [SESSION_COOKIE_NAME]: await sessionCookie(3600),
+        [THEME_COOKIE_NAME]: "LIGHT",
       }),
     );
 
-    await proxy(requestWithDevice("/app", "device-11", await sessionCookie(3600)));
-
-    expect(seen.headers?.get("x-device-id")).toBe("device-11");
-    expect(seen.headers?.get("x-device-ip")).toBe("203.0.113.9");
-    expect(seen.headers?.get("x-internal-hop")).toBe("proxy-test-hop-secret-at-least-32-chars");
+    expect(setCookie(response)).not.toContain(THEME_COOKIE_NAME);
   });
 });

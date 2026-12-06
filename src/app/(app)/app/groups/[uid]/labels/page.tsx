@@ -26,14 +26,16 @@ const TAG_NOTE = "You can add a tag and change its colour. Renaming or removing 
  */
 export default async function GroupLabelsPage({ params }: PageProps<"/app/groups/[uid]/labels">) {
   const { uid } = await params;
-  const { group } = await loadGroup(uid);
 
-  // The shell reports a group it could not load and renders no children, so
-  // there is nothing left for this screen to say about one.
+  // Run together: the labels need nothing from the group, so awaiting it first
+  // only put this screen's own reads a wave behind the shell's.
+  const [{ group }, { categories, tags }] = await Promise.all([loadGroup(uid), loadLabels(uid)]);
+
+  // `ShellFailure` reports a group that would not load, in this screen's own
+  // column, so there is nothing left here to say about one.
   if (!group) return null;
 
   const admin = isGroupAdmin(group.myRole);
-  const { categories, tags } = await loadLabels(uid);
 
   return (
     <div className={`gap-space-xl flex flex-col ${SECTION_COLUMN}`}>

@@ -174,19 +174,23 @@ src/
     api/health/        the 200 Render polls; outside Proxy's matcher
     api/image/[uid]/   the bytes of one uploaded image, read from the private
                        bucket so no signed URL reaches the browser
-    (app)/             the signed-in shell: layout.tsx, actions.ts (logout)
+    (app)/             the signed-in shell: layout.tsx, actions/ (logout, and
+                       the theme check the probe calls after each paint)
       app/             everything behind the session
         page.tsx       every group the caller is in, split admin / joined
         groups/        new/ and join/ (page.tsx + actions/ each), and [uid]/:
                        layout.tsx (the rail), page.tsx (the board a group opens
-                       on) + page.helpers.ts (its seven reads, and what the
+                       on, which reads no API at all: it hands back the column
+                       and a standing-in board and streams the rest)
+                       + page.helpers.ts (its seven reads, and what the
                        open task's panel is drawn from),
                        actions/ (the one press, the layout cookie),
                        group.helpers.ts (the shared read)
           labels/      the household's categories and tags, with page.helpers.ts
                        for the two reads and actions/ for all six presses
           overview/    page.tsx redirects to information/; members/ is the
-                       roster, with actions/ for a role change, a removal and
+                       roster, with page.helpers.ts for the one read, actions/
+                       for a role change, a removal and
                        the leave that is the same call; activity/ is the trail,
                        with actions/ for the page after a cursor and the search
                        in its task picker, and page.helpers.ts for the reads:
@@ -241,6 +245,8 @@ src/
                        info-tip (that bubble beside a field's name, opened by a
                        press as well, for a screen with no hover),
                        zone-probe (the browser's own zone, into a cookie),
+                       theme-probe (the saved theme against the cached one,
+                       after the paint rather than in front of it),
                        label-chip (a category or tag, tinted from its own hex),
                        label-tint (that hex on its way into CSS, with the
                        fallback, for every control that wears one),
@@ -264,7 +270,9 @@ src/
                        day-sections-toggle, activity-empty, date-menu/
                        (+ preset-list, custom-range))
     app/               signed-in components, one directory per screen
-      chrome/          app-header (+ header-bar), group-breadcrumb (+ crumb-pill),
+      chrome/          app-header (+ header-bar, header-groups: the switcher and
+                       the trail, which suspend on the one read they share),
+                       group-breadcrumb (+ crumb-pill),
                        group-switcher (+ open-group-uid), add-task-button
       groups/          group-card, group-section, group-filters (+ group-search,
                        show-menu, sort-menu, no-matches), add-group,
@@ -313,6 +321,14 @@ src/
                        .styles, .labels (what each field is for, in one line
                        each), .helpers (the stretches both the field and the
                        editor read, and the picture a save posts))),
+                       board-content/ (everything a board draws once its reads
+                       have landed, behind the page's own boundary: board-content
+                       holds the reads, the bar and the rows, board-panels picks
+                       whichever panel the URL opened, and open-task is the task
+                       it named, read),
+                       board-skeleton/ (what stands in meanwhile: board-skeleton
+                       picks the shape off the view cookie, then bar-skeleton,
+                       row-skeleton and card-skeleton, over one .styles),
                        board-bar (+ view-picker (one pill on a
                        track of two, at every width, + view.labels),
                        task-search, filter-panel (+ filter-fields: sort, then
@@ -322,7 +338,11 @@ src/
       group/shell/     group-sidebar (+ group-summary, group-description),
                        group-bar (+ invite-control), group-nav (+ nav-sections,
                        nav-entry, item-tone, open-group-area),
-                       shell.styles (the column every section applies)
+                       shell-rail, shell-bar and shell-failure (the three places
+                       the group read lands, one boundary each), rail-skeleton
+                       (the rail's own place while it is out),
+                       shell.styles (the column every section applies, and the
+                       rail's frame, which the skeleton wears too)
       group/overview/  member-row (+ member-actions, confirm-remove), leave-group,
                        activity/ (what only a group's trail has: former-divider,
                        type-menu/ (+ kind-list, entity-list/ (the things of one
@@ -405,7 +425,9 @@ src/
     notifications/     settings.ts (GET, and a batch PUT answering with the
                        whole matrix), settings.types.ts
     preferences/       preferences.ts (/api/user-settings), theme-cookie.ts,
-                       theme-attribute.ts (client-safe)
+                       theme-attribute.ts and theme-paint.ts (both client-safe:
+                       the value `<html>` carries, and writing it from the
+                       browser, which the picker and the probe both do)
     qr/                qr-code.ts (the encoder, server only) + types
     stats/             stats.ts (the one read), stats.types.ts,
                        window/ (URL <-> days <-> the endpoint's instants, the
@@ -418,8 +440,8 @@ src/
                        date reads),
                        names/ (the names a trail's picker offers, deleted tasks
                        among them, which the board cannot answer), filter/ (URL <-> query <-> endpoint params,
-                       the hrefs the board's controls hang off, and what those
-                       controls offer),
+                       the hrefs the board's controls hang off, what the URL
+                       asks of the panel, and what those controls offer),
                        permissions/ (who may change one task),
                        recurrence/ (how often one comes back, in words),
                        status/ (where one has got to, in words),
@@ -623,6 +645,23 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 
 ### Data and caching
 
+- **A layout starts its reads and never awaits them.** A layout that awaits cannot render its own
+  children until it finishes, so every page below it queues behind that call: the signed-in shell and
+  a group's shell cost two waves before a board read even began. Both now hand the promise to a
+  component inside a `Suspense`, and `{children}` sits outside every one of those boundaries, which
+  is the whole point. **The cost is that a layout can no longer swap its children for an error**,
+  since deciding that would mean awaiting: a group that will not load is reported beside the section
+  by `ShellFailure` rather than in place of it.
+- **A screen does not await the group before starting its own reads either.** The shell starts the
+  group read and `getGroup` is `cache()`d, so a page awaiting it costs no second request, but it
+  still costs a whole wave: the read is in flight, not finished. Labels, Stats and Members run
+  `Promise.all([loadGroup(uid), ...])`, since the labels, the share and the roster need nothing from
+  it. The trail is the one with a real dependency, and it is conditional, so `loadTrail` takes the
+  group as a promise and awaits it **only for `?actor=`**, exactly as `loadBoard` does for `?who=me`.
+- **Every screen inside a group guards on the group, and that guard is load-bearing.** Since the
+  shell draws its failure beside the children rather than in place of them, a page that renders
+  anyway puts its own failure notice next to the shell's. `if (!group) return null` is what stops
+  that, not defensiveness.
 - **A read two renders in one request both need is wrapped in `cache()`.** `getMyGroups` and
   `getGroup` are, because `request()` sends `cache: "no-store"` so fetch will not dedupe them. React
   memoises per request, so the second caller gets the first one's promise and a failure reaches both.
@@ -834,6 +873,9 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   normalised before it is sent**: the endpoint answers a member naming anybody but themselves with a
   403 carrying no code, which `isGroupUnavailable` cannot tell from the group being gone, so
   `allowedActor` clears it and `loadTrail`'s bounce is gated on the filter holding no actor.
+  **It runs inside `loadTrail`, not in the page**, so the feed can be read while the group is still
+  in flight: only an actor filter needs the role, and `loadTrail` answers with the filter it
+  actually sent, which is what the pills and links are drawn from.
 - **The range is calendar days in the URL and instants on the wire.** `?from=&to=` carries
   `YYYY-MM-DD`, which `auditFilterQuery` turns into `dateFrom` and `dateTo` using the reader's zone,
   passed in like every other zone-aware call. **`dateTo` is exclusive**, so the ceiling is sent as
@@ -1470,7 +1512,23 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   date in its own brackets, the word being the day. The panel's pill is the one place a due date is
   drawn with no bubble to put the rest in, so "Overdue" alone never said when, and `dueLabel` is
   the one place all four are worded: the row's bubble and the card's are the same string.
-- **Seven reads at the most, run together and reported separately.** The board, the roster, the two
+- **The page reads nothing over the network, so the board paints before its rows exist.** It awaits
+  the route's own parameters and the two cookies, none of which costs a request, then hands back the
+  column with `BoardContent` inside a `Suspense`. `BoardSkeleton` stands in, picking rows or cards
+  off the same view cookie the column is drawn from, and each placeholder wears the real geometry
+  (`ROW` and its five column constants, the card's own two picture heights) rather than a copy of
+  it. **The placeholder is `aria-hidden`**: the list semantics are there to inherit the real grid,
+  and six empty rows announce as six empty rows.
+- **The boundary is deliberately unkeyed, so nothing a reader presses blanks the board.** A filter
+  press, a page turn and opening a task are all transitions, which keep the content already on
+  screen; keying it on the query or on `?task=` would swap a board the reader is using for a
+  placeholder. The skeleton is for a cold arrival alone.
+- **There is no `loading.tsx`, on purpose.** One at `[uid]/` wraps every nested group route, so the
+  board's placeholder would have stood in for Stats, Labels and the overview as well. A boundary
+  inside the page buys the same instant paint and keeps the geometry the board's own.
+- **Seven reads at the most, run together and reported separately, and none of them waits on the
+  group.** `loadBoard` takes the group as a promise rather than a membership uid, and only `?who=me`
+  resolves one out of it, so a default board is read while the group still is. The board, the roster, the two
   label lists, and the open task with its first page of rounds and the round `?round=` names. Only
   the board's own failure costs the reader anything they came for; a failed roster or label read
   costs a filter menu. The rows carry their own tags and assignee, so the category list is the only
@@ -1596,6 +1654,12 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 
 - **The header is as wide as the page under it.** `HeaderBar` reads the path: it spans the window on
   a group's own screens, and keeps `max-w-app` everywhere else.
+- **The group read lands in three places, each with its own boundary**: `ShellRail`, `ShellBar` and
+  `ShellFailure`. The first two render nothing where the group would not load and the third renders
+  the message and the way back, in the section's own column. Every section already draws nothing
+  without a group, so the failure and a section never both appear. `RailSkeleton` holds the rail's
+  frame, its opened width and its shape at each size, the strip on a phone included, so the section
+  beside it is laid out once.
 - **The signed-in shell is a grid, so a page can fill the height.** `(app)/layout.tsx` is
   `grid-cols-1 grid-rows-[auto_minmax(0,1fr)]`. Both halves are load-bearing: a flex column shrinks
   every centred page, and an implicit column takes the width of the widest thing on it.
@@ -1783,7 +1847,9 @@ layout.
   "Log in" and "Get started" for "Go to app".
 - **The signed-in chrome costs one group read per render, and a failed one costs only the
   switcher.** `(app)/layout.tsx` reads `/api/groups/mine` and catches everything, so an outage leaves
-  the header without a switcher rather than taking the page. `getMyGroups` is `cache()`d.
+  the header without a switcher rather than taking the page. `getMyGroups` is `cache()`d. **It is
+  started, never awaited**: `HeaderGroups` suspends on it behind a pill of the switcher's own height,
+  so the read costs the switcher a moment and costs the page nothing.
 - **The display name rides in the session cookie**, carried by every auth response including
   refresh, so the chrome can greet by name without an API call per page. Display only, and may be
   stale.
@@ -1794,12 +1860,15 @@ layout.
 - **Sign-in caches the theme as well as the avatar.** `startSession` reads `/api/user-settings` and
   writes `tasklean_theme`, always, so a browser never keeps painting the theme of whoever used it
   last. The API stays the authority.
-- **Proxy keeps that cache honest, so the theme follows the account across devices.** Every request
-  ending in a document render re-reads `/api/user-settings` and writes the theme onto the **request**
-  as well as the response, so the render in flight paints the new scheme. There is no trust window:
-  one was tried and it swallowed the case the cache exists for. An RSC payload is skipped because it
-  cannot repaint `<html>`, told apart by `sec-fetch-dest` since Next's own `RSC` header never reaches
-  Proxy. A failed read keeps the cached colour.
+- **The browser keeps that cache honest, after the paint rather than before it.** `ThemeProbe` sits
+  in the signed-in shell and calls `syncThemeAction`, which reads `/api/user-settings`, compares it
+  against the cookie and answers with the theme **only where they disagree**; the probe then writes
+  `data-theme` on `<html>` itself, since no re-render of a route below it can. Proxy used to re-read
+  on every document request, which put one serial API call in front of the render of every hard page
+  load. The frequency is the same, the shell mounting once per document, but a scheme changed on
+  another device is now corrected a round trip late instead of being right on arrival. A failed read
+  keeps the cached colour. **No trust window**: one was tried and it swallowed the case the cache
+  exists for.
 - **The reader's zone is a cookie the browser writes, `tasklean_tz`.** Nothing on the server knows a
   zone: no API field holds one and no request header carries one. `ZoneProbe` sits in the signed-in
   layout, writes the cookie when it differs from the one there and refreshes once, so a first document
@@ -2046,10 +2115,21 @@ endpoint: a missing flag signs someone out, so every endpoint carrying it earns 
 
 - **Default environment is `node`**; a component test opts in with `// @vitest-environment jsdom` on
   line one.
+- **An async Server Component is tested by awaiting it**, `render(await ShellRail(props))`, where
+  the await is a promise its parent started and nothing else. One that reads cookies or calls the
+  API is out of reach and is named in the coverage exclusions instead.
+- **Coverage is excluded in two lists that must agree**: `coverage.exclude` in `vitest.config.mts`
+  and `sonar.coverage.exclusions` in `sonar-project.properties`. Sonar reads the lcov the first
+  writes but not its list, so a file taken out of one and left in the other reports as untested.
 - **No globals**: import `describe`/`it`/`expect` from `vitest`. Turning them on would force
   `tsconfig`'s `types` to list every `@types` package explicitly.
 - **`cleanup()` runs after each test** in `vitest.setup.ts`. Testing Library only registers it
   automatically when globals are on, so without it every `render` stacks into one document.
+- **The setup file loads jest-dom and Testing Library only in a jsdom file**, behind a
+  `typeof document` check with a top-level `await import()`. A node file renders nothing, and
+  react-dom is the expensive half of that file, paid once per test file.
+- **Files run in worker threads, each still isolated** (`pool: "threads"`). Vitest's own hint to
+  turn isolation off is refused: the header in `vitest.config.mts` says why.
 - **HTTP is mocked at the network boundary with MSW**, never by stubbing our own modules. Shared
   server in `src/test/msw.ts`, handlers per test via `server.use()`. Unhandled requests **fail the
   test**.
@@ -2058,8 +2138,8 @@ endpoint: a missing flag signs someone out, so every endpoint carrying it earns 
 - **The suite runs in a pinned non-UTC timezone** (`TZ = "Europe/Ljubljana"`). On a UTC machine a
   naive `new Date(apiString)` is right by accident and the timestamp tests would pass against the bug
   they exist to catch.
-- **jsdom implements no `ResizeObserver`**, so `vitest.setup.ts` stubs it. The stub never fires, so a
-  measured size stays absent.
+- **jsdom implements no `ResizeObserver`**, so `vitest.setup.ts` stubs it, inside the jsdom branch.
+  The stub never fires, so a measured size stays absent.
 - **`BFF_HOP_SECRET` has a harness default** in `vitest.config.mts`, because `getEnv()` validates
   every required variable at once. A file asserting the header's value sets its own.
 

@@ -125,9 +125,15 @@ function askedTask(formData: FormData) {
   };
 }
 
-/** Re-renders the board, and the shell, which counts a group's tasks. */
+/**
+ * Re-renders the board.
+ *
+ * Page scope rather than `"layout"`: the rail counts members, not tasks, so a
+ * write here changes nothing the shell or a sibling section draws. Layout scope
+ * would throw away every nested group route and have the router refetch them.
+ */
 function revalidateBoard(groupUid: string): void {
-  revalidatePath(`/app/groups/${groupUid}`, "layout");
+  revalidatePath(`/app/groups/${groupUid}`);
 }
 
 /**

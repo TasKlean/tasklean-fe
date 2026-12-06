@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   activeFilterCount,
   boardHref,
+  boardHrefs,
+  boardRequest,
   carriedFields,
   clearFiltersHref,
   editTaskHref,
@@ -10,7 +12,10 @@ import {
   roundRef,
   undoneHref,
   DEFAULT_STATES,
+  EDIT_TASK,
   narrowsBoard,
+  NEW_TASK,
+  UNDONE_ROUND,
   taskApiQuery,
   taskQuery,
   taskQueryParams,
@@ -370,5 +375,82 @@ describe("undoneHref", () => {
     expect(undoneHref("/app/groups/g1?task=t1&sort=name")).toBe(
       "/app/groups/g1?task=t1&sort=name&undone=1",
     );
+  });
+});
+
+describe("boardRequest", () => {
+  it("reads no task where the URL names none", () => {
+    expect(boardRequest({})).toEqual({
+      openUid: "",
+      creating: false,
+      round: null,
+      editing: false,
+      undone: false,
+    });
+  });
+
+  it("reads the task to open", () => {
+    const request = boardRequest({ task: "t1" });
+
+    expect(request.openUid).toBe("t1");
+    expect(request.creating).toBe(false);
+  });
+
+  it("leaves nothing to read for a task being created", () => {
+    const request = boardRequest({ task: NEW_TASK });
+
+    expect(request.openUid).toBe("");
+    expect(request.creating).toBe(true);
+  });
+
+  it("reads the round, the editor and the undo", () => {
+    const request = boardRequest({
+      task: "t1",
+      round: "c7",
+      edit: EDIT_TASK,
+      undone: UNDONE_ROUND,
+    });
+
+    expect(request.round).toBe("c7");
+    expect(request.editing).toBe(true);
+    expect(request.undone).toBe(true);
+  });
+
+  it("refuses a round too long to be a uid, which the backend would 400", () => {
+    expect(boardRequest({ round: "c".repeat(65) }).round).toBeNull();
+  });
+
+  it("takes the first value of a param that arrived repeated", () => {
+    expect(boardRequest({ task: ["t1", "t2"] }).openUid).toBe("t1");
+  });
+
+  it("asks for neither the editor nor the undo on any other value", () => {
+    const request = boardRequest({ edit: "yes", undone: "0" });
+
+    expect(request.editing).toBe(false);
+    expect(request.undone).toBe(false);
+  });
+});
+
+describe("boardHrefs", () => {
+  it("sends the close press to the board behind the task", () => {
+    const hrefs = boardHrefs("/app/groups/g1", taskQuery({ sort: "name" }), "t1");
+
+    expect(hrefs.close).toBe("/app/groups/g1?sort=name");
+    expect(hrefs.task).toBe("/app/groups/g1?sort=name&task=t1");
+    expect(hrefs.undone).toBe("/app/groups/g1?sort=name&task=t1&undone=1");
+  });
+
+  it("keeps the page the task was opened from", () => {
+    expect(boardHrefs("/app/groups/g1", taskQuery({ page: "3" }), "t1").close).toBe(
+      "/app/groups/g1?page=3",
+    );
+  });
+
+  it("closes an empty panel onto the board itself", () => {
+    const hrefs = boardHrefs("/app/groups/g1", taskQuery({}), undefined);
+
+    expect(hrefs.task).toBe("/app/groups/g1");
+    expect(hrefs.close).toBe("/app/groups/g1");
   });
 });
