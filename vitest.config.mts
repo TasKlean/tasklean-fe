@@ -12,6 +12,14 @@ import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
+// Non-UTC on purpose: on a UTC machine a naive `new Date(apiString)` is correct
+// by accident, so the timestamp tests would pass against the very bug they exist
+// to catch. Ljubljana also observes DST, so the summer and winter cases differ.
+// Set on the process, not in `test.env`: that writes the worker's environment
+// after Node has read the zone, so under `pool: "threads"` the pin is silently
+// ignored and every test runs in the machine's own. `api-date.test.ts` asserts it.
+process.env.TZ = "Europe/Ljubljana";
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -49,11 +57,6 @@ export default defineConfig({
       ],
     },
     env: {
-      // Non-UTC on purpose: on a UTC machine a naive `new Date(apiString)` is
-      // correct by accident, so the timestamp tests would pass against the very
-      // bug they exist to catch. Ljubljana also observes DST, so the summer and
-      // winter cases differ. src/lib/time.test.ts asserts this pin holds.
-      TZ: "Europe/Ljubljana",
       // env.ts requires this, so without a default every test that builds a URL
       // would have to set a secret it is not about. The files asserting the
       // header's value set their own.
