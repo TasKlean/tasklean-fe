@@ -2116,6 +2116,11 @@ endpoint: a missing flag signs someone out, so every endpoint carrying it earns 
   `tsconfig`'s `types` to list every `@types` package explicitly.
 - **`cleanup()` runs after each test** in `vitest.setup.ts`. Testing Library only registers it
   automatically when globals are on, so without it every `render` stacks into one document.
+- **The setup file loads jest-dom and Testing Library only in a jsdom file**, behind a
+  `typeof document` check with a top-level `await import()`. A node file renders nothing, and
+  react-dom is the expensive half of that file, paid once per test file.
+- **Files run in worker threads, each still isolated** (`pool: "threads"`). Vitest's own hint to
+  turn isolation off is refused: the header in `vitest.config.mts` says why.
 - **HTTP is mocked at the network boundary with MSW**, never by stubbing our own modules. Shared
   server in `src/test/msw.ts`, handlers per test via `server.use()`. Unhandled requests **fail the
   test**.
@@ -2124,8 +2129,8 @@ endpoint: a missing flag signs someone out, so every endpoint carrying it earns 
 - **The suite runs in a pinned non-UTC timezone** (`TZ = "Europe/Ljubljana"`). On a UTC machine a
   naive `new Date(apiString)` is right by accident and the timestamp tests would pass against the bug
   they exist to catch.
-- **jsdom implements no `ResizeObserver`**, so `vitest.setup.ts` stubs it. The stub never fires, so a
-  measured size stays absent.
+- **jsdom implements no `ResizeObserver`**, so `vitest.setup.ts` stubs it, inside the jsdom branch.
+  The stub never fires, so a measured size stays absent.
 - **`BFF_HOP_SECRET` has a harness default** in `vitest.config.mts`, because `getEnv()` validates
   every required variable at once. A file asserting the header's value sets its own.
 

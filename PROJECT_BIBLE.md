@@ -274,6 +274,29 @@ the network boundary rather than mocking our own modules.
 coverage: class-name assertions, geometry and animation maths, and a second test of a rule another
 layer already owns were removed rather than maintained. CLAUDE.md carries the rule.
 
+**The suite's cost is jsdom, and isolation is what we are buying.** Measured: 155 node files run in
+13.6s and 104 jsdom files in 46.2s, so three quarters of the clock goes on constructing a DOM per
+file. Vitest prints a hint every run offering a third of the runtime for `isolate: false`. It was
+tried and refused. Whole-suite, it fails 49 tests in 13 files, because files then share a module
+registry and one file's `vi.mock` answers another's import. Narrowed to the jsdom half alone it is
+15.3s against 46.2s and fails only eight, but those eight are the argument rather than the
+exception: `SidePanel`'s Escape and press-outside and `SignedOutBroadcast`'s channel fail on leaked
+`document` listeners and a surviving module singleton, which means other DOM tests could equally
+be passing on state a previous file left behind. A fresh environment per file is what keeps them
+honest, and that is the bill.
+
+**What was tried instead, and what it bought.** Loading jest-dom and Testing Library only in a
+jsdom file took 96s to 84s, since 155 files were paying for react-dom they never call. `pool:
+"threads"` took it to roughly 64s: a file still gets its own worker, but spawning a thread is
+cheaper than forking a process. Four other levers measured nothing and were dropped: more workers
+than cores gains nothing and flakes a timing test at 24, dependency prebundling is slightly worse,
+and keeping MSW out of the files that never fetch saves 19ms each, which is under half a second of
+wall time across twelve workers. **happy-dom is the only lever left and is deliberately not taken**:
+it might halve the jsdom half, but the suite leans on jsdom specifics we have written down, no
+`ResizeObserver`, no CSS, no navigation, plus `BroadcastChannel` and `requestSubmit()`, so swapping
+the DOM under 104 component files to save twenty seconds would quietly change what some tests
+verify.
+
 **A hole to be honest about**: refresh and rotation cannot be exercised end to end locally, because
 the local backend issues year-long access tokens. It is unit-tested with a controlled clock and
 mocked responses; a staging-targeted e2e run is the only real check.

@@ -2,6 +2,10 @@
  * Test harness for the whole app. `node` is the default environment because
  * most of what we test is pure logic; a component test opts into jsdom per file
  * with `// @vitest-environment jsdom`.
+ *
+ * Vitest suggests `isolate: false` on every run. It cuts the suite to a third
+ * and fails 49 tests: files share a module registry, so one file's `vi.mock`
+ * answers another's import. Measured, both ways. Do not take the hint.
  */
 
 import { fileURLToPath } from "node:url";
@@ -22,6 +26,10 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Worker threads rather than child processes: a file still gets its own
+    // worker, and spawning one is cheaper. `isolate: false` would be cheaper
+    // again and is refused, below.
+    pool: "threads",
     // No globals: test files import `describe`/`it`/`expect` from vitest.
     setupFiles: ["./vitest.setup.ts"],
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
