@@ -81,6 +81,61 @@ describe("buildCrumbs", () => {
     expect(labels("/app/groups/g1/overview")).toEqual(["My Groups", "Flat 12", "Overview"]);
   });
 
+  it("names Stats and Labels as the areas they are", () => {
+    expect(labels("/app/groups/g1/stats")).toEqual(["My Groups", "Flat 12", "Stats"]);
+    expect(labels("/app/groups/g1/labels")).toEqual(["My Groups", "Flat 12", "Labels"]);
+  });
+
+  it("offers every area under the area crumb, with the open one checked", () => {
+    const [, , area] = buildCrumbs("/app/groups/g1/labels", GROUPS);
+
+    expect(area?.items.map((item) => item.label)).toEqual([
+      "Tasks",
+      "Stats",
+      "Labels",
+      "Overview",
+      "Group settings",
+    ]);
+    expect(area?.items.find((item) => item.current)?.label).toBe("Labels");
+  });
+
+  it("points each area at its own path", () => {
+    const [, , area] = buildCrumbs("/app/groups/g1", GROUPS);
+
+    expect(area?.items.map((item) => item.href)).toEqual([
+      "/app/groups/g1",
+      "/app/groups/g1/stats",
+      "/app/groups/g1/labels",
+      "/app/groups/g1/overview",
+      "/app/groups/g1/settings",
+    ]);
+  });
+
+  it("divides the group's work from the group itself above Overview", () => {
+    const [, , area] = buildCrumbs("/app/groups/g1", GROUPS);
+
+    expect(area?.items.filter((item) => item.divider).map((item) => item.label)).toEqual([
+      "Overview",
+    ]);
+  });
+
+  it("leaves out a group the backend named no uid for", () => {
+    const [, group] = buildCrumbs("/app/groups/g1", [...GROUPS, { name: "Nameless" }]);
+
+    expect(group?.items.map((item) => item.label)).toEqual(["Flat 12", "Book club"]);
+  });
+
+  it("gives the group list one href per row, two groups sharing a name included", () => {
+    const twins: MyGroup[] = [
+      { uid: "g1", name: "Flat 12", myRole: "GROUP_ADMIN" },
+      { uid: "g3", name: "Flat 12", myRole: "GROUP_MEMBER" },
+    ];
+    const [, group] = buildCrumbs("/app/groups/g1", twins);
+    const hrefs = group?.items.map((item) => item.href) ?? [];
+
+    expect(new Set(hrefs).size).toBe(hrefs.length);
+  });
+
   it("names the open group even when the list could not be read", () => {
     expect(labels("/app/groups/g1", [])).toEqual(["My Groups", "Group", "Tasks"]);
   });

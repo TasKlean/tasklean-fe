@@ -8,6 +8,8 @@ export type CrumbItem = {
   href: string;
   // The item this crumb is currently on, which wears a check.
   current?: boolean;
+  // A rule above this row, dividing one block of a list from the next.
+  divider?: boolean;
 };
 
 export type CrumbLevel = "list" | "group" | "area" | "section";

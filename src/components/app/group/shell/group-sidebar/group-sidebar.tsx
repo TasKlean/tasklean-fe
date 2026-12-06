@@ -14,7 +14,11 @@ import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { GroupNav } from "@/components/app/group/shell/group-nav/group-nav";
-import { groupPath, openGroupArea } from "@/components/app/group/shell/group-nav/open-group-area";
+import {
+  areaHasSections,
+  groupPath,
+  openGroupArea,
+} from "@/components/app/group/shell/group-nav/open-group-area";
 import { GroupSummary } from "@/components/app/group/shell/group-sidebar/group-summary";
 import { RAIL, RAIL_TOP, RAIL_WIDTH } from "@/components/app/group/shell/shell.styles";
 
@@ -39,7 +43,8 @@ export function GroupSidebar({
   const [collapsed, setCollapsed] = useState(false);
   const Toggle = collapsed ? PanelLeftOpen : PanelLeftClose;
   // An area brings a menu of its own, which is what the card's space pays for.
-  const inArea = openGroupArea(groupPath(uid), usePathname()) !== "tasks";
+  // Stats and Labels are areas too and bring none, so the card stays on both.
+  const inArea = areaHasSections(openGroupArea(groupPath(uid), usePathname()));
 
   return (
     <div
@@ -60,7 +65,7 @@ export function GroupSidebar({
       <div className="gap-space-xs flex min-h-0 flex-col lg:flex-1">
         <GroupNav uid={uid} collapsed={collapsed} admin={admin} />
 
-        <div className="hidden justify-end lg:flex">
+        <div className={`hidden lg:flex ${collapsed ? "lg:justify-center" : "lg:justify-end"}`}>
           <button
             type="button"
             onClick={() => setCollapsed((wasCollapsed) => !wasCollapsed)}

@@ -13,17 +13,19 @@ type GroupAvatarProps = {
   name: string;
   // An upload's uid, not a URL: the bucket is private.
   photoUid?: string | null;
-  // Named for the screen it is on, not for a scale: each of the three has one
+  // Named for the screen it is on, not for a scale: each of the four has one
   // caller, and two of them are the same size once the viewport is wide.
-  size: "list" | "card" | "page";
+  size: "list" | "card" | "rail" | "page";
 };
 
-// `card` is the only one that changes with the viewport, because the group's own
-// card is the whole of a page's header on a phone and one item in a 288px rail
-// at `lg`, where it matches the list's.
+// The two the card wears change with the viewport, because the group's own card
+// is the whole of a page's header on a phone and one item in the rail at `lg`.
+// Open, it matches the list's; collapsed, it is the 44px the nav's own marks
+// are, which is what fits the 48px a narrowed rail leaves inside its padding.
 const BOX = {
   list: "size-14 rounded-xl",
   card: "size-16 rounded-xl lg:size-14",
+  rail: "size-16 rounded-xl lg:size-11",
   page: "size-24 rounded-xl",
 } as const;
 
@@ -32,6 +34,7 @@ const BOX = {
 const TEXT = {
   list: "text-headline-sm",
   card: "text-headline-md lg:text-headline-sm",
+  rail: "text-headline-md lg:text-title-md",
   page: "text-headline-lg",
 } as const;
 

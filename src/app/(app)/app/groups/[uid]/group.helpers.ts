@@ -1,12 +1,12 @@
 /**
  * Loading the group a route is about, which the shell and every screen inside
- * it all need. One request pays for all of them: `getGroup` is memoised per
- * request, so the second caller gets the first one's promise.
+ * it all need.
  */
 
 import "server-only";
 
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { isApiError } from "@/lib/api/errors";
 import { isSessionExpiredError } from "@/lib/api/server/server";
 import { getGroup } from "@/lib/groups/groups";
@@ -21,10 +21,12 @@ export type LoadedGroup = {
 /**
  * Reads one group, turning the two failures that are not errors into redirects.
  *
+ * cache() to catch unresolved promises in the server component tree
+ *
  * @returns The group, or the message a failed load should report.
  * @throws Anything that is not an `ApiError`, which the route boundary owns.
  */
-export async function loadGroup(uid: string): Promise<LoadedGroup> {
+export const loadGroup = cache(async (uid: string): Promise<LoadedGroup> => {
   try {
     return { group: await getGroup(uid), failure: null };
   } catch (error) {
@@ -36,4 +38,4 @@ export async function loadGroup(uid: string): Promise<LoadedGroup> {
     if (!isApiError(error)) throw error;
     return { group: null, failure: error.message };
   }
-}
+});

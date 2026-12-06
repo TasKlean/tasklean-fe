@@ -28,6 +28,10 @@ type CrumbPillProps = {
 const ITEM =
   "text-label-lg gap-space-sm px-space-md flex min-h-11 w-full items-center transition-colors";
 
+// The same rule the switcher's panel draws above its own last block, so the
+// two lists in the header divide alike.
+const DIVIDED = "border-border/60 mt-1 border-t pt-1";
+
 const ON = "bg-muted text-foreground";
 const OFF = "text-muted-foreground hover:bg-muted hover:text-foreground";
 
@@ -72,7 +76,7 @@ export function CrumbPill({ crumb, here }: Readonly<CrumbPillProps>) {
         >
           <ul className="max-h-72 overflow-y-auto">
             {crumb.items.map((item) => (
-              <li key={item.label}>
+              <li key={item.href} className={item.divider ? DIVIDED : ""}>
                 <Link
                   href={item.href}
                   aria-current={item.current ? "page" : undefined}
