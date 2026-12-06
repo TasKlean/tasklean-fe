@@ -77,7 +77,7 @@ describe("useImageUpload", () => {
     render(<Picker />);
     await pick("Pick");
 
-    expect(resizeImage).toHaveBeenCalledWith(PICKED, "GROUP_PHOTO");
+    expect(resizeImage).toHaveBeenCalledWith(PICKED, "GROUP_PHOTO", undefined);
     expect(await screen.findByText("preview:blob:url-1")).toBeDefined();
   });
 
@@ -85,7 +85,7 @@ describe("useImageUpload", () => {
     render(<Picker purpose="TASK_PHOTO" />);
     await pick("Pick");
 
-    expect(resizeImage).toHaveBeenCalledWith(PICKED, "TASK_PHOTO");
+    expect(resizeImage).toHaveBeenCalledWith(PICKED, "TASK_PHOTO", undefined);
   });
 
   it("keeps the picture already picked when the next file cannot be read", async () => {

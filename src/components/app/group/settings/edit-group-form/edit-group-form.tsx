@@ -151,13 +151,14 @@ export function EditGroupForm({
 
         <ImagePicker
           label="Group picture"
+          crop
           preview={image.preview ?? uploadedImageSrc(kept)}
           busy={image.busy}
           failure={image.failure}
-          onPick={(file) => {
+          onPick={(file, region) => {
             setEdited(true);
             setRemoved(false);
-            void image.stage(file);
+            void image.stage(file, region);
           }}
           onRemove={() => {
             setEdited(true);

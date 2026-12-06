@@ -9,6 +9,7 @@
  * drawn and those places are nothing like each other.
  */
 
+import type { CropRegion } from "@/lib/images/crop-box/crop-box.types";
 import { fitBox } from "@/lib/images/fit-box/fit-box";
 import { IMAGE_TYPES, type ImageType, type UploadPurpose } from "@/lib/uploads/uploads.types";
 
@@ -74,24 +75,36 @@ function encode(canvas: HTMLCanvasElement, type: string): Promise<Blob | null> {
  * Redraws an image inside its purpose's own bound and encodes it.
  *
  * @param purpose What the picture is for, which is what its cap comes from.
+ * @param region The square to keep, where the reader framed one. Left out, the
+ * whole picture is kept at its own proportions.
  * @returns The bytes to upload and the type they really are, or the line to
  * show the reader. A file we cannot use is an answer rather than a throw,
  * because every case here is one they can fix by picking a different file.
  */
-export async function resizeImage(file: Blob, purpose: UploadPurpose): Promise<Resized> {
+export async function resizeImage(
+  file: Blob,
+  purpose: UploadPurpose,
+  region?: CropRegion,
+): Promise<Resized> {
   if (file.size > MAX_SOURCE_BYTES) return { ok: false, message: IMAGE_TOO_LARGE };
 
   const image = await decode(file);
   if (!image) return { ok: false, message: IMAGE_UNREADABLE };
 
-  const { width, height } = fitBox(image.naturalWidth, image.naturalHeight, MAX_EDGE[purpose]);
+  const take = region
+    ? { x: region.sx, y: region.sy, width: region.size, height: region.size }
+    : { x: 0, y: 0, width: image.naturalWidth, height: image.naturalHeight };
+
+  const { width, height } = fitBox(take.width, take.height, MAX_EDGE[purpose]);
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
 
   const context = canvas.getContext("2d");
   if (!context) return { ok: false, message: IMAGE_UNREADABLE };
-  context.drawImage(image, 0, 0, width, height);
+  // The nine-argument form, so one path serves a crop and a whole picture:
+  // without a region the source is simply the picture's own bounds.
+  context.drawImage(image, take.x, take.y, take.width, take.height, 0, 0, width, height);
 
   // A canvas with no WebP encoder quietly hands back a PNG, which for a photo
   // is several times the size, so JPEG is asked for rather than accepted.

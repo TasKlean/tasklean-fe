@@ -3731,6 +3731,59 @@ shown; a browser-side cap can only ever pick one.
 holds that one rendition and the original never left the device. Everything uploaded before this
 stays at 1024 for good, and re-rendering it is backend work.
 
+**A square picture is framed by the reader, and the crop is baked into the bytes.** A centre crop
+is what a 96px circle did to every photo somebody uploaded, and the subject is rarely in the middle.
+The alternative was a focal point stored beside the picture and applied wherever it is drawn, which
+is the better answer and **cannot be built from here**: `UploadResponse` carries a uid and nothing
+else, so there is no column to put one in. Baking it costs the reader the ability to change their
+mind later, which an upload already costs them, and it needs no backend change at all.
+
+**The frame is in place in the form, not a dialog.** Framing a picture is one step of filling a
+form in, so a modal over the form was rejected: there is nothing to protect the reader from, the
+form behind it is what they are in the middle of, and a dialog would have to be dismissed before
+they could see the field they are editing. It takes the preview square's own place instead, which
+also makes the step obvious, the preview being where a picked picture already appeared.
+
+**The view is the picture laid over the window, and the window is measured.** `scale` is window
+pixels per picture pixel and `x`/`y` are the picture's corner measured from the window's, so both
+are negative wherever it overhangs. A `side` constant to match a Tailwind class was rejected: the
+class is in `rem`, so a reader who has scaled their text would have been shown one square and sent
+another. `getBoundingClientRect` forces the layout, which is why the initial view is worked out in
+the picture's own `onLoad` rather than in an effect, and why no `ResizeObserver` is needed.
+
+**The side is measured once and kept with the picture's size, as one `CropFrame`.** Measuring per
+use was tried first and is the worse answer twice over. A view is in the window's own pixels, so a
+side that has changed since makes every stored offset mean something else, and a region worked out
+from the new side would not be the square on screen. It also split the truth: the slider's own
+value was derived from a cover scale taken against a side of `1`, which is a different unit
+altogether, so it read about two hundred, the input pinned it at its maximum, and the thumb sat
+still while the wheel zoomed the picture underneath it. **No test caught that**, the saved square
+being right throughout; three now assert the slider reads back the zoom, including one for a zoom
+made some other way. The cost of holding the side is that a window resized mid-framing is not
+picked up until the next press, which is a transient control and worth it.
+
+**The arithmetic is its own module because the gestures are not worth testing and it is.** A drag,
+a pinch, a wheel and a slider all come to one thing, a scale and an offset, so `crop-box` holds the
+sums in `node` with no DOM and the component only feeds it what the pointer did. Thirteen tests
+there, each guard checked by removing it.
+
+**`cropRegion` clamps as well, which made one test of the frame unsound.** Dropping the clamp from
+the drag left every assertion about the saved square passing, because the region is clamped on the
+way out whatever the view holds; what broke was only what a reader *sees*, the picture sliding past
+its edge while the saved square silently stayed put. The frame must show what will be saved, so that
+test now asserts the picture's own position as well. Found by mutation, like the lightbox's.
+
+**`Use this part` is never disabled.** A picture that cannot be decoded has no square to hand back,
+and a dead press with no line beside it is the thing the project refuses everywhere else. It sends
+the file whole instead, which the resize then refuses by name, so the one place that wording lives
+stays the one place.
+
+**The keyboard reaches it, with a compromise worth naming.** There is no ARIA role for moving a
+picture in two dimensions, so the window is a focusable element with a name saying what the arrow
+keys do, and the zoom is a real `range` input, which is the one control here a screen reader can
+already drive. Two more sliders for the two axes were considered and dropped as a worse screen for
+everybody; the arrow keys cover the same ground.
+
 **A retry re-presigns rather than reusing the uid.** Caching it would make a retry free and was
 rejected: every branch of `UPLOAD_NOT_USABLE` is deterministic for a given uid, so pressing Save
 again on the same one fails identically.

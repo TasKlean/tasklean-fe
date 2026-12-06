@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type State = {
@@ -63,6 +63,11 @@ function fileInput(): HTMLInputElement {
   const found = document.querySelector<HTMLInputElement>('input[type="file"]');
   if (!found) throw new Error("no file input");
   return found;
+}
+
+async function pickPhoto(user: UserEvent) {
+  await user.upload(fileInput(), PICKED);
+  await user.click(screen.getByRole("button", { name: "Use this part" }));
 }
 
 function posted(): FormData | undefined {
@@ -156,7 +161,7 @@ describe("EditGroupForm", () => {
     const user = userEvent.setup({ delay: null });
     render(<EditGroupForm {...BASE} photoUid="up-1" />);
 
-    await user.upload(fileInput(), PICKED);
+    await pickPhoto(user);
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(putObject).toHaveBeenCalledWith("https://bucket.test/put", RESIZED, "image/webp");
@@ -168,7 +173,7 @@ describe("EditGroupForm", () => {
     const user = userEvent.setup({ delay: null });
     render(<EditGroupForm {...BASE} />);
 
-    await user.upload(fileInput(), PICKED);
+    await pickPhoto(user);
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(updateGroupDetailsAction).not.toHaveBeenCalled();
@@ -217,7 +222,7 @@ describe("EditGroupForm", () => {
     const user = userEvent.setup({ delay: null });
     render(<EditGroupForm {...BASE} />);
 
-    await user.upload(fileInput(), PICKED);
+    await pickPhoto(user);
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(submitButton()).toHaveTextContent("Saving");

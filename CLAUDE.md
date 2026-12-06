@@ -237,7 +237,8 @@ src/
                        code-input, two-factor-code-field, password-strength-meter,
                        submit-button, or-divider, greeting, copy-button,
                        qr-image, google-mark, busy-overlay, text-area,
-                       switch-track, group-avatar, image-picker,
+                       switch-track, group-avatar, image-picker/ (+
+                       image-cropper, the square a reader frames, and .styles),
                        image-lightbox (a press around any picture, and that
                        picture over the page), recovery-codes,
                        side-panel (a dialog anchored right, the page usable
@@ -417,8 +418,11 @@ src/
                        labels.ts,
                        filter/ (URL <-> query <-> endpoint params),
                        unavailable.ts (the 403), last-admin.ts (the 409)
-    images/            fit-box/ (the size drawn at), resize/ (decode, redraw,
-                       re-encode in the browser, at the cap its purpose carries)
+    images/            fit-box/ (the size drawn at), crop-box/ (where a square
+                       crop sits on a picture, as arithmetic), resize/ (decode,
+                       redraw, re-encode in the browser, at the cap its purpose
+                       carries, from the square the reader framed where there
+                       is one)
     labels/            categories/ and tags/ (four calls each, both lists
                        scoped by the path and both taking the status the
                        trail's pickers ask by), refusals/ (the two codeless
@@ -1766,6 +1770,31 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   and only its colour changes, a border appearing on a drag having shifted everything inside it:
   the form's own edge colour at rest, the brand's over a dragged file. The dashes are what say the
   block takes a file.
+- **A picture stored as a square is framed by the reader, not cut at the centre.** `crop` on
+  `ImagePicker` is what asks for it, on for a profile and a group picture and off for a task photo
+  and a round's proof, which are kept whole. The frame is `ImageCropper`, in the picker's own
+  directory because the picker is its only caller: drag or the arrow keys to move the picture, the
+  slider, a wheel or a pinch to zoom, and `Use this part` sends it.
+- **The frame is in place in the form, never a dialog.** It takes the place of the preview square
+  and its two presses while it is up, so the form is not covered and nothing has to be dismissed.
+  **The picture and every control under it centre below `sm`**, which is where the picker's own
+  square and presses stop sitting side by side; the field's name and its hint stay left, lined up
+  with the fields around them.
+- **The arithmetic is `images/crop-box`, and the component owns none of it.** A view is the picture
+  laid over the window, `scale` in window pixels per picture pixel and `x`/`y` its corner measured
+  from the window's. `clampView` is the floor and the bounds, `zoomTo` holds the middle of the
+  window still, and `cropRegion` answers in the picture's own pixels, which is what `resizeImage`
+  takes. **The window is measured, never assumed**: its side is read off the element, so a `rem`
+  that is not 16px cannot put the saved square somewhere else.
+- **The window's side is held with the picture's size, in one piece of state, and never measured
+  again.** The view is in that side's own pixels, so anything working a cover scale out from a
+  different side is in different units: the zoom slider was read off a side of 1 and sat pinned at
+  its maximum while the wheel zoomed happily underneath it.
+- **A zoom stops at four times covering the window**, and the floor is covering it, so a gap at an
+  edge is not reachable and nothing is zoomed to mush.
+- **`Use this part` is never disabled, and a picture that never loaded sends the file whole.** A
+  corrupt file has no square to frame, and the resize is the one place that refuses it by name, so
+  the press falls back rather than leaving a dead control with nothing beside it to explain it.
 - **The picker previews the shape the picture will be saved in.** `ImagePicker` takes a `shape`,
   square for a group and `circle` for a person, so what is chosen is seen as it will be drawn. Each
   shape names its own radius in `previewBox`, since two radius utilities in one class list resolve in

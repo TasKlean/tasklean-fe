@@ -1,3 +1,4 @@
+import type { CropRegion } from "@/lib/images/crop-box/crop-box.types";
 import type { ImageType, UploadPurpose } from "@/lib/uploads/uploads.types";
 
 export type ImageUploadOptions = {
@@ -27,7 +28,8 @@ export type ImageUpload = {
   staged: boolean;
   busy: boolean;
   failure: string | null;
-  stage: (file: Blob) => Promise<void>;
+  // The region is the square a reader framed, where the purpose asks for one.
+  stage: (file: Blob, region?: CropRegion) => Promise<void>;
   clear: () => void;
   upload: () => Promise<string | null>;
 };
