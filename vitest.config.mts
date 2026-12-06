@@ -54,6 +54,9 @@ export default defineConfig({
         "src/app/**/layout.tsx",
         "src/app/**/page.tsx",
         "src/components/marketing/**",
+        "src/components/app/group/board/board-content/board-content.tsx",
+        "src/components/app/group/shell/rail-skeleton.tsx",
+        "src/components/app/chrome/app-header/header-groups.tsx",
       ],
     },
     env: {

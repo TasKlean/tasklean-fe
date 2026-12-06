@@ -274,6 +274,25 @@ the network boundary rather than mocking our own modules.
 coverage: class-name assertions, geometry and animation maths, and a second test of a rule another
 layer already owns were removed rather than maintained. CLAUDE.md carries the rule.
 
+**An async Server Component is testable where the await is a prop.** The blanket reading of the
+rule above cost us four files at nothing per cent. `ShellRail`, `ShellBar`, `ShellFailure` and
+`HeaderGroups` are async only because they await a promise their parent started: they touch no
+cookie, no header and no `fetch`, so `render(await ShellRail(props))` hands back the element and
+the guard inside it can be asserted. What stays out of reach is a component that does the reading,
+which is `BoardContent`: standing it up means a session, seven endpoints and the whole fan-out, and
+what such a test would prove is that props are threaded, which the types already say.
+
+**The coverage line is drawn around files that read, not around files that are new.** `page.tsx`
+and `layout.tsx` have always been excluded as wiring, and the pass that let both stream their reads
+moved their bodies into `components/`, where the line did not follow: twelve files landed at
+nothing per cent and Sonar's new-code gate read 25%. The answer was to put the branching somewhere
+a test can reach rather than to move the line. `boardRequest` and `boardHrefs` went to
+`tasks/filter`, the panel's choice of mode to `BoardPanels`, and the four shells, the board's
+placeholder and the theme probe earned tests of their own, which took the branch to 74% and the
+repo to 91%. Three files are named in both exclusion lists after that: `board-content.tsx`, which
+does the page's reads, and `rail-skeleton.tsx` and `header-groups.tsx`, which hold no branch at
+all. The cost is 22 unmeasured lines, and two lists kept in step by hand.
+
 **The suite's cost is jsdom, and isolation is what we are buying.** Measured: 155 node files run in
 13.6s and 104 jsdom files in 46.2s, so three quarters of the clock goes on constructing a DOM per
 file. Vitest prints a hint every run offering a third of the runtime for `isolate: false`. It was
@@ -1553,12 +1572,21 @@ What came out of it was duplication rather than complexity: both task menus had 
 presses byte for byte, both label rows the same confirm step, three panels the same report-once
 ref, five forms the same complaint order. Each of those is now one module with one test.
 
-Two were left deliberately. The board's own `page.tsx` gave up its derivations to
-`openTaskFacts` and `categoryChoices` in `page.helpers`, which are facts about a task and a
-narrowing, and kept the panel assembly: pushing that under the threshold means a component taking
-some twenty props, which is a worse file than the page. The Complete press went the other way and
-was worth splitting, because each branch is a real control: a dead press, a press that only leads
-to a photo, and the form that records a round, which now owns its own action state.
+One was left deliberately. The Complete press went the other way and was worth splitting,
+because each branch is a real control: a dead press, a press that only leads to a photo, and the
+form that records a round, which now owns its own action state.
+
+**The board's panel assembly was left too, and then taken back.** It was kept on the reasoning
+that pushing it under the threshold means a component taking some twenty props, which is a worse
+file than the page it sat in. What changed is that it no longer sits in a page: streaming the
+layout's reads moved the body of `page.tsx` into `BoardContent`, and the shelter a page gets from
+the coverage and complexity lines does not reach a component. Split, `BoardPanels` takes
+seventeen props, three of them groups of what belongs together, and it buys what the page's
+version could not: the panel's choice of mode is a sync component, so which panel a URL opens is
+a test rather than an argument. The derivations went the same way they had already started: the
+URL's own parameters to `boardRequest` and the panel's three links to `boardHrefs`, beside the
+hrefs in `tasks/filter` rather than in a component, where `openTaskFacts` and `categoryChoices`
+were already waiting in `page.helpers`.
 
 ### A dropdown is ours, not the platform's
 

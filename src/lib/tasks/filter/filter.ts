@@ -17,6 +17,8 @@ import {
   TASK_PRIORITIES,
   TASK_SORTS,
   TASK_STATES,
+  type BoardHrefs,
+  type BoardRequest,
   type FilterAxis,
   type TaskPriorityToken,
   type TaskQuery,
@@ -389,4 +391,43 @@ export function narrowsBoard(query: TaskQuery): boolean {
     query.priority.length > 0 ||
     query.overdue
   );
+}
+
+/**
+ * Reads everything the URL asks of the panel, the board's own query aside.
+ *
+ * @returns The task to read, which is empty for one being created: `?task=new`
+ * names no task, so nothing is read for it. Plus the round, and whether the
+ * editor and the line a round reports were asked for.
+ */
+export function boardRequest(params: TaskSearchParams): BoardRequest {
+  const asking = one(params.task);
+  const creating = asking === NEW_TASK;
+
+  return {
+    openUid: creating ? "" : asking,
+    creating,
+    round: roundRef(one(params.round)),
+    editing: one(params.edit) === EDIT_TASK,
+    undone: one(params.undone) === UNDONE_ROUND,
+  };
+}
+
+/**
+ * Builds the links the panel's own presses hang off.
+ *
+ * @param openUid The task on screen, where one is open.
+ * @returns The board behind it, the task's own link, and the link that reports
+ * a round taken back. With no task open the first two are the same place, which
+ * is where an empty panel's close press leads.
+ */
+export function boardHrefs(
+  path: string,
+  query: TaskQuery,
+  openUid: string | undefined,
+): BoardHrefs {
+  const close = boardHref(path, query, { page: query.page });
+  const task = openUid ? openTaskHref(path, query, openUid) : close;
+
+  return { close, task, undone: undoneHref(task) };
 }

@@ -321,8 +321,11 @@ src/
                        .styles, .labels (what each field is for, in one line
                        each), .helpers (the stretches both the field and the
                        editor read, and the picture a save posts))),
-                       board-content (everything a board draws once its reads
-                       have landed, behind the page's own boundary),
+                       board-content/ (everything a board draws once its reads
+                       have landed, behind the page's own boundary: board-content
+                       holds the reads, the bar and the rows, board-panels picks
+                       whichever panel the URL opened, and open-task is the task
+                       it named, read),
                        board-skeleton/ (what stands in meanwhile: board-skeleton
                        picks the shape off the view cookie, then bar-skeleton,
                        row-skeleton and card-skeleton, over one .styles),
@@ -437,8 +440,8 @@ src/
                        date reads),
                        names/ (the names a trail's picker offers, deleted tasks
                        among them, which the board cannot answer), filter/ (URL <-> query <-> endpoint params,
-                       the hrefs the board's controls hang off, and what those
-                       controls offer),
+                       the hrefs the board's controls hang off, what the URL
+                       asks of the panel, and what those controls offer),
                        permissions/ (who may change one task),
                        recurrence/ (how often one comes back, in words),
                        status/ (where one has got to, in words),
@@ -2112,6 +2115,12 @@ endpoint: a missing flag signs someone out, so every endpoint carrying it earns 
 
 - **Default environment is `node`**; a component test opts in with `// @vitest-environment jsdom` on
   line one.
+- **An async Server Component is tested by awaiting it**, `render(await ShellRail(props))`, where
+  the await is a promise its parent started and nothing else. One that reads cookies or calls the
+  API is out of reach and is named in the coverage exclusions instead.
+- **Coverage is excluded in two lists that must agree**: `coverage.exclude` in `vitest.config.mts`
+  and `sonar.coverage.exclusions` in `sonar-project.properties`. Sonar reads the lcov the first
+  writes but not its list, so a file taken out of one and left in the other reports as untested.
 - **No globals**: import `describe`/`it`/`expect` from `vitest`. Turning them on would force
   `tsconfig`'s `types` to list every `@types` package explicitly.
 - **`cleanup()` runs after each test** in `vitest.setup.ts`. Testing Library only registers it
