@@ -20,6 +20,17 @@ if (typeof document !== "undefined") {
     unobserve() {}
     disconnect() {}
   };
+
+  // jsdom implements no modal dialog, so a lightbox throws on its first press.
+  // Only `open` is tracked: the trap, the inert page and Escape are the browser's.
+  HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) {
+    this.open = true;
+  };
+
+  HTMLDialogElement.prototype.close ??= function close(this: HTMLDialogElement) {
+    this.open = false;
+    this.dispatchEvent(new Event("close"));
+  };
 }
 
 // Failing on unhandled requests is what stops a stray fetch from quietly

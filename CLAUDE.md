@@ -237,7 +237,9 @@ src/
                        code-input, two-factor-code-field, password-strength-meter,
                        submit-button, or-divider, greeting, copy-button,
                        qr-image, google-mark, busy-overlay, text-area,
-                       switch-track, group-avatar, image-picker, recovery-codes,
+                       switch-track, group-avatar, image-picker,
+                       image-lightbox (a press around any picture, and that
+                       picture over the page), recovery-codes,
                        side-panel (a dialog anchored right, the page usable
                        behind it),
                        tooltip (+ .styles: a hover bubble naming what a pill is,
@@ -538,10 +540,15 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   once as `@custom-variant dark`, so the palette is written once. `data-theme` on `<html>` is the
   override, written by the root layout from the theme cookie so the first paint is right. The four
   `swatch-*` tokens never flip (the picker shows a scheme rather than wearing it), nor do the four
-  `google-*` brand colours.
+  `google-*` brand colours, nor the two `scrim-*` ones, since a picture in the lightbox is read
+  against a dark surround in either scheme.
 - **The hand cursor comes from one base rule in `globals.css`**, not a `cursor-pointer` per button,
   since Tailwind 4's Preflight dropped it. It excludes `:disabled`, so a dead control keeps
   `disabled:cursor-not-allowed`.
+- **A `<dialog>`'s `display` belongs to the browser, never to a class of ours.** Any `display`
+  utility on the element beats `dialog:not([open]) { display: none }`, so a closed dialog goes on
+  painting: `ImageLightbox` wore `flex` and put a full-screen scrim over every task with a photo.
+  Centring goes on a box inside it. Nothing in the suite can see this, jsdom loading no CSS.
 - **Two utilities for one property fight in the stylesheet, not in the class list.** `items-end`
   beside `items-center`, or `font-bold` beside a `text-label-*` token that carries a weight,
   resolves by Tailwind's output order and the class attribute has no say. Set each property in one
@@ -990,6 +997,16 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   filter only where the press already sits there. A context flag in the shell was tried and
   **cannot work**: the App Router runs Strict Mode in dev, whose mount, unmount, remount cycle
   fires the panel's own cleanup and clears the request before the remount reads it.
+- **A picture opens over the page, and `ImageLightbox` is the one way it does.** It wraps whatever
+  is already drawn as `children`, so a thumbnail keeps its own markup and stays rendered on the
+  server, and any picture earns a lightbox by being wrapped. Two callers so far: the task's
+  reference image and a round's photo proof. **It is a real `<dialog>` opened with `showModal`**,
+  which is what gives a correct focus trap and an inert page, and puts the overlay in the top layer
+  so it covers the header and the panel without joining their z-index ladder. **The picture is
+  mounted only while it is open**, or every lightbox on a screen would fetch its bytes on arrival.
+- **This one is modal where `SidePanel` is deliberately not.** The page behind it is under a scrim
+  and plainly unusable, and there is nothing half-typed to lose, which is what made a trap wrong for
+  the panel and right here.
 - **Nothing behind the panel is dimmed, so it is not modal.** `SidePanel` is `role="dialog"` with
   **no `aria-modal`, no scrim and no focus trap**, and it never freezes the page: a trap behind a
   page that looks usable is worse than no trap, and a transparent full-screen link would swallow
@@ -2166,6 +2183,12 @@ endpoint: a missing flag signs someone out, so every endpoint carrying it earns 
   they exist to catch.
 - **jsdom implements no `ResizeObserver`**, so `vitest.setup.ts` stubs it, inside the jsdom branch.
   The stub never fires, so a measured size stays absent.
+- **jsdom implements no modal dialog either**, so `showModal` and `close` are stubbed in the same
+  branch, tracking `open` and nothing else. The focus trap, the inert page and Escape are the
+  browser's own and are checked there, as layout is.
+- **A closed `<dialog>` is hidden rather than absent**, so a role query passes whether its content
+  is mounted or not. Asserting the picture is **absent** takes `container.querySelector`, which is
+  what pins that a lightbox fetches nothing until it is opened.
 - **`BFF_HOP_SECRET` has a harness default** in `vitest.config.mts`, because `getEnv()` validates
   every required variable at once. A file asserting the header's value sets its own.
 

@@ -3029,6 +3029,48 @@ visible. What is left is a named `role="dialog"` that takes focus on arrival, be
 navigation, and closes on the one press in its header, on Escape, or on a press anywhere outside
 it.
 
+**The lightbox is modal, and it is the same reasoning rather than the opposite one.** What made a
+trap wrong for the panel was a page that still looks usable behind it. A picture opened over a scrim
+is the other case: nothing behind it can be read or pressed, and there is nothing half-typed to
+throw away, so the trap is what a reader wants. It is a native `<dialog>` opened with `showModal`,
+which is the only cheap way to get that trap correct, along with an inert page, Escape, and focus
+handed back to the press. Hand-rolling those on a `fixed` div was rejected: `useDisclosure` gives
+Escape and the focus return but no trap, so Tab walks into the board behind the scrim, and its
+press-outside never fires because a full-screen overlay has no outside.
+
+**The top layer is worth as much as the trap.** The app has a ladder already, the phone bar at
+`z-40`, the header at `z-50` and the panel at `z-60`, and the task's own photo sits **inside** that
+panel. A div overlay would have to be a fourth rung on a ladder a common component has no business
+knowing about. `showModal` puts the dialog in the top layer, so it carries no z-index at all.
+
+**Never set `display` on a `<dialog>`.** The overlay shipped with `flex` on the dialog itself, to
+centre the picture, and an author class beats the browser's own
+`dialog:not([open]) { display: none }`. So a closed dialog was a `fixed inset-0` scrim at 95%
+opacity over the whole page, from the moment any task with a photo rendered. **No test could have
+caught it**: jsdom loads no CSS, so a cascade conflict is invisible to the suite, and the project's
+own rule already says layout is checked in a browser. The lesson is the narrow one, that a dialog's
+`display` belongs to the browser, and the centring goes on a box inside it.
+
+**The picture is mounted only while the lightbox is open, and the test for that is not a role
+query.** An `<img>` left in the DOM is fetched whether anybody opens it or not, which on a panel
+full of photos is the weight this whole branch exists to cut. The first version of the test asserted
+the picture was absent with `queryByRole`, and it passed with the condition removed: jsdom hides a
+closed `<dialog>`, so a role query cannot tell "not mounted" from "not visible". `container.querySelector("img")`
+can, and three tests now fail when the condition goes. Found by mutation, not by review.
+
+**The overlay is a bare `<img>`, which is the one place that is right.** Every other upload is a
+background, because a background that 404s paints nothing where an `<img>` draws the browser's
+broken glyph. Here there is no fallback to protect, since a lightbox is only reachable from a
+thumbnail that already drew, and `max-h-full max-w-full` on a natural-size `<img>` is the only thing
+that fits a big picture to the screen without blowing a small one up. `next/image` cannot: `fill`
+upscales to the box and also covers the whole overlay, which would break the press on the surround.
+The rule it breaks exists for assets the optimizer can fetch, and ours is behind the session, which
+is why the picker already passes `unoptimized`.
+
+**The surround is two tokens that never follow the scheme**, like the QR code's and the theme
+picker's swatches. A picture is read against a dark field in either mode, and `bg-foreground/80`
+would have been a white scrim in dark mode.
+
 **The last two are the reader's only, because the editor has work to lose.** A press outside is how
 an overlay is dismissed, and nothing behind this one is dimmed, so a reader pressing the board
 plainly means to leave the task. The same press over a half-typed task would throw it away with

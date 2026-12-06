@@ -36,6 +36,7 @@ import { Tooltip } from "@/components/common/tooltip/tooltip";
 import type { Category } from "@/lib/labels/categories/categories.types";
 import { dueLabel } from "@/lib/tasks/due/due";
 import type { Task } from "@/lib/tasks/tasks/tasks.types";
+import { ImageLightbox } from "@/components/common/image-lightbox/image-lightbox";
 import { uploadedImageSrc } from "@/lib/uploads/image-src/image-src";
 
 type TaskViewProps = {
@@ -120,15 +121,17 @@ export function TaskView({
             Reference image
           </h3>
 
-          {/* A background rather than an `img`: the object may legitimately be
-              gone, and a background that 404s paints nothing where an `img`
-              would draw the browser's broken glyph. */}
-          <div
-            role="img"
-            aria-label="What this task should look like"
-            style={{ backgroundImage: `url(${photo})` }}
-            className={PHOTO}
-          />
+          <ImageLightbox src={photo} label="the reference image">
+            {/* A background rather than an `img`: the object may legitimately be
+                gone, and a background that 404s paints nothing where an `img`
+                would draw the browser's broken glyph. */}
+            <div
+              role="img"
+              aria-label="What this task should look like"
+              style={{ backgroundImage: `url(${photo})` }}
+              className={PHOTO}
+            />
+          </ImageLightbox>
         </section>
       ) : null}
 
