@@ -21,6 +21,7 @@ vi.mock("@/lib/uploads/put-object/put-object", () => ({
 vi.mock("@/app/(app)/uploads/actions/actions", () => ({ requestUploadAction }));
 
 import { useImageUpload } from "@/hooks/use-image-upload/use-image-upload";
+import type { UploadPurpose } from "@/lib/uploads/uploads.types";
 
 const PICKED = { size: 900_000, type: "image/jpeg" } as Blob;
 const RESIZED = { size: 48_000, type: "image/webp" } as Blob;
@@ -45,8 +46,8 @@ beforeEach(() => {
   putObject.mockResolvedValue(true);
 });
 
-function Picker() {
-  const image = useImageUpload({ purpose: "GROUP_PHOTO", targetUid: "g1" });
+function Picker({ purpose = "GROUP_PHOTO" }: { purpose?: UploadPurpose }) {
+  const image = useImageUpload({ purpose, targetUid: "g1" });
   const [uid, setUid] = useState("nothing");
 
   return (
@@ -76,8 +77,15 @@ describe("useImageUpload", () => {
     render(<Picker />);
     await pick("Pick");
 
-    expect(resizeImage).toHaveBeenCalledWith(PICKED);
+    expect(resizeImage).toHaveBeenCalledWith(PICKED, "GROUP_PHOTO");
     expect(await screen.findByText("preview:blob:url-1")).toBeDefined();
+  });
+
+  it("names what the picture is for, which is where its size comes from", async () => {
+    render(<Picker purpose="TASK_PHOTO" />);
+    await pick("Pick");
+
+    expect(resizeImage).toHaveBeenCalledWith(PICKED, "TASK_PHOTO");
   });
 
   it("keeps the picture already picked when the next file cannot be read", async () => {

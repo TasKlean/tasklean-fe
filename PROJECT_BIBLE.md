@@ -3669,12 +3669,32 @@ letting `Access Denied` through, and **never retries**, because `RateLimitFilter
 and runs ahead of the controller, so a refusal spends one of the twenty signatures an hour. That is
 also why the request is validated against the backend's bounds before it is sent.
 
+**One cap for every upload was wrong, and the place it was most wrong was an avatar.** `resizeImage`
+hard-coded 1024 on the longest edge, so a 32px circle downloaded the same bytes a task card did. The
+cap is now a table keyed by `UploadPurpose`, which is the only key that works: the hook already knows
+the purpose, `fitBox` already took the bound as an argument, and the purpose is what says where a
+picture will be drawn. 384 covers an avatar and a group's square, both of which are 96px at the most,
+at three times the pixel density, and is about seven times fewer pixels than before.
+
+**The lightbox is what sets the other two, and it is a compromise rather than a right answer.** A
+task or completion photo is drawn on a card a few hundred pixels wide and opened full screen, and
+there is **one stored rendition** to serve both. A phone at three times density wants about 1170
+pixels and a 1440px laptop at twice density wants 2880, so 2048 was chosen: every phone is sharp, a
+large monitor is slightly soft, and a card downloads about four times the pixels it draws. 1024 was
+rejected as visibly soft the moment a picture is opened, and 4096 as one to two megabytes on every
+card of a board. **Only the backend ends this trade**, by rendering a size per place a picture is
+shown; a browser-side cap can only ever pick one.
+
+**A cap is for new uploads and nothing else.** The browser resizes before the PUT, so the bucket
+holds that one rendition and the original never left the device. Everything uploaded before this
+stays at 1024 for good, and re-rendering it is backend work.
+
 **A retry re-presigns rather than reusing the uid.** Caching it would make a retry free and was
 rejected: every branch of `UPLOAD_NOT_USABLE` is deterministic for a given uid, so pressing Save
 again on the same one fails identically.
 
 **The two size bounds are not the same bound, and the picker says the one a reader can reach.**
-`MAX_IMAGE_BYTES` is the backend's 5 MB on what is sent, which a 1024px lossy encode never
+`MAX_IMAGE_BYTES` is the backend's 5 MB on what is sent, which no lossy encode of ours ever
 approaches, so it is an invariant in the presign schema and nothing more. `MAX_SOURCE_BYTES` is 25 MB
 on the file that is picked, checked before decoding because decoding is what costs a phone its
 memory, and it is the only one a reader meets. The picker quoted the wrong one until the hint and the

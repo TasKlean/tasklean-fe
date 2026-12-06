@@ -50,28 +50,31 @@ export function useImageUpload({ purpose, targetUid }: Readonly<ImageUploadOptio
     setState(IDLE);
   }, []);
 
-  const stage = useCallback(async (file: Blob) => {
-    const pick = (picks.current += 1);
-    setState((current) => ({ ...current, busy: true, failure: null }));
+  const stage = useCallback(
+    async (file: Blob) => {
+      const pick = (picks.current += 1);
+      setState((current) => ({ ...current, busy: true, failure: null }));
 
-    const resized = await resizeImage(file);
-    if (pick !== picks.current) return;
+      const resized = await resizeImage(file, purpose);
+      if (pick !== picks.current) return;
 
-    // The picture already picked survives a file we cannot read, since the
-    // reader has lost nothing but the attempt.
-    if (!resized.ok) {
-      setState((current) => ({ ...current, busy: false, failure: resized.message }));
-      return;
-    }
+      // The picture already picked survives a file we cannot read, since the
+      // reader has lost nothing but the attempt.
+      if (!resized.ok) {
+        setState((current) => ({ ...current, busy: false, failure: resized.message }));
+        return;
+      }
 
-    revoke(held);
-    held.current = URL.createObjectURL(resized.blob);
-    setState({
-      staged: { blob: resized.blob, type: resized.type, preview: held.current },
-      busy: false,
-      failure: null,
-    });
-  }, []);
+      revoke(held);
+      held.current = URL.createObjectURL(resized.blob);
+      setState({
+        staged: { blob: resized.blob, type: resized.type, preview: held.current },
+        busy: false,
+        failure: null,
+      });
+    },
+    [purpose],
+  );
 
   const staged = state.staged;
 

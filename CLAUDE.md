@@ -416,7 +416,7 @@ src/
                        filter/ (URL <-> query <-> endpoint params),
                        unavailable.ts (the 403), last-admin.ts (the 409)
     images/            fit-box/ (the size drawn at), resize/ (decode, redraw,
-                       re-encode in the browser)
+                       re-encode in the browser, at the cap its purpose carries)
     labels/            categories/ and tags/ (four calls each, both lists
                        scoped by the path and both taking the status the
                        trail's pickers ask by), refusals/ (the two codeless
@@ -1723,6 +1723,13 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 
 ### Images and uploads
 
+- **Every upload is stored at one size, and that size is per purpose.** `MAX_EDGE` in
+  `images/resize` is a table keyed by `UploadPurpose`: 384 for `USER_PHOTO` and `GROUP_PHOTO`, which
+  are drawn at 96px at the most, and 2048 for `TASK_PHOTO` and `COMPLETION_PHOTO`, which the
+  lightbox opens full screen. `resizeImage` takes the purpose and `maxEdgeFor` is the one place that
+  number is read. **One upload cannot be sized for both the card and the lightbox**, so 2048 is a
+  compromise a card pays for, and the only thing that would end it is the backend rendering more
+  than one size. **A cap reaches new uploads alone**; what is already in the bucket stays as it was.
 - **`TASK_PHOTO` is signed against the group, not the task**, so unlike a group's own picture one
   can be attached while the task is still being created. **`COMPLETION_PHOTO` is signed against
   the task**, proof of one round being no use against another, and by then the task exists.
