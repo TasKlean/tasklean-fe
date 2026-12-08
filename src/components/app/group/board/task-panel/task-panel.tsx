@@ -39,6 +39,7 @@ type TaskPanelProps = {
   taskUid?: string;
   values: TaskValues;
   photoUid: string | null;
+  photoSignedUrl?: string | null;
   categories: readonly LabelChoice[];
   tags: readonly LabelChoice[];
   members: readonly WhoChoice[];
@@ -88,6 +89,7 @@ export function TaskPanel({
   taskUid,
   values,
   photoUid,
+  photoSignedUrl,
   categories,
   tags,
   members,
@@ -168,6 +170,7 @@ export function TaskPanel({
         taskUid={creating ? undefined : taskUid}
         values={values}
         photoUid={photoUid}
+        photoSignedUrl={photoSignedUrl}
         categories={categories}
         tags={tags}
         members={members}

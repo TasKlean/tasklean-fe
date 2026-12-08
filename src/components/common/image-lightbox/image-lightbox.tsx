@@ -19,6 +19,9 @@ type ImageLightboxProps = {
   // Where the picture is read from, which is the same source the thumbnail
   // inside this press is drawn from.
   src: string;
+  // A second address to try where the first fails, which is how a signed URL
+  // that expired before this was opened still shows the picture.
+  fallback?: string | null;
   // What the picture is, as a noun phrase: it names the press and the picture
   // the press opens.
   label: string;
@@ -44,8 +47,9 @@ const CLOSE =
 const PICTURE = "max-h-full max-w-full object-contain";
 
 /** Renders a press around a picture, and the picture over the page. */
-export function ImageLightbox({ src, label, children }: Readonly<ImageLightboxProps>) {
+export function ImageLightbox({ src, fallback, label, children }: Readonly<ImageLightboxProps>) {
   const [open, setOpen] = useState(false);
+  const [failed, setFailed] = useState(false);
   const frame = useRef<HTMLDialogElement>(null);
 
   // `showModal` is a method rather than an attribute, so there is no prop that
@@ -85,7 +89,14 @@ export function ImageLightbox({ src, label, children }: Readonly<ImageLightboxPr
             className={INSIDE}
           >
             {/* eslint-disable-next-line @next/next/no-img-element -- the optimizer may not fetch our session-guarded route */}
-            <img src={src} alt={label} className={PICTURE} />
+            <img
+              src={failed && fallback ? fallback : src}
+              alt={label}
+              // The picture is mounted on the press, so a signed `src` may have
+              // expired since the page was drawn: our own route re-signs it.
+              onError={() => setFailed(true)}
+              className={PICTURE}
+            />
 
             <button
               type="button"

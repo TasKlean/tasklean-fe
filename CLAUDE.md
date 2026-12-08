@@ -172,8 +172,10 @@ Per GitHub Environment (`Staging`, `Production`): `RENDER_DEPLOY_HOOK`, `RENDER_
 src/
   app/
     api/health/        the 200 Render polls; outside Proxy's matcher
-    api/image/[uid]/   the bytes of one uploaded image, read from the private
-                       bucket so no signed URL reaches the browser
+    api/image/[uid]/   where one uploaded image is read from: it signs behind
+                       the session and redirects to the bucket, so no byte
+                       passes through us. Every avatar, and the second address
+                       a task picture tries
     (app)/             the signed-in shell: layout.tsx, actions/ (logout, and
                        the theme check the probe calls after each paint)
       app/             everything behind the session
@@ -239,8 +241,9 @@ src/
                        qr-image, google-mark, busy-overlay, text-area,
                        switch-track, group-avatar, image-picker/ (+
                        image-cropper, the square a reader frames, and .styles),
-                       image-lightbox (a press around any picture, and that
-                       picture over the page), recovery-codes,
+                       image-lightbox (a press around any picture, that
+                       picture over the page, and a second address to try
+                       where the first will not load), recovery-codes,
                        side-panel (a dialog anchored right, the page usable
                        behind it),
                        tooltip (+ .styles: a hover bubble naming what a pill is,
@@ -282,6 +285,8 @@ src/
                        add-group-bar, no-groups, create-group-form,
                        join-group-form
       group/board/     the tasks a group opens on: board.styles.ts,
+                       card-picture (a card's own picture, and the second
+                       address it tries where the bucket will not serve it),
                        menu-presses/ (what both task menus do once pressed, as
                        a hook, + .types), menu-question/ (the question either
                        one turns into), label-mark
@@ -465,7 +470,8 @@ src/
                        zone-cookie.ts, the read)
     uploads/           uploads.ts (the presigns), uploads.types.ts (caps the
                        browser reads too), put-object/ (the browser's PUT),
-                       image-src/ (our route, never the bucket)
+                       image-src/ (our route, or the bucket itself
+                       where the read signed a URL for it)
     users/             me/ (the profile: two reads and the one write, plus
                        me.types.ts), name/ (display name and initials)
     validation/        rules.ts (field-level Zod pieces), parse.ts, forms/ (one
@@ -506,9 +512,12 @@ feature's knowledge, moves to `components/common/`. **Tests sit beside the code*
   exempt). **No secrets in `NEXT_PUBLIC_*`**; the Google client id is the one public value.
 - **Components never call `fetch`.** All HTTP goes through `request()` in `api/client/client.ts`,
   which takes the access token as a parameter and knows nothing about sessions. **The bucket is the
-  one exception, both ways**: `api/image/[uid]` fetches a presigned object URL and
-  `uploads/put-object` PUTs bytes to one. That is not our API, carries no envelope and deals in
-  bytes, and nothing of ours rides along: the URL is the credential.
+  one exception, both ways**: `uploads/put-object` PUTs bytes to a presigned URL, and **the browser
+  itself reads every uploaded picture from a signed one**, which is an element's `src` rather than a
+  `fetch` of ours. Nothing of ours fetches an object any more: `api/image/[uid]` signs and
+  redirects. That is not our
+  API, carries no envelope and deals in bytes, and nothing of ours rides along: the URL is the
+  credential.
 
 **A module reading a server variable, holding a secret, calling `serverApi` or touching a cookie
 imports `server-only`**: `config/env`, `api/client`, `api/server`, `api/action-failure`,
@@ -1461,9 +1470,12 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   task's three hang below their row**, being the first row of a box that scrolls, which clips
   whatever sits above it.
 - **A card is the photo, or the category's colour where there is none**, so a grid of tasks
-  nobody has photographed still reads as a grid. The colour sits under the picture rather than
-  beside it, so a dead upload falls back with no handler and one request. **It clips nothing**, a
-  bubble being an absolute child, so the photo rounds its own top corners. The picture is `h-36`
+  nobody has photographed still reads as a grid. The colour sits under the picture, so a card with
+  no picture still reads as a card. **A picture that will not load is named rather than hidden**:
+  the `img` carries an `alt` naming the task, so the browser's own broken mark and a screen reader
+  both say there was a picture and it is missing. **It is lazy**, which buys nothing at a page of
+  twenty, Chrome fetching 1250px past the fold, and is there for a page of a hundred. **It clips
+  nothing**, a bubble being an absolute child, so the photo rounds its own top corners. The picture is `h-36`
   on a phone and `h-48` from `sm`, where a card is the face of the board rather than a strip. **The
   name is `text-title-lg`**, a step the scale grew between DESIGN.md's `headline-sm` and
   `headline-md`, and **the wash over it is as long as the picture lets it be**: `pt-space-3xl` is
@@ -1744,6 +1756,40 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 
 ### Images and uploads
 
+- **No byte of an uploaded image passes through us, by either of two routes.** The read that answers
+  with a task or a round already proved membership of the group the picture hangs on, which is
+  exactly that picture's own rule, so it signs a `photoSignedUrl` into its own answer and the
+  browser fetches from R2 with nothing of ours in the way. **Everything else goes through
+  `/api/image/{uid}`, which signs and redirects**: an avatar hangs on a person rather than a
+  household, so no household read can sign it, and the backend answers `photoSignedUrl: null` for a
+  `USER_PHOTO` on purpose. **The authorization is identical either way**, the route calling
+  `GET /api/uploads/{uid}` before it redirects, which is what keeps a former member on initials.
+- **The redirect is cached for 450 seconds, where the bytes it replaced were cached for an hour.**
+  That is the cost of the route no longer owning what it serves: a cached 302 must not outlive the
+  signature it points at, and the floor on a window-dated signature's remaining life is the window
+  itself. The number is the backend's own `ttl - window`, so our redirect and the bucket's own
+  `max-age` are the same 450 and cannot drift. Avatars are therefore re-addressed eight times an
+  hour of continuous browsing rather than once, which is a handful of 384px pictures and was judged
+  the lesser cost against every byte of them crossing our Node process.
+- **`photoSrc` is the one place the two addresses are chosen between**, and the uid is what says
+  there is a picture at all: the signed URL only says where to read it, so dropping the uid is how
+  a form says the picture is being taken away. A uid the read would not sign falls back to our
+  route, which is why the backend publishes `photoUid` either way.
+- **Nothing may ever be appended to a signed URL.** The whole query string is inside the SigV4
+  signature, the cache header included, so one extra parameter makes the bucket answer 403. No
+  cache-buster, no `?v=`, and no `next/image`, which would rewrite it and defeat its own cache
+  besides. **Nor may one be stored**: it is a 15-minute credential, and it rides on the write
+  answers as well as the reads.
+- **A picture already drawn never expires; only one fetched late can.** An image in the document is
+  never re-fetched, so a panel open for an hour keeps showing its picture. Two things do fetch late.
+  **The lightbox mounts its picture only when pressed**, so it takes a `fallback` and swaps to our
+  route on an `error`, which re-signs: the big picture always opens. **A lazy card past Chrome's
+  1250px margin fetches on the scroll too**, so on a page of a hundred left idle past the
+  signature's life the bucket answers 403: `CardPicture` is the client leaf that exists for that
+  one handler, and it swaps to our route the same way. A fallback that fails as well leaves the
+  broken mark and the `alt`, which is what says a picture is really gone rather than merely stale.
+- **The board's route must stay dynamic**, which it is, since cached markup outliving a signed URL
+  would be a board of broken pictures.
 - **Every upload is stored at one size, and that size is per purpose.** `MAX_EDGE` in
   `images/resize` is a table keyed by `UploadPurpose`: 384 for `USER_PHOTO` and `GROUP_PHOTO`, which
   are drawn at 96px at the most, and 2048 for `TASK_PHOTO` and `COMPLETION_PHOTO`, which the
@@ -1799,11 +1845,12 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   square for a group and `circle` for a person, so what is chosen is seen as it will be drawn. Each
   shape names its own radius in `previewBox`, since two radius utilities in one class list resolve in
   the stylesheet.
-- **The image route tells a missing object from a broken bucket.** A read is presigned without
-  checking the key exists, deliberately, since a `head` per avatar is a round trip, so a bucket that
-  lost its objects while the database kept its rows answers 404 and the route passes that on. Every
-  other failed read stays a 502. Nothing clears the dead `photoUid`: a write driven by a render
-  would delete a good picture on a passing outage.
+- **The image route no longer knows whether the object is there, and says nothing about it.** A read
+  is presigned without checking the key exists, deliberately, since a `head` per avatar is a round
+  trip, and the route stopped fetching the object, so a bucket that lost its rows' objects is the
+  bucket's own 404 to give to the browser. The route answers for the uid alone: 404 for one that is
+  not the caller's to see, 401 with no session. Nothing clears a dead `photoUid`: a write driven by
+  a render would delete a good picture on a passing outage.
 - **Saving a group replaces it, so an omitted `photoUid` is how a picture is removed.** `PUT
   /api/groups/{uid}` takes the group as it will then be, so `EditGroupForm` posts the uid the group
   already holds on every save that is not a removal, and never a blank one: `""` passes the
@@ -2125,6 +2172,14 @@ backend bugs. Reasoning in [the bible](PROJECT_BIBLE.md).
   roster user and the trail's actor, so a reader taking `photoUrl` alone shows nothing for anyone who
   uploaded. **Only the subject may write one**: a `photoUid` in a body for somebody else is a 403
   whatever the caller's platform role, so an admin editing another account must omit the field.
+- **A picture on a task or a round carries a third field, and it is a credential rather than a
+  key.** `photoSignedUrl` rides on `TaskResponse` and `TaskCompletionResponse`, both reads and
+  every write answer, signed by the read that already proved the right to see it. It is null for a
+  picture that read would not sign, which is one attached to another household, one still pending,
+  one already swept, and **an avatar always**, since an avatar hangs on a person rather than a
+  household. `photoUid` is published either way, so a null URL is told apart from no picture. The
+  URL is stable for a 450-second window and carries `max-age=450`, which is `S3_DOWNLOAD_TTL` less
+  that window: nothing downstream may cache longer than the credential lives.
 - **All timestamps are UTC with no zone marker** and parse as local if handled naively. Everything
   goes through `time/api-date/api-date.ts`: `parseApiDate` in, `toApiDate` out. **Writing back takes
   no `Z`** (the backend parses `ISO_LOCAL_DATE_TIME`).

@@ -110,6 +110,7 @@ export function BoardPanels({
       taskUid={open?.uid}
       values={taskValues(open ?? null, timeZone)}
       photoUid={open?.photoUid ?? null}
+      photoSignedUrl={open?.photoSignedUrl}
       categories={labels}
       tags={tags}
       members={members}

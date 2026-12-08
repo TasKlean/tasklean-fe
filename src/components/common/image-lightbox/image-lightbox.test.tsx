@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
 
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { ImageLightbox } from "@/components/common/image-lightbox/image-lightbox";
 
 const SRC = "/api/image/up-1";
+const SIGNED = "https://bucket.test/task-photo/up-1?X-Amz-Signature=abc";
 
-function lightbox() {
+function lightbox(src = SRC, fallback?: string) {
   return render(
-    <ImageLightbox src={SRC} label="the photo proof">
+    <ImageLightbox src={src} fallback={fallback} label="the photo proof">
       <span>Thumbnail</span>
     </ImageLightbox>,
   );
@@ -68,5 +69,26 @@ describe("ImageLightbox", () => {
     await userEvent.click(screen.getByRole("img", { name: "the photo proof" }));
 
     expect(screen.getByRole("img", { name: "the photo proof" })).toBeDefined();
+  });
+
+  it("tries our own route where a signed URL would not load", async () => {
+    lightbox(SIGNED, SRC);
+    await press("Open the photo proof");
+
+    const shown = screen.getByRole("img", { name: "the photo proof" });
+    expect(shown).toHaveAttribute("src", SIGNED);
+
+    fireEvent.error(shown);
+
+    expect(screen.getByRole("img", { name: "the photo proof" })).toHaveAttribute("src", SRC);
+  });
+
+  it("keeps the picture it was given where there is nowhere else to try", async () => {
+    lightbox(SIGNED);
+    await press("Open the photo proof");
+
+    fireEvent.error(screen.getByRole("img", { name: "the photo proof" }));
+
+    expect(screen.getByRole("img", { name: "the photo proof" })).toHaveAttribute("src", SIGNED);
   });
 });

@@ -15,7 +15,6 @@ import { GET } from "@/app/api/image/[uid]/route";
 const BASE = "http://api.test";
 const OBJECT = "https://bucket.test/group-photo/up-1.webp";
 const SIGNED = `${OBJECT}?X-Amz-Signature=secret`;
-const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46]);
 
 beforeAll(() => {
   process.env.API_BASE_URL = BASE;
@@ -43,40 +42,20 @@ function signsTheRead() {
   );
 }
 
-function servesTheObject() {
-  return http.get(OBJECT, () =>
-    HttpResponse.arrayBuffer(WEBP.buffer as ArrayBuffer, {
-      headers: { "Content-Type": "image/webp" },
-    }),
-  );
-}
-
 describe("image route", () => {
-  it("streams the object with the type it was stored as", async () => {
-    server.use(signsTheRead(), servesTheObject());
+  it("sends the caller to the bucket, so no byte of an image passes through us", async () => {
+    server.use(signsTheRead());
 
     const response = await call("up-1");
 
-    expect(response.status).toBe(200);
-    expect(response.headers.get("content-type")).toBe("image/webp");
-    expect(new Uint8Array(await response.arrayBuffer())).toEqual(WEBP);
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe(SIGNED);
   });
 
-  it("caches privately for an hour, since a uid is immutable", async () => {
-    server.use(signsTheRead(), servesTheObject());
+  it("caches the redirect no longer than the signature it points at", async () => {
+    server.use(signsTheRead());
 
-    const response = await call("up-1");
-
-    expect(response.headers.get("cache-control")).toBe("private, max-age=3600, immutable");
-    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
-  });
-
-  it("never hands the signed bucket URL to the caller", async () => {
-    server.use(signsTheRead(), servesTheObject());
-
-    const response = await call("up-1");
-
-    expect([...response.headers].flat().join(" ")).not.toContain("bucket.test");
+    expect((await call("up-1")).headers.get("cache-control")).toBe("private, max-age=450");
   });
 
   it("answers 401 when there is no session, without reaching the API", async () => {
@@ -88,7 +67,7 @@ describe("image route", () => {
   it("answers 404 when the backend refuses, so a refusal and a miss look alike", async () => {
     server.use(
       http.get(`${BASE}/api/uploads/up-1`, () =>
-        HttpResponse.json({ success: false, message: "No", data: null }, { status: 403 }),
+        HttpResponse.json({ success: false, message: "Forbidden" }, { status: 403 }),
       ),
     );
 
@@ -97,23 +76,5 @@ describe("image route", () => {
 
   it("answers 404 for a uid the rule rejects, without reaching the API", async () => {
     expect((await call("")).status).toBe(404);
-  });
-
-  it("answers 404 for a signed read of an object the bucket no longer holds", async () => {
-    server.use(
-      signsTheRead(),
-      http.get(OBJECT, () => new HttpResponse(null, { status: 404 })),
-    );
-
-    expect((await call("up-1")).status).toBe(404);
-  });
-
-  it("answers 502 when the object itself cannot be fetched", async () => {
-    server.use(
-      signsTheRead(),
-      http.get(OBJECT, () => new HttpResponse(null, { status: 500 })),
-    );
-
-    expect((await call("up-1")).status).toBe(502);
   });
 });

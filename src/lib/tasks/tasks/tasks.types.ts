@@ -41,6 +41,9 @@ export type Task = {
   name?: string;
   description?: string;
   photoUid?: string;
+  // Short-lived and signed by the read that answered with it, so it is drawn
+  // from rather than stored. Null for a picture that read would not sign.
+  photoSignedUrl?: string;
   priority?: TaskPriority;
   status?: TaskStatus;
   recurrenceType?: string;

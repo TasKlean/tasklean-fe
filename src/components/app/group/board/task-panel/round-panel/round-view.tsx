@@ -17,7 +17,7 @@ import type { TaskCompletion } from "@/lib/tasks/completions/completions.types";
 import { parseApiDateOrNull } from "@/lib/time/api-date/api-date";
 import { dayLabel, shortDate, timeOfDay } from "@/lib/time/day/day";
 import { ImageLightbox } from "@/components/common/image-lightbox/image-lightbox";
-import { uploadedImageSrc } from "@/lib/uploads/image-src/image-src";
+import { photoSrc, uploadedImageSrc } from "@/lib/uploads/image-src/image-src";
 
 type RoundViewProps = {
   round: TaskCompletion;
@@ -47,7 +47,7 @@ const NOT_SET = "Not recorded";
 export function RoundView({ round, now, timeZone }: Readonly<RoundViewProps>) {
   const recorded = parseApiDateOrNull(round.dateCompleted ?? round.dateCreated);
   const due = parseApiDateOrNull(round.dueDate);
-  const photo = uploadedImageSrc(round.completionPhotoUid);
+  const photo = photoSrc(round.photoSignedUrl, round.completionPhotoUid);
 
   return (
     <div className={BODY}>
@@ -68,7 +68,11 @@ export function RoundView({ round, now, timeZone }: Readonly<RoundViewProps>) {
             Photo proof
           </h3>
 
-          <ImageLightbox src={photo} label="the photo proof">
+          <ImageLightbox
+            src={photo}
+            fallback={uploadedImageSrc(round.completionPhotoUid)}
+            label="the photo proof"
+          >
             {/* A background rather than an `img`: the object may legitimately be
                 gone, and a background that 404s paints nothing. */}
             <div

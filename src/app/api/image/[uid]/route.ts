@@ -1,8 +1,9 @@
 /**
- * The bytes of one uploaded image, served through us rather than from the
- * bucket. The bucket is private and its read URLs are credentials that change
- * on every read, so a browser is never handed one.
+ * Where one uploaded image is read from. The bucket is private, so a browser
+ * cannot address an object itself: this asks the backend to sign one, which is
+ * the authorization check as well, and then sends the caller there.
  *
+ * It redirects rather than streaming, so no byte of an image passes through us.
  * `/api` is outside Proxy's matcher, so nothing above this checks the session
  * and nothing refreshes it: a dead one surfaces as a 401 from the read itself.
  */
@@ -14,9 +15,11 @@ import { isSessionExpiredError } from "@/lib/api/server/server";
 import { readUpload } from "@/lib/uploads/uploads";
 import { uidRule } from "@/lib/validation/rules/rules";
 
-// Immutable because replacing a photo mints a new uid, and `private` because
-// Cloudflare would otherwise serve one household's picture to the next caller.
-const CACHE = "private, max-age=3600, immutable";
+// The window the backend signs against, so a signature has at least this long
+// left: a redirect cached longer would point at a dead credential. It is the
+// same number the bucket puts on the bytes, so the two agree. `private`, or
+// Cloudflare would serve one household's picture to the next caller.
+const CACHE = "private, max-age=450";
 
 // The bound the backend's own column has. The message is never rendered: a uid
 // this rejects is a miss, not a field anybody can correct.
@@ -36,11 +39,12 @@ function statusFor(error: unknown): number {
 }
 
 /**
- * Streams an uploaded image to a caller the backend allows to see it.
+ * Sends a caller the backend allows to see an image to the bucket itself.
  *
- * @returns The bytes with the type they were stored as, 401 with no session,
- * 404 for an image that is not this caller's or whose object is gone, and 502
- * where the bucket could not answer for it at all.
+ * @returns A 302 to a freshly signed URL, 401 with no session, 404 for an
+ * image that is not this caller's to see, and 500 where the read failed for
+ * any other reason. Whether the object is really there is the bucket's own
+ * answer to give now, not ours.
  */
 export async function GET(
   _request: Request,
@@ -58,20 +62,10 @@ export async function GET(
     return new NextResponse(null, { status: statusFor(error) });
   }
 
-  // The one raw fetch outside `api/client`: this is the bucket rather than our
-  // API, so there is no envelope to unwrap and the body is bytes, not JSON.
-  const object = await fetch(signed).catch(() => null);
-
-  // A key that is not in the bucket is a miss, the same as a uid the backend
-  // refuses: nothing upstream is broken, so it is not a bad gateway.
-  if (object?.status === 404) return new NextResponse(null, { status: 404 });
-  if (!object?.ok || !object.body) return new NextResponse(null, { status: 502 });
-
-  return new NextResponse(object.body, {
-    headers: {
-      "Content-Type": object.headers.get("content-type") ?? "application/octet-stream",
-      "Cache-Control": CACHE,
-      "X-Content-Type-Options": "nosniff",
-    },
+  // 302 rather than 307, the method never varying, and it is cacheable where it
+  // carries its own freshness, which is what spares the next read.
+  return new NextResponse(null, {
+    status: 302,
+    headers: { Location: signed, "Cache-Control": CACHE },
   });
 }

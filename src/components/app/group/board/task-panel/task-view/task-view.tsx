@@ -37,7 +37,7 @@ import type { Category } from "@/lib/labels/categories/categories.types";
 import { dueLabel } from "@/lib/tasks/due/due";
 import type { Task } from "@/lib/tasks/tasks/tasks.types";
 import { ImageLightbox } from "@/components/common/image-lightbox/image-lightbox";
-import { uploadedImageSrc } from "@/lib/uploads/image-src/image-src";
+import { photoSrc, uploadedImageSrc } from "@/lib/uploads/image-src/image-src";
 
 type TaskViewProps = {
   task: Task;
@@ -79,7 +79,7 @@ export function TaskView({
 }: Readonly<TaskViewProps>) {
   const due = dueLabel(task, now, timeZone);
   const tags = task.tags ?? [];
-  const photo = uploadedImageSrc(task.photoUid);
+  const photo = photoSrc(task.photoSignedUrl, task.photoUid);
   const byline = bylineLabel(task, now, timeZone);
 
   return (
@@ -121,7 +121,11 @@ export function TaskView({
             Reference image
           </h3>
 
-          <ImageLightbox src={photo} label="the reference image">
+          <ImageLightbox
+            src={photo}
+            fallback={uploadedImageSrc(task.photoUid)}
+            label="the reference image"
+          >
             {/* A background rather than an `img`: the object may legitimately be
                 gone, and a background that 404s paints nothing where an `img`
                 would draw the browser's broken glyph. */}

@@ -3679,10 +3679,13 @@ the dynamic value the styling rule allows inline, safe to interpolate because `u
 encodes the uid. `Avatar` draws our upload the same way for the same reasons, keeping `next/image`
 only for the public URL Google provisioned an account with. The letter is `aria-hidden` behind a picture, so a reader is not told "F" over a photograph.
 
-**The cache is `private, max-age=3600, immutable`.** `immutable` is honest because a uid addresses one
-object forever; `private` is the load-bearing half, since a shared cache holding a household's photo
-is the leak the CVE was about. An hour rather than a day comes from the backend's `supersededGrace`,
-and from a removed member's browser, which should not keep drawing the picture indefinitely.
+**The cache was `private, max-age=3600, immutable` while the route owned its bytes, and is now
+`private, max-age=450`.** `immutable` was honest for bytes, a uid addressing one object forever, but
+the route answers with a redirect rather than the object, and a redirect may not outlive the
+signature it points at. `private` is the half that was always load-bearing, since a shared cache
+holding a household's photo is the leak the CVE was about, and it is why Cloudflare must not keep
+either answer. The hour had come from the backend's `supersededGrace` and from a removed member's
+browser, which should not go on drawing the picture; the window is stricter than both on its own.
 
 **A save replaces the group, so an omitted `photoUid` is how a picture is removed.** That is what
 split `group-details.schema` into `create-group` and `edit-group`: the form posts the uid the group
@@ -3845,6 +3848,94 @@ Google's keeps `next/image`: that host is allowlisted, its bytes are public and 
 its place. Hiding a failed `<img>` instead would cost an `onError` handler and make every screen
 holding an avatar a client component. The session seals both fields for the same reason, rather than
 resolving one: `Avatar` stays the only place that picks.
+
+### No byte of an uploaded image passes through us, by two different routes
+
+The route that serves every uploaded image used to presign a read and then re-stream the bytes, so a
+cards board of twenty photos was twenty requests to us, twenty presigns and about 6 MB pulled through
+a small Render instance. The backend offered `POST /api/uploads/batch` to collapse the presigns into
+one call, and taking it up would have been the wrong move: **we never hold a `photoUid` without the
+read that produced it**, so batching optimises a round trip that should not exist. A board read
+already proves active membership of the group, and that is precisely the rule a `TASK_PHOTO` is
+governed by. So the read signs the URL into its own answer and the extra hop disappears rather than
+getting cheaper. The batch endpoint stays built and uncalled, and its `findByUidIn` is what lets a
+page sign its pictures in one query.
+
+**An avatar still needs the route, because no household read can sign one.** It hangs on a person
+rather than a household, so the rule governing it is not the rule any group read proves, and the
+backend answers `photoSignedUrl: null` for a `USER_PHOTO` deliberately. `/api/image/{uid}` is
+therefore the only address an avatar has, and `photoSrc` is the one place the two are chosen between.
+
+**What changed is what that route does once it has signed: it redirects rather than re-streaming.**
+The browser follows the 302 to R2 and fetches the bytes itself, so nothing of an image crosses our
+process by either path. **The authorization is untouched**, `GET /api/uploads/{uid}` still running
+ahead of the redirect, which is what keeps a former member on initials rather than a picture, a rule
+a signature minted once could not enforce.
+
+**The cost is the avatar cache, and it was taken with the argument against it on the table.** Our own
+bytes could carry `max-age=3600, immutable` because we owned them; a redirect may not outlive the
+signature it points at, so it caps at the same 450-second window, which is eight rounds of avatar
+requests an hour of continuous browsing rather than one. Weighed against: a handful of deduped 384px
+pictures, on the order of 100 KB a household, which was the whole of what the old route still moved.
+The case for keeping the stream was made here and rejected, and the thing that settled it was the
+card's own fallback: a route that proxies bytes at all is a funnel waiting for something large to be
+pointed at it, and a stale hundred-row board recovering through it would have pulled some 25 MB
+through Node in a single scroll.
+
+**The window arithmetic is forced, not tuned.** `response-cache-control` is inside the SigV4
+signature, so it cannot vary per caller, so it must be safe for the worst case: a constant `max-age`
+has to be at most `ttl - window`, since a URL dated to a window's start has only that much life left
+by the window's end. Maximising the useful cache means `window = ttl / 2`, hence 450 seconds against
+a 900-second signature. The number is the same one twice over, and that is the real cost of this
+design: **the cache window and the revocation window are one number**. A member removed from a group
+keeps any URL already in their hands until it expires. The route is no exception now that its
+redirect is cached: it blocked a removed member on their next request while it streamed, and bounds
+them by the same window since it stopped. 15 minutes was chosen as the product answer, which is why widening the cache by raising the
+TTL was refused.
+
+**The card's photo became an element, and both reasons it was adopted on turned out to be wrong.** It
+was a CSS background precisely so a dead upload fell back to the category colour with no handler, no
+state and one request, and it was swapped for an `<img loading="lazy">` on two claims a browser then
+refuted. The first, that an `<img alt="">` which fails draws nothing: it draws a border, and since
+there is no CSS selector for a failed image there is no declarative way back to that property. The
+second, that lazy loading would defer most of a board: Chrome fetches anything within 1250px of the
+viewport, 2500px on a slow connection, and the thresholds are hardcoded, so with a card about 350px
+tall a page of twenty defers almost nothing. Seven cards with three off screen fetched all seven.
+Both found by looking, after being asserted here from reasoning.
+
+**The element stayed, for a reason that is not performance.** A picture that will not load is now
+named rather than hidden: the `alt` names the task, so the broken mark and a screen reader both say
+there was a picture and that it is missing, where a background silently said nothing to anybody.
+Showing the honest state was judged better than hiding it, which is what kept the swap after both of
+its original justifications fell. Lazy stays because it costs nothing and does pay at the hundred-row
+page. **What never depended on any of this is the actual win**: the bytes leave our server because
+the URL is signed into the read, not because of which element draws it.
+
+**Expiry only reaches a picture fetched late, and lazy loading created a second such place.** An
+image already in the document is never re-fetched, so a panel open for an hour keeps showing its
+picture. `ImageLightbox` was the known case: it mounts nothing until pressed, or every lightbox on a
+screen would fetch full-size bytes on arrival, and that press can come long after the page was drawn.
+It alone takes a `fallback` and swaps to our route on an `error`, which re-signs. It was already a
+client component, so that cost one piece of state. **A lazy card beyond Chrome's margin is the
+second**, fetching on the scroll rather than on the render, so a hundred-row board left idle past 900
+seconds would answer 403 on everything not yet reached, which at that page size is 76 to 94 cards of
+the hundred. `CardPicture` is the client leaf that answers it, holding one boolean and nothing else,
+so the rest of the card stays rendered on the server. **It repairs rather than hides**: the swap is
+to our own route, which signs the read again, so a stale URL shows its picture where one that is
+genuinely gone still draws the broken mark and its `alt`. Those two states were indistinguishable
+before, which is the whole reason the handler is worth a component.
+
+**`photoSrc` treats the uid as the existence flag and the signed URL as an address.** Reading them
+the other way round was written first and was wrong: the editor says the picture is being removed by
+dropping the uid it holds, and a resolver preferring the signed URL unconditionally kept drawing the
+picture that was being deleted. Caught before it shipped, but it is the kind of thing that recurs, so
+the order is in the function rather than in each of the four call sites.
+
+**Nothing may be appended to one of these URLs**, which is a consequence rather than a rule of ours:
+SigV4 signs the whole query string, so a cache-buster, a tracking parameter or an ETag makes the
+bucket answer 403. That also settles `next/image` for good here, since it rewrites what it is given
+and would defeat its own cache besides, the URL rotating every window. And the board route must stay
+dynamic, since markup cached past 900 seconds is a board of broken pictures.
 
 ### A description sized to its content, and what `field-sizing` costs
 
@@ -4315,7 +4406,9 @@ Unanswered on purpose. Each gets decided when the work reaches it.
 - **The bucket's CORS policy in staging and production**: the browser PUTs straight to the bucket, so
   it needs `PUT` allowed from our origin with `Content-Type` among the allowed headers, or every
   upload is blocked before it leaves. Nothing in this repo can grant it. Local works; neither deployed
-  environment has been tried.
+  environment has been tried. **The browser now GETs from the bucket as well, and that adds nothing
+  to this**: an `<img>` carrying no `crossorigin` is a no-CORS request, which the browser paints
+  whatever the bucket says, redirect or not. Only the PUT, which is a real `fetch`, needs the policy.
 - **A real breached-password check**: `isGuessable` carries 24 common passwords, which stops the
   obvious ones and nothing else. Pwned Passwords' range API is the normal answer (k-anonymity, so no
   password or full hash leaves our server) at the cost of a call inside register; a bundled top-10k
