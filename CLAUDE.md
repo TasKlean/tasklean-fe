@@ -1,7 +1,7 @@
 # CLAUDE.md
 
-TasKlean frontend: Next.js + TailwindCSS web app (installable as a PWA) consuming the TasKlean REST
-API.
+TasKlean frontend: Next.js + TailwindCSS web app consuming the TasKlean REST API. Installing it as
+a PWA is phase 10 and is not built: there is no manifest and no service worker.
 
 This file is the reference: what exists, where it lives, and the rules. For the reasoning behind any
 of it, see [PROJECT_BIBLE.md](PROJECT_BIBLE.md).
