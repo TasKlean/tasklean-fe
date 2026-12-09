@@ -88,7 +88,7 @@ npm run format         # Prettier, write
 npm run format:check   # Prettier, check only
 ```
 
-Next.js 16.4.5 (App Router, Turbopack), React 19.3, TypeScript 6 strict, Tailwind 4, ESLint 10,
+Next.js 16.5.0 (App Router, Turbopack), React 19.3, TypeScript 6 strict, Tailwind 4, ESLint 10,
 Prettier, Vitest + MSW, `jose`, `lucide-react`, `zod/mini`, `uqr`. **Node 26** (`.nvmrc` +
 `engines.node`); npm comes from Node's bundled copy, so a global npm install would silently shadow
 it.
@@ -514,10 +514,9 @@ feature's knowledge, moves to `components/common/`. **Tests sit beside the code*
   which takes the access token as a parameter and knows nothing about sessions. **The bucket is the
   one exception, both ways**: `uploads/put-object` PUTs bytes to a presigned URL, and **the browser
   itself reads every uploaded picture from a signed one**, which is an element's `src` rather than a
-  `fetch` of ours. Nothing of ours fetches an object any more: `api/image/[uid]` signs and
-  redirects. That is not our
-  API, carries no envelope and deals in bytes, and nothing of ours rides along: the URL is the
-  credential.
+  `fetch` of ours. The bucket is not our API, carries no envelope and deals in bytes, and nothing
+  of ours rides along: the URL is the credential. **Nothing of ours fetches an object at all any
+  more**, `api/image/[uid]` having stopped streaming: it signs and redirects.
 
 **A module reading a server variable, holding a secret, calling `serverApi` or touching a cookie
 imports `server-only`**: `config/env`, `api/client`, `api/server`, `api/action-failure`,

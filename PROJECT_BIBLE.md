@@ -4408,6 +4408,8 @@ Unanswered on purpose. Each gets decided when the work reaches it.
   upload is blocked before it leaves. Nothing in this repo can grant it. Local works; neither deployed
   environment has been tried. **The browser now GETs from the bucket as well, and that adds nothing
   to this**: an `<img>` carrying no `crossorigin` is a no-CORS request, which the browser paints
+  whatever the bucket says, redirect or not. Only the PUT, which is a real `fetch`, needs the policy. **The browser now GETs from the bucket as well, and that adds nothing
+  to this**: an `<img>` carrying no `crossorigin` is a no-CORS request, which the browser paints
   whatever the bucket says, redirect or not. Only the PUT, which is a real `fetch`, needs the policy.
 - **A real breached-password check**: `isGuessable` carries 24 common passwords, which stops the
   obvious ones and nothing else. Pwned Passwords' range API is the normal answer (k-anonymity, so no
