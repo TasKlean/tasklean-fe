@@ -1,6 +1,6 @@
 # TasKlean
 
-Frontend for [TasKlean](https://tasklean.app) - a group task tracker. Create a group, invite
+Frontend for [TasKlean](https://github.com/TasKlean) - a group task tracker. Create a group, invite
 members, add and edit tasks, assign them, and keep track of who actually did what.
 _Clean tasks, clear minds._
 
