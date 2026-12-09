@@ -712,6 +712,18 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 - **A tickbox is a real checkbox under the paint**: the input `sr-only` inside a `<label>`, the row
   carrying the focus ring with `has-[:focus-visible]:`. A button wearing `role="checkbox"`
   reimplements what the browser gives, and assistive tech treats the two differently.
+- **A press-outside is a real hidden button, never a handler on the surround.** The lightbox's is a
+  `<button>` behind the picture, `aria-hidden` and `tabIndex={-1}`: a `<div onClick>` is neither
+  focusable nor keyboard-reachable, and Escape and the close press already say it. The picture is
+  raised over it, so a press on the picture itself still does nothing.
+- **A surface that is dragged and nudged is a `<button>`.** The crop window carries the pointer and
+  arrow-key handlers, so it is focusable by being an element rather than by a `tabIndex` on a div.
+  Enter and Space do nothing, which its own name heads off, and `type="button"` is what keeps it
+  from submitting the form it sits in.
+- **A named group of form controls is a `<fieldset>` with an `sr-only` `<legend>`**, not a
+  `role="group"` and an `aria-label`, and it needs `min-w-0`, a fieldset's own floor being
+  `min-content`. **A group of links keeps the role**, there being no native tag for one: the share's
+  two tracks and the picker's own drop zone.
 - **A popup that navigates is a disclosure, not a listbox.** `AccountMenu` and `GroupSwitcher` hold
   links, so Tab already moves correctly and a roving tabindex would take that away. `LocaleSelect`
   is a listbox because it posts a value instead.

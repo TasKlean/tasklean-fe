@@ -3067,6 +3067,25 @@ upscales to the box and also covers the whole overlay, which would break the pre
 The rule it breaks exists for assets the optimizer can fetch, and ours is behind the session, which
 is why the picker already passes `unoptimized`.
 
+**Three accessibility findings on this branch were the same mistake: an attribute where an element
+belonged.** The lightbox's press-outside was a `<div onClick>`, which is neither focusable nor
+keyboard-reachable, and the crop window was a `<div tabIndex={0}>` carrying the drag and the arrow
+keys. Both are real buttons now, which is the reasoning the tickbox rule already carries: what the
+browser gives beats what a role re-implements. The lightbox's is `aria-hidden` and out of the tab
+order deliberately, being a pointer shortcut that Escape and the close press already serve, and the
+picture is raised over it so pressing the picture still does nothing. The crop window announces as a
+button and does nothing on Enter, which its own name heads off. **`role="application"` was
+rejected** even though it is the honest role for a surface panned in two dimensions, and the only
+one that would let a screen reader's arrow keys through to us: it is still a non-interactive role to
+the rule engines, so it would have changed the semantics and kept the finding.
+
+**The `role="group"` was the one of the three that was not wrong, only unnecessary.** The cropper's
+window, slider and two presses are form controls, so a `<fieldset>` with an `sr-only` `<legend>`
+says natively what the role and an `aria-label` said by hand, at the cost of the `min-w-0` every
+fieldset here needs. The share's two tracks hold links rather than controls and keep the role: there
+is no native tag for a group of links, so the rule that flags them is wrong about those and a
+fieldset around links would be worse than the finding.
+
 **The surround is two tokens that never follow the scheme**, like the QR code's and the theme
 picker's swatches. A picture is read against a dark field in either mode, and `bg-foreground/80`
 would have been a white scrim in dark mode.

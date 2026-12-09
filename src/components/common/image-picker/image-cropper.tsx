@@ -56,7 +56,7 @@ const NOTCH = 1.12;
 const NUDGE = 8;
 
 const WINDOW =
-  "bg-muted focus-visible:ring-ring relative aspect-square w-full max-w-64 touch-none overflow-hidden select-none focus-visible:ring-2 focus-visible:outline-none";
+  "bg-muted focus-visible:ring-ring relative block aspect-square w-full max-w-64 touch-none overflow-hidden select-none focus-visible:ring-2 focus-visible:outline-none";
 
 // The window wears the shape the picture will be saved in. Each names its own
 // radius, since two radius utilities in one class list resolve in the stylesheet.
@@ -76,7 +76,7 @@ export function ImageCropper({ src, label, shape, onUse, onCancel }: Readonly<Im
   const [frame, setFrame] = useState<CropFrame | null>(null);
   const [view, setView] = useState<CropView>({ scale: 0, x: 0, y: 0 });
 
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLButtonElement>(null);
   const points = useRef(new Map<number, { x: number; y: number }>());
   const apart = useRef(0);
 
@@ -123,14 +123,14 @@ export function ImageCropper({ src, label, shape, onUse, onCancel }: Readonly<Im
   }, [frame]);
 
   /** Starts following a finger or the cursor. */
-  function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+  function onPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
     event.currentTarget.setPointerCapture(event.pointerId);
     points.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     apart.current = 0;
   }
 
   /** Moves the picture under one pointer, or zooms it between two. */
-  function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+  function onPointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
     const was = points.current.get(event.pointerId);
     const of = frame;
     if (!was || !of) return;
@@ -160,13 +160,13 @@ export function ImageCropper({ src, label, shape, onUse, onCancel }: Readonly<Im
   }
 
   /** Stops following a pointer that has lifted or been taken away. */
-  function onPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
+  function onPointerUp(event: ReactPointerEvent<HTMLButtonElement>) {
     points.current.delete(event.pointerId);
     apart.current = 0;
   }
 
   /** Moves the picture by the keyboard, for a reader with no drag. */
-  function onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+  function onKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
     const steps: Record<string, [number, number]> = {
       ArrowLeft: [-NUDGE, 0],
       ArrowRight: [NUDGE, 0],
@@ -201,16 +201,18 @@ export function ImageCropper({ src, label, shape, onUse, onCancel }: Readonly<Im
   const steps = cover > 0 ? view.scale / cover : 1;
 
   return (
-    <div
-      role="group"
-      aria-label={`Frame ${label}`}
-      // Centred on a phone, where the frame is narrower than the field it sits
-      // in, and left from `sm`, which is where the picker's own square is.
-      className="gap-space-sm flex flex-col items-center sm:items-start"
+    <fieldset
+      // Centred on a phone and left from `sm`, where the picker's square is.
+      // `min-w-0`, or a fieldset's `min-content` floor grows it past the form.
+      className="gap-space-sm flex min-w-0 flex-col items-center sm:items-start"
     >
-      <div
+      <legend className="sr-only">{`Frame ${label}`}</legend>
+
+      {/* A button, the native focusable element for a square that is dragged
+          and nudged: Enter and Space do nothing, as its own name says. */}
+      <button
+        type="button"
         ref={box}
-        tabIndex={0}
         aria-label={`Move ${label}. Use the arrow keys, or drag it.`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -232,7 +234,7 @@ export function ImageCropper({ src, label, shape, onUse, onCancel }: Readonly<Im
           }
           className="absolute max-w-none"
         />
-      </div>
+      </button>
 
       <input
         type="range"
@@ -262,6 +264,6 @@ export function ImageCropper({ src, label, shape, onUse, onCancel }: Readonly<Im
           Cancel
         </button>
       </div>
-    </div>
+    </fieldset>
   );
 }

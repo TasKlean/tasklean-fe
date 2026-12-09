@@ -35,16 +35,20 @@ const PRESS =
 // It sets no `display`: that is the browser's, or a closed dialog still paints.
 const FRAME = "bg-scrim/95 fixed inset-0 m-0 h-full max-h-none w-full max-w-none border-0 p-0";
 
-// Fills the dialog, so a press anywhere that is not the picture or the close
-// press lands on this and shuts it.
-const INSIDE = "p-space-md flex h-full w-full items-center justify-center";
+// Fills the dialog, and is the containing block for the press behind the
+// picture.
+const INSIDE = "p-space-md relative flex h-full w-full items-center justify-center";
+
+// The press that shuts it from beside the picture, which is a real button
+// rather than a handler on the surround.
+const SCRIM = "absolute inset-0 cursor-zoom-out";
 
 const CLOSE =
   "text-scrim-foreground hover:bg-scrim-foreground/15 focus-visible:ring-scrim-foreground absolute top-4 right-4 flex size-11 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none";
 
-// Its own size, capped by the screen, so a picture wider than the viewport
-// fills it and a small one is not blown up to fit.
-const PICTURE = "max-h-full max-w-full object-contain";
+// Its own size, capped by the screen, and over the press behind it, so a wide
+// picture fills it, a small one is not blown up, and neither shuts it.
+const PICTURE = "relative max-h-full max-w-full object-contain";
 
 /** Renders a press around a picture, and the picture over the page. */
 export function ImageLightbox({ src, fallback, label, children }: Readonly<ImageLightboxProps>) {
@@ -80,14 +84,17 @@ export function ImageLightbox({ src, fallback, label, children }: Readonly<Image
         className={FRAME}
       >
         {open ? (
-          // The surround itself, not what is on it: a press on the picture or
-          // the close press lands on those and is left alone.
-          <div
-            onClick={(event) => {
-              if (event.target === event.currentTarget) setOpen(false);
-            }}
-            className={INSIDE}
-          >
+          <div className={INSIDE}>
+            {/* Hidden and out of the tab order: it repeats the close press for
+                a pointer nowhere near it, and Escape serves a keyboard. */}
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              tabIndex={-1}
+              aria-hidden
+              className={SCRIM}
+            />
+
             {/* eslint-disable-next-line @next/next/no-img-element -- the optimizer may not fetch our session-guarded route */}
             <img
               src={failed && fallback ? fallback : src}

@@ -57,8 +57,8 @@ describe("ImageLightbox", () => {
     const { container } = lightbox();
     await press("Open the photo proof");
 
-    const surround = container.querySelector("dialog > div");
-    await userEvent.click(surround as HTMLElement);
+    const beside = container.querySelector("dialog button");
+    await userEvent.click(beside as HTMLElement);
 
     expect(picture(container)).toBeNull();
   });

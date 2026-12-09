@@ -162,4 +162,21 @@ describe("ImageCropper", () => {
     expect(onCancel).toHaveBeenCalled();
     expect(onUse).not.toHaveBeenCalled();
   });
+
+  it("offers the square as a press, so a keyboard reaches what it drags", () => {
+    const { view } = show();
+
+    expect(window_(view.container).tagName).toBe("BUTTON");
+    expect(
+      screen.getByRole("button", {
+        name: "Move the group picture. Use the arrow keys, or drag it.",
+      }),
+    ).toBeDefined();
+  });
+
+  it("names the square, the zoom and the presses as one group", () => {
+    show();
+
+    expect(screen.getByRole("group", { name: "Frame the group picture" })).toBeDefined();
+  });
 });
