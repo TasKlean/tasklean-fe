@@ -15,6 +15,12 @@ const eslintConfig = defineConfig([
     "coverage/**",
   ]),
   {
+    // A test fixture's `<a>` stands in for the `Link` the real component
+    // renders, and jsdom has no router for it to bypass.
+    files: ["**/*.test.tsx"],
+    rules: { "@next/next/no-html-link-for-pages": "off" },
+  },
+  {
     rules: {
       // A leading underscore already means "deliberately unused" across this
       // codebase, chiefly the `_previous` every Server Action takes and ignores.

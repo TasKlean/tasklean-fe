@@ -4,14 +4,24 @@
  * to be final before one is asked for: resize, then presign. Re-encoding every
  * file unconditionally is also what turns an iPhone's HEIC into something the
  * backend will sign for.
+ *
+ * The cap is per purpose, because one rendition serves every place a picture is
+ * drawn and those places are nothing like each other.
  */
 
+import type { CropRegion } from "@/lib/images/crop-box/crop-box.types";
 import { fitBox } from "@/lib/images/fit-box/fit-box";
-import { IMAGE_TYPES, type ImageType } from "@/lib/uploads/uploads.types";
+import { IMAGE_TYPES, type ImageType, type UploadPurpose } from "@/lib/uploads/uploads.types";
 
-// Enough for the largest place a group photo is drawn, at twice the pixel
-// density, and small enough that a phone's photo stops being a megabyte.
-const MAX_EDGE = 1024;
+// The longest edge each kind of picture is stored at. An avatar and a group's
+// square are drawn at 96px at the most, so 384 covers either at three times the
+// pixel density. Same logic for others.
+const MAX_EDGE: Record<UploadPurpose, number> = {
+  USER_PHOTO: 384,
+  GROUP_PHOTO: 384,
+  TASK_PHOTO: 2048,
+  COMPLETION_PHOTO: 2048,
+};
 
 const QUALITY = 0.82;
 
@@ -24,6 +34,16 @@ export const IMAGE_TOO_LARGE = `That image is too large. Pick one under ${MAX_SO
 export const IMAGE_UNREADABLE = "That file is not an image we can read.";
 
 export type Resized = { ok: true; blob: Blob; type: ImageType } | { ok: false; message: string };
+
+/**
+ * Says how large a picture of one kind is stored.
+ *
+ * @returns The longest edge in pixels, which the crop frame reads as well, so
+ * the square it hands back and the file that is sent are the same size.
+ */
+export function maxEdgeFor(purpose: UploadPurpose): number {
+  return MAX_EDGE[purpose];
+}
 
 /** Narrows what a canvas actually encoded, which is not always what it was asked for. */
 function isImageType(type: string): type is ImageType {
@@ -52,26 +72,39 @@ function encode(canvas: HTMLCanvasElement, type: string): Promise<Blob | null> {
 }
 
 /**
- * Redraws an image at no more than 1024px on its longest edge and encodes it.
+ * Redraws an image inside its purpose's own bound and encodes it.
  *
+ * @param purpose What the picture is for, which is what its cap comes from.
+ * @param region The square to keep, where the reader framed one. Left out, the
+ * whole picture is kept at its own proportions.
  * @returns The bytes to upload and the type they really are, or the line to
  * show the reader. A file we cannot use is an answer rather than a throw,
  * because every case here is one they can fix by picking a different file.
  */
-export async function resizeImage(file: Blob): Promise<Resized> {
+export async function resizeImage(
+  file: Blob,
+  purpose: UploadPurpose,
+  region?: CropRegion,
+): Promise<Resized> {
   if (file.size > MAX_SOURCE_BYTES) return { ok: false, message: IMAGE_TOO_LARGE };
 
   const image = await decode(file);
   if (!image) return { ok: false, message: IMAGE_UNREADABLE };
 
-  const { width, height } = fitBox(image.naturalWidth, image.naturalHeight, MAX_EDGE);
+  const take = region
+    ? { x: region.sx, y: region.sy, width: region.size, height: region.size }
+    : { x: 0, y: 0, width: image.naturalWidth, height: image.naturalHeight };
+
+  const { width, height } = fitBox(take.width, take.height, MAX_EDGE[purpose]);
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
 
   const context = canvas.getContext("2d");
   if (!context) return { ok: false, message: IMAGE_UNREADABLE };
-  context.drawImage(image, 0, 0, width, height);
+  // The nine-argument form, so one path serves a crop and a whole picture:
+  // without a region the source is simply the picture's own bounds.
+  context.drawImage(image, take.x, take.y, take.width, take.height, 0, 0, width, height);
 
   // A canvas with no WebP encoder quietly hands back a PNG, which for a photo
   // is several times the size, so JPEG is asked for rather than accepted.

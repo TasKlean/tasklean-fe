@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type State = {
@@ -71,6 +71,11 @@ function fileInput(): HTMLInputElement {
   return found;
 }
 
+async function pickPhoto(user: UserEvent) {
+  await user.upload(fileInput(), PICKED);
+  await user.click(screen.getByRole("button", { name: "Use this part" }));
+}
+
 function posted(): FormData | undefined {
   return updateProfileAction.mock.calls[0]?.[1];
 }
@@ -111,7 +116,7 @@ describe("ProfileForm", () => {
     const user = userEvent.setup({ delay: null });
     render(<ProfileForm {...BASE} />);
 
-    await user.upload(fileInput(), PICKED);
+    await pickPhoto(user);
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(requestUploadAction).toHaveBeenCalledWith(

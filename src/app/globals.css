@@ -102,6 +102,10 @@
   --color-qr-ink: var(--qr-ink);
   --color-qr-paper: var(--qr-paper);
 
+  /* The lightbox's surround, which a picture is read over rather than beside. */
+  --color-scrim: var(--scrim);
+  --color-scrim-foreground: var(--scrim-foreground);
+
   /* Google's own mark, which stays Google's colours in either scheme. */
   --color-google-blue: var(--google-blue);
   --color-google-green: var(--google-green);
@@ -307,6 +311,12 @@
    * modules on a light field, and an inverted code is read less reliably. */
   --qr-ink: #000000; /* plain black, for contrast rather than for the palette */
   --qr-paper: #ffffff;
+
+  /* The lightbox's surround, also not redeclared under `dark`: a picture is
+   * read against a dark field in either scheme, and a pale surround in light
+   * mode would wash out the thing being looked at. */
+  --scrim: #111410; /* dark's background */
+  --scrim-foreground: #f9faf2; /* light's background */
 
   /* Google's brand mark, also not redeclared under `dark`: a logo recoloured by
    * our scheme stops being the logo. These four are Google's, not ours. */

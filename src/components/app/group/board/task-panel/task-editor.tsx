@@ -63,7 +63,7 @@ import { useImageUpload } from "@/hooks/use-image-upload/use-image-upload";
 import type { LabelChoice, WhoChoice } from "@/lib/tasks/filter/filter.types";
 import { recurrenceLabel } from "@/lib/tasks/recurrence/recurrence";
 import { RECURRENCE_TYPES } from "@/lib/tasks/tasks/tasks.types";
-import { uploadedImageSrc } from "@/lib/uploads/image-src/image-src";
+import { photoSrc } from "@/lib/uploads/image-src/image-src";
 import { validateTask, type TaskValues } from "@/lib/validation/forms/task.schema/task.schema";
 import { TASK_DESCRIPTION_MAX_LENGTH, TASK_NAME_MAX_LENGTH } from "@/lib/validation/rules/rules";
 import { shownError } from "@/lib/validation/shown/shown";
@@ -78,6 +78,8 @@ type TaskEditorProps = {
   // The picture the task holds now, which a save carries again unless it is
   // being replaced or taken away.
   photoUid: string | null;
+  // Where that picture is read from, signed by the read that answered with it.
+  photoSignedUrl?: string | null;
   categories: readonly LabelChoice[];
   tags: readonly LabelChoice[];
   members: readonly WhoChoice[];
@@ -129,6 +131,7 @@ export function TaskEditor({
   taskUid,
   values,
   photoUid,
+  photoSignedUrl,
   categories,
   tags,
   members,
@@ -389,13 +392,13 @@ export function TaskEditor({
             label="Reference image"
             info={FIELD_INFO.image}
             shape="square"
-            preview={image.preview ?? uploadedImageSrc(kept)}
+            preview={image.preview ?? photoSrc(photoSignedUrl, kept)}
             busy={image.busy}
             failure={image.failure}
-            onPick={(file) => {
+            onPick={(file, region) => {
               setEdited(true);
               setRemoved(false);
-              void image.stage(file);
+              void image.stage(file, region);
             }}
             onRemove={() => {
               setEdited(true);

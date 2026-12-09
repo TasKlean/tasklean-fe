@@ -20,6 +20,22 @@ if (typeof document !== "undefined") {
     unobserve() {}
     disconnect() {}
   };
+
+  // jsdom implements no modal dialog, so a lightbox throws on its first press.
+  // Only `open` is tracked: the trap, the inert page and Escape are the browser's.
+  HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) {
+    this.open = true;
+  };
+
+  HTMLDialogElement.prototype.close ??= function close(this: HTMLDialogElement) {
+    this.open = false;
+    this.dispatchEvent(new Event("close"));
+  };
+
+  // jsdom implements no pointer capture, so a drag throws on its first press.
+  // Nothing is tracked: the events are dispatched at the element either way.
+  Element.prototype.setPointerCapture ??= function setPointerCapture() {};
+  Element.prototype.releasePointerCapture ??= function releasePointerCapture() {};
 }
 
 // Failing on unhandled requests is what stops a stray fetch from quietly

@@ -10,6 +10,7 @@
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { requestUploadAction } from "@/app/(app)/uploads/actions/actions";
+import type { CropRegion } from "@/lib/images/crop-box/crop-box.types";
 import { resizeImage } from "@/lib/images/resize/resize";
 import { putObject, UPLOAD_FAILED } from "@/lib/uploads/put-object/put-object";
 import type {
@@ -50,28 +51,31 @@ export function useImageUpload({ purpose, targetUid }: Readonly<ImageUploadOptio
     setState(IDLE);
   }, []);
 
-  const stage = useCallback(async (file: Blob) => {
-    const pick = (picks.current += 1);
-    setState((current) => ({ ...current, busy: true, failure: null }));
+  const stage = useCallback(
+    async (file: Blob, region?: CropRegion) => {
+      const pick = (picks.current += 1);
+      setState((current) => ({ ...current, busy: true, failure: null }));
 
-    const resized = await resizeImage(file);
-    if (pick !== picks.current) return;
+      const resized = await resizeImage(file, purpose, region);
+      if (pick !== picks.current) return;
 
-    // The picture already picked survives a file we cannot read, since the
-    // reader has lost nothing but the attempt.
-    if (!resized.ok) {
-      setState((current) => ({ ...current, busy: false, failure: resized.message }));
-      return;
-    }
+      // The picture already picked survives a file we cannot read, since the
+      // reader has lost nothing but the attempt.
+      if (!resized.ok) {
+        setState((current) => ({ ...current, busy: false, failure: resized.message }));
+        return;
+      }
 
-    revoke(held);
-    held.current = URL.createObjectURL(resized.blob);
-    setState({
-      staged: { blob: resized.blob, type: resized.type, preview: held.current },
-      busy: false,
-      failure: null,
-    });
-  }, []);
+      revoke(held);
+      held.current = URL.createObjectURL(resized.blob);
+      setState({
+        staged: { blob: resized.blob, type: resized.type, preview: held.current },
+        busy: false,
+        failure: null,
+      });
+    },
+    [purpose],
+  );
 
   const staged = state.staged;
 

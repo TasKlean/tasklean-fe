@@ -13,7 +13,8 @@
 
 import { ImageUp, Loader2, Trash2 } from "lucide-react";
 import Image from "next/image";
-import { useId, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { ImageCropper } from "@/components/common/image-picker/image-cropper";
 import {
   previewBox,
   QUIET_PRESS,
@@ -26,6 +27,7 @@ import {
 import { InfoTip } from "@/components/common/info-tip/info-tip";
 import { describedById } from "@/components/common/text-field/described-by-id";
 import { FieldMessage } from "@/components/common/text-field/field-message";
+import type { CropRegion } from "@/lib/images/crop-box/crop-box.types";
 import { MAX_SOURCE_BYTES } from "@/lib/images/resize/resize";
 
 type ImagePickerProps = {
@@ -41,7 +43,10 @@ type ImagePickerProps = {
   shape?: PickerShape;
   // What the picture is for, which goes in a bubble beside the label.
   info?: string;
-  onPick: (file: Blob) => void;
+  // Whether the reader frames a square before the file is sent. On for a
+  // picture stored as one, off for a photo kept whole.
+  crop?: boolean;
+  onPick: (file: Blob, region?: CropRegion) => void;
   onRemove: () => void;
 };
 
@@ -57,19 +62,38 @@ export function ImagePicker({
   failure,
   shape = "square",
   info,
+  crop = false,
   onPick,
   onRemove,
 }: Readonly<ImagePickerProps>) {
   const file = useRef<HTMLInputElement>(null);
   const id = useId();
   const [over, setOver] = useState(false);
+  const [framing, setFraming] = useState<{ file: Blob; url: string } | null>(null);
 
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
 
+  // The URL outlives the render that made it, so it is let go of when the
+  // framing ends rather than in the handler that replaces it.
+  useEffect(() => {
+    if (!framing) return;
+    return () => URL.revokeObjectURL(framing.url);
+  }, [framing]);
+
+  /** Takes a picked or dropped file to the crop frame, or straight to the hook. */
+  function take(picked: Blob) {
+    if (!crop) {
+      onPick(picked);
+      return;
+    }
+
+    setFraming({ file: picked, url: URL.createObjectURL(picked) });
+  }
+
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
     const picked = event.target.files?.[0];
-    if (picked) onPick(picked);
+    if (picked) take(picked);
     // Cleared, or picking the same file twice in a row fires no second change.
     event.target.value = "";
   }
@@ -78,7 +102,7 @@ export function ImagePicker({
     event.preventDefault();
     setOver(false);
     const dropped = event.dataTransfer.files[0];
-    if (dropped) onPick(dropped);
+    if (dropped) take(dropped);
   }
 
   function handleDragOver(event: DragEvent<HTMLDivElement>) {
@@ -110,46 +134,59 @@ export function ImagePicker({
         {info ? <InfoTip label={label} text={info} /> : null}
       </div>
 
-      <div className="gap-space-md flex flex-wrap items-center">
-        <span className={previewBox(shape, preview !== null)}>
-          {preview ? (
-            // `unoptimized`: an object URL has no host the optimizer could be
-            // allowed, and the proxied read behind it is session-guarded, which
-            // the optimizer's own fetch is not permitted to carry.
-            <Image src={preview} alt="" fill unoptimized className="object-cover" />
-          ) : (
-            <span className="gap-space-xs px-space-xs flex flex-col items-center">
-              <ImageUp className="size-6" aria-hidden />
-              {/* A touch screen has no drag, so it is offered the presses alone. */}
-              <span className="text-label-md pointer-coarse:hidden">Drop a picture here</span>
-            </span>
-          )}
-        </span>
-
-        <div className="gap-space-sm flex flex-wrap items-center">
-          <button
-            type="button"
-            onClick={() => file.current?.click()}
-            disabled={busy}
-            aria-busy={busy}
-            className={QUIET_PRESS}
-          >
-            {busy ? (
-              <Loader2 className={SPINNER} aria-hidden />
+      {framing ? (
+        <ImageCropper
+          src={framing.url}
+          label={label}
+          shape={shape}
+          onUse={(region) => {
+            onPick(framing.file, region);
+            setFraming(null);
+          }}
+          onCancel={() => setFraming(null)}
+        />
+      ) : (
+        <div className="gap-space-md flex flex-wrap items-center justify-center sm:justify-start">
+          <span className={previewBox(shape, preview !== null)}>
+            {preview ? (
+              // `unoptimized`: an object URL has no host the optimizer could be
+              // allowed, and the proxied read behind it is session-guarded, which
+              // the optimizer's own fetch is not permitted to carry.
+              <Image src={preview} alt="" fill unoptimized className="object-cover" />
             ) : (
-              <ImageUp className="size-4" aria-hidden />
+              <span className="gap-space-xs px-space-xs flex flex-col items-center">
+                <ImageUp className="size-6" aria-hidden />
+                {/* A touch screen has no drag, so it is offered the presses alone. */}
+                <span className="text-label-md pointer-coarse:hidden">Drop a picture here</span>
+              </span>
             )}
-            {preview ? "Replace photo" : "Choose photo"}
-          </button>
+          </span>
 
-          {preview ? (
-            <button type="button" onClick={onRemove} disabled={busy} className={REMOVE_PRESS}>
-              <Trash2 className="size-4" aria-hidden />
-              Remove photo
+          <div className="gap-space-sm flex flex-wrap items-center justify-center sm:justify-start">
+            <button
+              type="button"
+              onClick={() => file.current?.click()}
+              disabled={busy}
+              aria-busy={busy}
+              className={QUIET_PRESS}
+            >
+              {busy ? (
+                <Loader2 className={SPINNER} aria-hidden />
+              ) : (
+                <ImageUp className="size-4" aria-hidden />
+              )}
+              {preview ? "Replace photo" : "Choose photo"}
             </button>
-          ) : null}
+
+            {preview ? (
+              <button type="button" onClick={onRemove} disabled={busy} className={REMOVE_PRESS}>
+                <Trash2 className="size-4" aria-hidden />
+                Remove photo
+              </button>
+            ) : null}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Hidden rather than painted: a file input cannot be made to match the
           rest of the form, and its own label is the browser's to write. */}

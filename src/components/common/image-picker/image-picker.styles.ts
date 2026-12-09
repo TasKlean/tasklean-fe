@@ -32,6 +32,10 @@ export const QUIET_PRESS = `${PRESS} border-border/60 text-foreground hover:bg-m
 
 export const REMOVE_PRESS = `${PRESS} border-destructive/40 text-destructive hover:bg-destructive-subtle`;
 
+// Filled, because keeping the square is what the crop frame is for and the
+// press beside it only backs out.
+export const USE_PRESS = `${PRESS} bg-primary text-primary-foreground border-transparent hover:opacity-90`;
+
 export const SPINNER = "size-4 motion-safe:animate-spin";
 
 /**

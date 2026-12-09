@@ -88,7 +88,7 @@ npm run format         # Prettier, write
 npm run format:check   # Prettier, check only
 ```
 
-Next.js 16.4.5 (App Router, Turbopack), React 19.3, TypeScript 6 strict, Tailwind 4, ESLint 10,
+Next.js 16.5.0 (App Router, Turbopack), React 19.3, TypeScript 6 strict, Tailwind 4, ESLint 10,
 Prettier, Vitest + MSW, `jose`, `lucide-react`, `zod/mini`, `uqr`. **Node 26** (`.nvmrc` +
 `engines.node`); npm comes from Node's bundled copy, so a global npm install would silently shadow
 it.
@@ -172,8 +172,10 @@ Per GitHub Environment (`Staging`, `Production`): `RENDER_DEPLOY_HOOK`, `RENDER_
 src/
   app/
     api/health/        the 200 Render polls; outside Proxy's matcher
-    api/image/[uid]/   the bytes of one uploaded image, read from the private
-                       bucket so no signed URL reaches the browser
+    api/image/[uid]/   where one uploaded image is read from: it signs behind
+                       the session and redirects to the bucket, so no byte
+                       passes through us. Every avatar, and the second address
+                       a task picture tries
     (app)/             the signed-in shell: layout.tsx, actions/ (logout, and
                        the theme check the probe calls after each paint)
       app/             everything behind the session
@@ -237,7 +239,11 @@ src/
                        code-input, two-factor-code-field, password-strength-meter,
                        submit-button, or-divider, greeting, copy-button,
                        qr-image, google-mark, busy-overlay, text-area,
-                       switch-track, group-avatar, image-picker, recovery-codes,
+                       switch-track, group-avatar, image-picker/ (+
+                       image-cropper, the square a reader frames, and .styles),
+                       image-lightbox (a press around any picture, that
+                       picture over the page, and a second address to try
+                       where the first will not load), recovery-codes,
                        side-panel (a dialog anchored right, the page usable
                        behind it),
                        tooltip (+ .styles: a hover bubble naming what a pill is,
@@ -279,6 +285,8 @@ src/
                        add-group-bar, no-groups, create-group-form,
                        join-group-form
       group/board/     the tasks a group opens on: board.styles.ts,
+                       card-picture (a card's own picture, and the second
+                       address it tries where the bucket will not serve it),
                        menu-presses/ (what both task menus do once pressed, as
                        a hook, + .types), menu-question/ (the question either
                        one turns into), label-mark
@@ -415,8 +423,11 @@ src/
                        labels.ts,
                        filter/ (URL <-> query <-> endpoint params),
                        unavailable.ts (the 403), last-admin.ts (the 409)
-    images/            fit-box/ (the size drawn at), resize/ (decode, redraw,
-                       re-encode in the browser)
+    images/            fit-box/ (the size drawn at), crop-box/ (where a square
+                       crop sits on a picture, as arithmetic), resize/ (decode,
+                       redraw, re-encode in the browser, at the cap its purpose
+                       carries, from the square the reader framed where there
+                       is one)
     labels/            categories/ and tags/ (four calls each, both lists
                        scoped by the path and both taking the status the
                        trail's pickers ask by), refusals/ (the two codeless
@@ -459,7 +470,8 @@ src/
                        zone-cookie.ts, the read)
     uploads/           uploads.ts (the presigns), uploads.types.ts (caps the
                        browser reads too), put-object/ (the browser's PUT),
-                       image-src/ (our route, never the bucket)
+                       image-src/ (our route, or the bucket itself
+                       where the read signed a URL for it)
     users/             me/ (the profile: two reads and the one write, plus
                        me.types.ts), name/ (display name and initials)
     validation/        rules.ts (field-level Zod pieces), parse.ts, forms/ (one
@@ -500,9 +512,11 @@ feature's knowledge, moves to `components/common/`. **Tests sit beside the code*
   exempt). **No secrets in `NEXT_PUBLIC_*`**; the Google client id is the one public value.
 - **Components never call `fetch`.** All HTTP goes through `request()` in `api/client/client.ts`,
   which takes the access token as a parameter and knows nothing about sessions. **The bucket is the
-  one exception, both ways**: `api/image/[uid]` fetches a presigned object URL and
-  `uploads/put-object` PUTs bytes to one. That is not our API, carries no envelope and deals in
-  bytes, and nothing of ours rides along: the URL is the credential.
+  one exception, both ways**: `uploads/put-object` PUTs bytes to a presigned URL, and **the browser
+  itself reads every uploaded picture from a signed one**, which is an element's `src` rather than a
+  `fetch` of ours. The bucket is not our API, carries no envelope and deals in bytes, and nothing
+  of ours rides along: the URL is the credential. **Nothing of ours fetches an object at all any
+  more**, `api/image/[uid]` having stopped streaming: it signs and redirects.
 
 **A module reading a server variable, holding a secret, calling `serverApi` or touching a cookie
 imports `server-only`**: `config/env`, `api/client`, `api/server`, `api/action-failure`,
@@ -538,10 +552,15 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   once as `@custom-variant dark`, so the palette is written once. `data-theme` on `<html>` is the
   override, written by the root layout from the theme cookie so the first paint is right. The four
   `swatch-*` tokens never flip (the picker shows a scheme rather than wearing it), nor do the four
-  `google-*` brand colours.
+  `google-*` brand colours, nor the two `scrim-*` ones, since a picture in the lightbox is read
+  against a dark surround in either scheme.
 - **The hand cursor comes from one base rule in `globals.css`**, not a `cursor-pointer` per button,
   since Tailwind 4's Preflight dropped it. It excludes `:disabled`, so a dead control keeps
   `disabled:cursor-not-allowed`.
+- **A `<dialog>`'s `display` belongs to the browser, never to a class of ours.** Any `display`
+  utility on the element beats `dialog:not([open]) { display: none }`, so a closed dialog goes on
+  painting: `ImageLightbox` wore `flex` and put a full-screen scrim over every task with a photo.
+  Centring goes on a box inside it. Nothing in the suite can see this, jsdom loading no CSS.
 - **Two utilities for one property fight in the stylesheet, not in the class list.** `items-end`
   beside `items-center`, or `font-bold` beside a `text-label-*` token that carries a weight,
   resolves by Tailwind's output order and the class attribute has no say. Set each property in one
@@ -693,6 +712,18 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 - **A tickbox is a real checkbox under the paint**: the input `sr-only` inside a `<label>`, the row
   carrying the focus ring with `has-[:focus-visible]:`. A button wearing `role="checkbox"`
   reimplements what the browser gives, and assistive tech treats the two differently.
+- **A press-outside is a real hidden button, never a handler on the surround.** The lightbox's is a
+  `<button>` behind the picture, `aria-hidden` and `tabIndex={-1}`: a `<div onClick>` is neither
+  focusable nor keyboard-reachable, and Escape and the close press already say it. The picture is
+  raised over it, so a press on the picture itself still does nothing.
+- **A surface that is dragged and nudged is a `<button>`.** The crop window carries the pointer and
+  arrow-key handlers, so it is focusable by being an element rather than by a `tabIndex` on a div.
+  Enter and Space do nothing, which its own name heads off, and `type="button"` is what keeps it
+  from submitting the form it sits in.
+- **A named group of form controls is a `<fieldset>` with an `sr-only` `<legend>`**, not a
+  `role="group"` and an `aria-label`, and it needs `min-w-0`, a fieldset's own floor being
+  `min-content`. **A group of links keeps the role**, there being no native tag for one: the share's
+  two tracks and the picker's own drop zone.
 - **A popup that navigates is a disclosure, not a listbox.** `AccountMenu` and `GroupSwitcher` hold
   links, so Tab already moves correctly and a roving tabindex would take that away. `LocaleSelect`
   is a listbox because it posts a value instead.
@@ -990,6 +1021,16 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   filter only where the press already sits there. A context flag in the shell was tried and
   **cannot work**: the App Router runs Strict Mode in dev, whose mount, unmount, remount cycle
   fires the panel's own cleanup and clears the request before the remount reads it.
+- **A picture opens over the page, and `ImageLightbox` is the one way it does.** It wraps whatever
+  is already drawn as `children`, so a thumbnail keeps its own markup and stays rendered on the
+  server, and any picture earns a lightbox by being wrapped. Two callers so far: the task's
+  reference image and a round's photo proof. **It is a real `<dialog>` opened with `showModal`**,
+  which is what gives a correct focus trap and an inert page, and puts the overlay in the top layer
+  so it covers the header and the panel without joining their z-index ladder. **The picture is
+  mounted only while it is open**, or every lightbox on a screen would fetch its bytes on arrival.
+- **This one is modal where `SidePanel` is deliberately not.** The page behind it is under a scrim
+  and plainly unusable, and there is nothing half-typed to lose, which is what made a trap wrong for
+  the panel and right here.
 - **Nothing behind the panel is dimmed, so it is not modal.** `SidePanel` is `role="dialog"` with
   **no `aria-modal`, no scrim and no focus trap**, and it never freezes the page: a trap behind a
   page that looks usable is worse than no trap, and a transparent full-screen link would swallow
@@ -1440,9 +1481,12 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   task's three hang below their row**, being the first row of a box that scrolls, which clips
   whatever sits above it.
 - **A card is the photo, or the category's colour where there is none**, so a grid of tasks
-  nobody has photographed still reads as a grid. The colour sits under the picture rather than
-  beside it, so a dead upload falls back with no handler and one request. **It clips nothing**, a
-  bubble being an absolute child, so the photo rounds its own top corners. The picture is `h-36`
+  nobody has photographed still reads as a grid. The colour sits under the picture, so a card with
+  no picture still reads as a card. **A picture that will not load is named rather than hidden**:
+  the `img` carries an `alt` naming the task, so the browser's own broken mark and a screen reader
+  both say there was a picture and it is missing. **It is lazy**, which buys nothing at a page of
+  twenty, Chrome fetching 1250px past the fold, and is there for a page of a hundred. **It clips
+  nothing**, a bubble being an absolute child, so the photo rounds its own top corners. The picture is `h-36`
   on a phone and `h-48` from `sm`, where a card is the face of the board rather than a strip. **The
   name is `text-title-lg`**, a step the scale grew between DESIGN.md's `headline-sm` and
   `headline-md`, and **the wash over it is as long as the picture lets it be**: `pt-space-3xl` is
@@ -1723,6 +1767,47 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 
 ### Images and uploads
 
+- **No byte of an uploaded image passes through us, by either of two routes.** The read that answers
+  with a task or a round already proved membership of the group the picture hangs on, which is
+  exactly that picture's own rule, so it signs a `photoSignedUrl` into its own answer and the
+  browser fetches from R2 with nothing of ours in the way. **Everything else goes through
+  `/api/image/{uid}`, which signs and redirects**: an avatar hangs on a person rather than a
+  household, so no household read can sign it, and the backend answers `photoSignedUrl: null` for a
+  `USER_PHOTO` on purpose. **The authorization is identical either way**, the route calling
+  `GET /api/uploads/{uid}` before it redirects, which is what keeps a former member on initials.
+- **The redirect is cached for 450 seconds, where the bytes it replaced were cached for an hour.**
+  That is the cost of the route no longer owning what it serves: a cached 302 must not outlive the
+  signature it points at, and the floor on a window-dated signature's remaining life is the window
+  itself. The number is the backend's own `ttl - window`, so our redirect and the bucket's own
+  `max-age` are the same 450 and cannot drift. Avatars are therefore re-addressed eight times an
+  hour of continuous browsing rather than once, which is a handful of 384px pictures and was judged
+  the lesser cost against every byte of them crossing our Node process.
+- **`photoSrc` is the one place the two addresses are chosen between**, and the uid is what says
+  there is a picture at all: the signed URL only says where to read it, so dropping the uid is how
+  a form says the picture is being taken away. A uid the read would not sign falls back to our
+  route, which is why the backend publishes `photoUid` either way.
+- **Nothing may ever be appended to a signed URL.** The whole query string is inside the SigV4
+  signature, the cache header included, so one extra parameter makes the bucket answer 403. No
+  cache-buster, no `?v=`, and no `next/image`, which would rewrite it and defeat its own cache
+  besides. **Nor may one be stored**: it is a 15-minute credential, and it rides on the write
+  answers as well as the reads.
+- **A picture already drawn never expires; only one fetched late can.** An image in the document is
+  never re-fetched, so a panel open for an hour keeps showing its picture. Two things do fetch late.
+  **The lightbox mounts its picture only when pressed**, so it takes a `fallback` and swaps to our
+  route on an `error`, which re-signs: the big picture always opens. **A lazy card past Chrome's
+  1250px margin fetches on the scroll too**, so on a page of a hundred left idle past the
+  signature's life the bucket answers 403: `CardPicture` is the client leaf that exists for that
+  one handler, and it swaps to our route the same way. A fallback that fails as well leaves the
+  broken mark and the `alt`, which is what says a picture is really gone rather than merely stale.
+- **The board's route must stay dynamic**, which it is, since cached markup outliving a signed URL
+  would be a board of broken pictures.
+- **Every upload is stored at one size, and that size is per purpose.** `MAX_EDGE` in
+  `images/resize` is a table keyed by `UploadPurpose`: 384 for `USER_PHOTO` and `GROUP_PHOTO`, which
+  are drawn at 96px at the most, and 2048 for `TASK_PHOTO` and `COMPLETION_PHOTO`, which the
+  lightbox opens full screen. `resizeImage` takes the purpose and `maxEdgeFor` is the one place that
+  number is read. **One upload cannot be sized for both the card and the lightbox**, so 2048 is a
+  compromise a card pays for, and the only thing that would end it is the backend rendering more
+  than one size. **A cap reaches new uploads alone**; what is already in the bucket stays as it was.
 - **`TASK_PHOTO` is signed against the group, not the task**, so unlike a group's own picture one
   can be attached while the task is still being created. **`COMPLETION_PHOTO` is signed against
   the task**, proof of one round being no use against another, and by then the task exists.
@@ -1742,15 +1827,41 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   and only its colour changes, a border appearing on a drag having shifted everything inside it:
   the form's own edge colour at rest, the brand's over a dragged file. The dashes are what say the
   block takes a file.
+- **A picture stored as a square is framed by the reader, not cut at the centre.** `crop` on
+  `ImagePicker` is what asks for it, on for a profile and a group picture and off for a task photo
+  and a round's proof, which are kept whole. The frame is `ImageCropper`, in the picker's own
+  directory because the picker is its only caller: drag or the arrow keys to move the picture, the
+  slider, a wheel or a pinch to zoom, and `Use this part` sends it.
+- **The frame is in place in the form, never a dialog.** It takes the place of the preview square
+  and its two presses while it is up, so the form is not covered and nothing has to be dismissed.
+  **The picture and every control under it centre below `sm`**, which is where the picker's own
+  square and presses stop sitting side by side; the field's name and its hint stay left, lined up
+  with the fields around them.
+- **The arithmetic is `images/crop-box`, and the component owns none of it.** A view is the picture
+  laid over the window, `scale` in window pixels per picture pixel and `x`/`y` its corner measured
+  from the window's. `clampView` is the floor and the bounds, `zoomTo` holds the middle of the
+  window still, and `cropRegion` answers in the picture's own pixels, which is what `resizeImage`
+  takes. **The window is measured, never assumed**: its side is read off the element, so a `rem`
+  that is not 16px cannot put the saved square somewhere else.
+- **The window's side is held with the picture's size, in one piece of state, and never measured
+  again.** The view is in that side's own pixels, so anything working a cover scale out from a
+  different side is in different units: the zoom slider was read off a side of 1 and sat pinned at
+  its maximum while the wheel zoomed happily underneath it.
+- **A zoom stops at four times covering the window**, and the floor is covering it, so a gap at an
+  edge is not reachable and nothing is zoomed to mush.
+- **`Use this part` is never disabled, and a picture that never loaded sends the file whole.** A
+  corrupt file has no square to frame, and the resize is the one place that refuses it by name, so
+  the press falls back rather than leaving a dead control with nothing beside it to explain it.
 - **The picker previews the shape the picture will be saved in.** `ImagePicker` takes a `shape`,
   square for a group and `circle` for a person, so what is chosen is seen as it will be drawn. Each
   shape names its own radius in `previewBox`, since two radius utilities in one class list resolve in
   the stylesheet.
-- **The image route tells a missing object from a broken bucket.** A read is presigned without
-  checking the key exists, deliberately, since a `head` per avatar is a round trip, so a bucket that
-  lost its objects while the database kept its rows answers 404 and the route passes that on. Every
-  other failed read stays a 502. Nothing clears the dead `photoUid`: a write driven by a render
-  would delete a good picture on a passing outage.
+- **The image route no longer knows whether the object is there, and says nothing about it.** A read
+  is presigned without checking the key exists, deliberately, since a `head` per avatar is a round
+  trip, and the route stopped fetching the object, so a bucket that lost its rows' objects is the
+  bucket's own 404 to give to the browser. The route answers for the uid alone: 404 for one that is
+  not the caller's to see, 401 with no session. Nothing clears a dead `photoUid`: a write driven by
+  a render would delete a good picture on a passing outage.
 - **Saving a group replaces it, so an omitted `photoUid` is how a picture is removed.** `PUT
   /api/groups/{uid}` takes the group as it will then be, so `EditGroupForm` posts the uid the group
   already holds on every save that is not a removal, and never a blank one: `""` passes the
@@ -2072,6 +2183,14 @@ backend bugs. Reasoning in [the bible](PROJECT_BIBLE.md).
   roster user and the trail's actor, so a reader taking `photoUrl` alone shows nothing for anyone who
   uploaded. **Only the subject may write one**: a `photoUid` in a body for somebody else is a 403
   whatever the caller's platform role, so an admin editing another account must omit the field.
+- **A picture on a task or a round carries a third field, and it is a credential rather than a
+  key.** `photoSignedUrl` rides on `TaskResponse` and `TaskCompletionResponse`, both reads and
+  every write answer, signed by the read that already proved the right to see it. It is null for a
+  picture that read would not sign, which is one attached to another household, one still pending,
+  one already swept, and **an avatar always**, since an avatar hangs on a person rather than a
+  household. `photoUid` is published either way, so a null URL is told apart from no picture. The
+  URL is stable for a 450-second window and carries `max-age=450`, which is `S3_DOWNLOAD_TTL` less
+  that window: nothing downstream may cache longer than the credential lives.
 - **All timestamps are UTC with no zone marker** and parse as local if handled naively. Everything
   goes through `time/api-date/api-date.ts`: `parseApiDate` in, `toApiDate` out. **Writing back takes
   no `Z`** (the backend parses `ISO_LOCAL_DATE_TIME`).
@@ -2159,6 +2278,12 @@ endpoint: a missing flag signs someone out, so every endpoint carrying it earns 
   they exist to catch.
 - **jsdom implements no `ResizeObserver`**, so `vitest.setup.ts` stubs it, inside the jsdom branch.
   The stub never fires, so a measured size stays absent.
+- **jsdom implements no modal dialog either**, so `showModal` and `close` are stubbed in the same
+  branch, tracking `open` and nothing else. The focus trap, the inert page and Escape are the
+  browser's own and are checked there, as layout is.
+- **A closed `<dialog>` is hidden rather than absent**, so a role query passes whether its content
+  is mounted or not. Asserting the picture is **absent** takes `container.querySelector`, which is
+  what pins that a lightbox fetches nothing until it is opened.
 - **`BFF_HOP_SECRET` has a harness default** in `vitest.config.mts`, because `getEnv()` validates
   every required variable at once. A file asserting the header's value sets its own.
 

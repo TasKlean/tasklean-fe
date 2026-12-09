@@ -45,6 +45,9 @@ export type TaskCompletion = {
   minutes?: number;
   completionNote?: string;
   completionPhotoUid?: string;
+  // Short-lived and signed by the read that answered with it, so it is drawn
+  // from rather than stored. Null for a picture that read would not sign.
+  photoSignedUrl?: string;
   attributedTo?: MemberSummary;
 };
 

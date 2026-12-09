@@ -105,6 +105,44 @@ describe("ImagePicker", () => {
     expect(screen.queryByText(/up to 25 MB/i)).toBeNull();
   });
 
+  it("sends the file straight on where the picture is kept whole", async () => {
+    const { onPick } = show();
+
+    await userEvent.upload(input(), FILE);
+
+    expect(onPick).toHaveBeenCalledWith(FILE);
+    expect(screen.queryByRole("button", { name: "Use this part" })).toBeNull();
+  });
+
+  it("asks which square to keep before sending one that is stored as a square", async () => {
+    const { onPick } = show({ crop: true });
+
+    await userEvent.upload(input(), FILE);
+
+    expect(onPick).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Use this part" })).toBeInTheDocument();
+  });
+
+  it("sends the file once the square is accepted", async () => {
+    const { onPick } = show({ crop: true });
+
+    await userEvent.upload(input(), FILE);
+    await userEvent.click(screen.getByRole("button", { name: "Use this part" }));
+
+    expect(onPick).toHaveBeenCalledWith(FILE, undefined);
+    expect(screen.queryByRole("button", { name: "Use this part" })).toBeNull();
+  });
+
+  it("sends nothing when the framing is cancelled", async () => {
+    const { onPick } = show({ crop: true });
+
+    await userEvent.upload(input(), FILE);
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(onPick).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /Choose photo/ })).toBeInTheDocument();
+  });
+
   it("stops both presses while it is busy", () => {
     show({ preview: "blob:url-1", busy: true });
 

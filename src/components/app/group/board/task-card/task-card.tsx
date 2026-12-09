@@ -25,6 +25,7 @@ import { StatusPill } from "@/components/app/group/board/status-pill/status-pill
 import { CardMenu } from "@/components/app/group/board/card-menu/card-menu";
 import { TaskMarks } from "@/components/app/group/board/task-marks/task-marks";
 import { minutesLabel } from "@/components/app/group/board/task-panel/task-view/task-view.helpers";
+import { CardPicture } from "@/components/app/group/board/task-card/card-picture";
 import { CategoryIcon } from "@/components/common/category-icon/category-icon";
 import { LabelChip } from "@/components/common/label-chip/label-chip";
 import { Tooltip } from "@/components/common/tooltip/tooltip";
@@ -32,7 +33,7 @@ import type { Category } from "@/lib/labels/categories/categories.types";
 import { DEFAULT_SWATCH } from "@/lib/labels/palette/palette";
 import { dueSpelled } from "@/lib/tasks/due/due";
 import type { Task } from "@/lib/tasks/tasks/tasks.types";
-import { uploadedImageSrc } from "@/lib/uploads/image-src/image-src";
+import { photoSrc, uploadedImageSrc } from "@/lib/uploads/image-src/image-src";
 
 type TaskCardProps = {
   task: Task;
@@ -62,8 +63,7 @@ const CARD =
 // Taller from `sm`, where the picture is the face of the card rather than a
 // strip above the words. The colour is the label's own stored hex, which is
 // data rather than a token.
-const FACE =
-  "relative grid h-36 w-full shrink-0 place-items-center rounded-t-xl bg-cover bg-center sm:h-48";
+const FACE = "relative grid h-36 w-full shrink-0 place-items-center rounded-t-xl sm:h-48";
 
 // The name sits on the picture, so it is read off the card's own colour
 // rising out of it: dark words over a pale wash in one scheme and pale words
@@ -115,23 +115,27 @@ export function TaskCard({
   timeZone,
 }: Readonly<TaskCardProps>) {
   const due = dueSpelled(task, now, timeZone);
-  const photo = uploadedImageSrc(task.photoUid);
+  const photo = photoSrc(task.photoSignedUrl, task.photoUid);
   const tint = category?.color ?? DEFAULT_SWATCH;
   const minutes = task.estimatedTimeMinutes;
   const name = task.name ?? "this task";
 
   return (
     <li className={CARD}>
-      {/* The colour sits under the photo rather than beside it, so an upload
-          that 404s falls back with no handler and no second request. */}
+      {/* The colour sits under the photo, so a card with no picture still
+          reads as a card. A picture that will not load is named rather than
+          hidden: a reader is told there was one and that it is missing. */}
       <span
-        style={{
-          backgroundColor: `color-mix(in srgb, ${tint} 22%, transparent)`,
-          backgroundImage: photo ? `url(${photo})` : undefined,
-        }}
+        style={{ backgroundColor: `color-mix(in srgb, ${tint} 22%, transparent)` }}
         className={FACE}
       >
-        {photo ? null : (
+        {photo ? (
+          <CardPicture
+            src={photo}
+            fallback={uploadedImageSrc(task.photoUid)}
+            alt={`Photo of ${name}`}
+          />
+        ) : (
           <CategoryIcon name={category?.icon} className="size-7 opacity-60" aria-hidden />
         )}
 

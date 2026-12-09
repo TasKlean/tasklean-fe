@@ -3029,6 +3029,67 @@ visible. What is left is a named `role="dialog"` that takes focus on arrival, be
 navigation, and closes on the one press in its header, on Escape, or on a press anywhere outside
 it.
 
+**The lightbox is modal, and it is the same reasoning rather than the opposite one.** What made a
+trap wrong for the panel was a page that still looks usable behind it. A picture opened over a scrim
+is the other case: nothing behind it can be read or pressed, and there is nothing half-typed to
+throw away, so the trap is what a reader wants. It is a native `<dialog>` opened with `showModal`,
+which is the only cheap way to get that trap correct, along with an inert page, Escape, and focus
+handed back to the press. Hand-rolling those on a `fixed` div was rejected: `useDisclosure` gives
+Escape and the focus return but no trap, so Tab walks into the board behind the scrim, and its
+press-outside never fires because a full-screen overlay has no outside.
+
+**The top layer is worth as much as the trap.** The app has a ladder already, the phone bar at
+`z-40`, the header at `z-50` and the panel at `z-60`, and the task's own photo sits **inside** that
+panel. A div overlay would have to be a fourth rung on a ladder a common component has no business
+knowing about. `showModal` puts the dialog in the top layer, so it carries no z-index at all.
+
+**Never set `display` on a `<dialog>`.** The overlay shipped with `flex` on the dialog itself, to
+centre the picture, and an author class beats the browser's own
+`dialog:not([open]) { display: none }`. So a closed dialog was a `fixed inset-0` scrim at 95%
+opacity over the whole page, from the moment any task with a photo rendered. **No test could have
+caught it**: jsdom loads no CSS, so a cascade conflict is invisible to the suite, and the project's
+own rule already says layout is checked in a browser. The lesson is the narrow one, that a dialog's
+`display` belongs to the browser, and the centring goes on a box inside it.
+
+**The picture is mounted only while the lightbox is open, and the test for that is not a role
+query.** An `<img>` left in the DOM is fetched whether anybody opens it or not, which on a panel
+full of photos is the weight this whole branch exists to cut. The first version of the test asserted
+the picture was absent with `queryByRole`, and it passed with the condition removed: jsdom hides a
+closed `<dialog>`, so a role query cannot tell "not mounted" from "not visible". `container.querySelector("img")`
+can, and three tests now fail when the condition goes. Found by mutation, not by review.
+
+**The overlay is a bare `<img>`, which is the one place that is right.** Every other upload is a
+background, because a background that 404s paints nothing where an `<img>` draws the browser's
+broken glyph. Here there is no fallback to protect, since a lightbox is only reachable from a
+thumbnail that already drew, and `max-h-full max-w-full` on a natural-size `<img>` is the only thing
+that fits a big picture to the screen without blowing a small one up. `next/image` cannot: `fill`
+upscales to the box and also covers the whole overlay, which would break the press on the surround.
+The rule it breaks exists for assets the optimizer can fetch, and ours is behind the session, which
+is why the picker already passes `unoptimized`.
+
+**Three accessibility findings on this branch were the same mistake: an attribute where an element
+belonged.** The lightbox's press-outside was a `<div onClick>`, which is neither focusable nor
+keyboard-reachable, and the crop window was a `<div tabIndex={0}>` carrying the drag and the arrow
+keys. Both are real buttons now, which is the reasoning the tickbox rule already carries: what the
+browser gives beats what a role re-implements. The lightbox's is `aria-hidden` and out of the tab
+order deliberately, being a pointer shortcut that Escape and the close press already serve, and the
+picture is raised over it so pressing the picture still does nothing. The crop window announces as a
+button and does nothing on Enter, which its own name heads off. **`role="application"` was
+rejected** even though it is the honest role for a surface panned in two dimensions, and the only
+one that would let a screen reader's arrow keys through to us: it is still a non-interactive role to
+the rule engines, so it would have changed the semantics and kept the finding.
+
+**The `role="group"` was the one of the three that was not wrong, only unnecessary.** The cropper's
+window, slider and two presses are form controls, so a `<fieldset>` with an `sr-only` `<legend>`
+says natively what the role and an `aria-label` said by hand, at the cost of the `min-w-0` every
+fieldset here needs. The share's two tracks hold links rather than controls and keep the role: there
+is no native tag for a group of links, so the rule that flags them is wrong about those and a
+fieldset around links would be worse than the finding.
+
+**The surround is two tokens that never follow the scheme**, like the QR code's and the theme
+picker's swatches. A picture is read against a dark field in either mode, and `bg-foreground/80`
+would have been a white scrim in dark mode.
+
 **The last two are the reader's only, because the editor has work to lose.** A press outside is how
 an overlay is dismissed, and nothing behind this one is dimmed, so a reader pressing the board
 plainly means to leave the task. The same press over a half-typed task would throw it away with
@@ -3637,10 +3698,13 @@ the dynamic value the styling rule allows inline, safe to interpolate because `u
 encodes the uid. `Avatar` draws our upload the same way for the same reasons, keeping `next/image`
 only for the public URL Google provisioned an account with. The letter is `aria-hidden` behind a picture, so a reader is not told "F" over a photograph.
 
-**The cache is `private, max-age=3600, immutable`.** `immutable` is honest because a uid addresses one
-object forever; `private` is the load-bearing half, since a shared cache holding a household's photo
-is the leak the CVE was about. An hour rather than a day comes from the backend's `supersededGrace`,
-and from a removed member's browser, which should not keep drawing the picture indefinitely.
+**The cache was `private, max-age=3600, immutable` while the route owned its bytes, and is now
+`private, max-age=450`.** `immutable` was honest for bytes, a uid addressing one object forever, but
+the route answers with a redirect rather than the object, and a redirect may not outlive the
+signature it points at. `private` is the half that was always load-bearing, since a shared cache
+holding a household's photo is the leak the CVE was about, and it is why Cloudflare must not keep
+either answer. The hour had come from the backend's `supersededGrace` and from a removed member's
+browser, which should not go on drawing the picture; the window is stricter than both on its own.
 
 **A save replaces the group, so an omitted `photoUid` is how a picture is removed.** That is what
 split `group-details.schema` into `create-group` and `edit-group`: the form posts the uid the group
@@ -3669,12 +3733,85 @@ letting `Access Denied` through, and **never retries**, because `RateLimitFilter
 and runs ahead of the controller, so a refusal spends one of the twenty signatures an hour. That is
 also why the request is validated against the backend's bounds before it is sent.
 
+**One cap for every upload was wrong, and the place it was most wrong was an avatar.** `resizeImage`
+hard-coded 1024 on the longest edge, so a 32px circle downloaded the same bytes a task card did. The
+cap is now a table keyed by `UploadPurpose`, which is the only key that works: the hook already knows
+the purpose, `fitBox` already took the bound as an argument, and the purpose is what says where a
+picture will be drawn. 384 covers an avatar and a group's square, both of which are 96px at the most,
+at three times the pixel density, and is about seven times fewer pixels than before.
+
+**The lightbox is what sets the other two, and it is a compromise rather than a right answer.** A
+task or completion photo is drawn on a card a few hundred pixels wide and opened full screen, and
+there is **one stored rendition** to serve both. A phone at three times density wants about 1170
+pixels and a 1440px laptop at twice density wants 2880, so 2048 was chosen: every phone is sharp, a
+large monitor is slightly soft, and a card downloads about four times the pixels it draws. 1024 was
+rejected as visibly soft the moment a picture is opened, and 4096 as one to two megabytes on every
+card of a board. **Only the backend ends this trade**, by rendering a size per place a picture is
+shown; a browser-side cap can only ever pick one.
+
+**A cap is for new uploads and nothing else.** The browser resizes before the PUT, so the bucket
+holds that one rendition and the original never left the device. Everything uploaded before this
+stays at 1024 for good, and re-rendering it is backend work.
+
+**A square picture is framed by the reader, and the crop is baked into the bytes.** A centre crop
+is what a 96px circle did to every photo somebody uploaded, and the subject is rarely in the middle.
+The alternative was a focal point stored beside the picture and applied wherever it is drawn, which
+is the better answer and **cannot be built from here**: `UploadResponse` carries a uid and nothing
+else, so there is no column to put one in. Baking it costs the reader the ability to change their
+mind later, which an upload already costs them, and it needs no backend change at all.
+
+**The frame is in place in the form, not a dialog.** Framing a picture is one step of filling a
+form in, so a modal over the form was rejected: there is nothing to protect the reader from, the
+form behind it is what they are in the middle of, and a dialog would have to be dismissed before
+they could see the field they are editing. It takes the preview square's own place instead, which
+also makes the step obvious, the preview being where a picked picture already appeared.
+
+**The view is the picture laid over the window, and the window is measured.** `scale` is window
+pixels per picture pixel and `x`/`y` are the picture's corner measured from the window's, so both
+are negative wherever it overhangs. A `side` constant to match a Tailwind class was rejected: the
+class is in `rem`, so a reader who has scaled their text would have been shown one square and sent
+another. `getBoundingClientRect` forces the layout, which is why the initial view is worked out in
+the picture's own `onLoad` rather than in an effect, and why no `ResizeObserver` is needed.
+
+**The side is measured once and kept with the picture's size, as one `CropFrame`.** Measuring per
+use was tried first and is the worse answer twice over. A view is in the window's own pixels, so a
+side that has changed since makes every stored offset mean something else, and a region worked out
+from the new side would not be the square on screen. It also split the truth: the slider's own
+value was derived from a cover scale taken against a side of `1`, which is a different unit
+altogether, so it read about two hundred, the input pinned it at its maximum, and the thumb sat
+still while the wheel zoomed the picture underneath it. **No test caught that**, the saved square
+being right throughout; three now assert the slider reads back the zoom, including one for a zoom
+made some other way. The cost of holding the side is that a window resized mid-framing is not
+picked up until the next press, which is a transient control and worth it.
+
+**The arithmetic is its own module because the gestures are not worth testing and it is.** A drag,
+a pinch, a wheel and a slider all come to one thing, a scale and an offset, so `crop-box` holds the
+sums in `node` with no DOM and the component only feeds it what the pointer did. Thirteen tests
+there, each guard checked by removing it.
+
+**`cropRegion` clamps as well, which made one test of the frame unsound.** Dropping the clamp from
+the drag left every assertion about the saved square passing, because the region is clamped on the
+way out whatever the view holds; what broke was only what a reader *sees*, the picture sliding past
+its edge while the saved square silently stayed put. The frame must show what will be saved, so that
+test now asserts the picture's own position as well. Found by mutation, like the lightbox's.
+
+**`Use this part` is never disabled.** A picture that cannot be decoded has no square to hand back,
+and a dead press with no line beside it is the thing the project refuses everywhere else. It sends
+the file whole instead, which the resize then refuses by name, so the one place that wording lives
+stays the one place.
+
+**The keyboard reaches it, with a compromise worth naming.** There is no ARIA role for moving a
+picture in two dimensions, so the window is a focusable element with a name saying what the arrow
+keys do, and the zoom is a real `range` input, which is the one control here a screen reader can
+already drive. Two more sliders for the two axes were considered and dropped as a worse screen for
+everybody; the arrow keys cover the same ground.
+
 **A retry re-presigns rather than reusing the uid.** Caching it would make a retry free and was
 rejected: every branch of `UPLOAD_NOT_USABLE` is deterministic for a given uid, so pressing Save
 again on the same one fails identically.
 
 **The two size bounds are not the same bound, and the picker says the one a reader can reach.**
-`MAX_IMAGE_BYTES` is the backend's 5 MB on what is sent, which a 1024px lossy encode never
+`MAX_IMAGE_BYTES` is the backend's 5 MB on what is sent, which no lossy encode of ours ever
 approaches, so it is an invariant in the presign schema and nothing more. `MAX_SOURCE_BYTES` is 25 MB
 on the file that is picked, checked before decoding because decoding is what costs a phone its
 memory, and it is the only one a reader meets. The picker quoted the wrong one until the hint and the
@@ -3730,6 +3867,94 @@ Google's keeps `next/image`: that host is allowlisted, its bytes are public and 
 its place. Hiding a failed `<img>` instead would cost an `onError` handler and make every screen
 holding an avatar a client component. The session seals both fields for the same reason, rather than
 resolving one: `Avatar` stays the only place that picks.
+
+### No byte of an uploaded image passes through us, by two different routes
+
+The route that serves every uploaded image used to presign a read and then re-stream the bytes, so a
+cards board of twenty photos was twenty requests to us, twenty presigns and about 6 MB pulled through
+a small Render instance. The backend offered `POST /api/uploads/batch` to collapse the presigns into
+one call, and taking it up would have been the wrong move: **we never hold a `photoUid` without the
+read that produced it**, so batching optimises a round trip that should not exist. A board read
+already proves active membership of the group, and that is precisely the rule a `TASK_PHOTO` is
+governed by. So the read signs the URL into its own answer and the extra hop disappears rather than
+getting cheaper. The batch endpoint stays built and uncalled, and its `findByUidIn` is what lets a
+page sign its pictures in one query.
+
+**An avatar still needs the route, because no household read can sign one.** It hangs on a person
+rather than a household, so the rule governing it is not the rule any group read proves, and the
+backend answers `photoSignedUrl: null` for a `USER_PHOTO` deliberately. `/api/image/{uid}` is
+therefore the only address an avatar has, and `photoSrc` is the one place the two are chosen between.
+
+**What changed is what that route does once it has signed: it redirects rather than re-streaming.**
+The browser follows the 302 to R2 and fetches the bytes itself, so nothing of an image crosses our
+process by either path. **The authorization is untouched**, `GET /api/uploads/{uid}` still running
+ahead of the redirect, which is what keeps a former member on initials rather than a picture, a rule
+a signature minted once could not enforce.
+
+**The cost is the avatar cache, and it was taken with the argument against it on the table.** Our own
+bytes could carry `max-age=3600, immutable` because we owned them; a redirect may not outlive the
+signature it points at, so it caps at the same 450-second window, which is eight rounds of avatar
+requests an hour of continuous browsing rather than one. Weighed against: a handful of deduped 384px
+pictures, on the order of 100 KB a household, which was the whole of what the old route still moved.
+The case for keeping the stream was made here and rejected, and the thing that settled it was the
+card's own fallback: a route that proxies bytes at all is a funnel waiting for something large to be
+pointed at it, and a stale hundred-row board recovering through it would have pulled some 25 MB
+through Node in a single scroll.
+
+**The window arithmetic is forced, not tuned.** `response-cache-control` is inside the SigV4
+signature, so it cannot vary per caller, so it must be safe for the worst case: a constant `max-age`
+has to be at most `ttl - window`, since a URL dated to a window's start has only that much life left
+by the window's end. Maximising the useful cache means `window = ttl / 2`, hence 450 seconds against
+a 900-second signature. The number is the same one twice over, and that is the real cost of this
+design: **the cache window and the revocation window are one number**. A member removed from a group
+keeps any URL already in their hands until it expires. The route is no exception now that its
+redirect is cached: it blocked a removed member on their next request while it streamed, and bounds
+them by the same window since it stopped. 15 minutes was chosen as the product answer, which is why widening the cache by raising the
+TTL was refused.
+
+**The card's photo became an element, and both reasons it was adopted on turned out to be wrong.** It
+was a CSS background precisely so a dead upload fell back to the category colour with no handler, no
+state and one request, and it was swapped for an `<img loading="lazy">` on two claims a browser then
+refuted. The first, that an `<img alt="">` which fails draws nothing: it draws a border, and since
+there is no CSS selector for a failed image there is no declarative way back to that property. The
+second, that lazy loading would defer most of a board: Chrome fetches anything within 1250px of the
+viewport, 2500px on a slow connection, and the thresholds are hardcoded, so with a card about 350px
+tall a page of twenty defers almost nothing. Seven cards with three off screen fetched all seven.
+Both found by looking, after being asserted here from reasoning.
+
+**The element stayed, for a reason that is not performance.** A picture that will not load is now
+named rather than hidden: the `alt` names the task, so the broken mark and a screen reader both say
+there was a picture and that it is missing, where a background silently said nothing to anybody.
+Showing the honest state was judged better than hiding it, which is what kept the swap after both of
+its original justifications fell. Lazy stays because it costs nothing and does pay at the hundred-row
+page. **What never depended on any of this is the actual win**: the bytes leave our server because
+the URL is signed into the read, not because of which element draws it.
+
+**Expiry only reaches a picture fetched late, and lazy loading created a second such place.** An
+image already in the document is never re-fetched, so a panel open for an hour keeps showing its
+picture. `ImageLightbox` was the known case: it mounts nothing until pressed, or every lightbox on a
+screen would fetch full-size bytes on arrival, and that press can come long after the page was drawn.
+It alone takes a `fallback` and swaps to our route on an `error`, which re-signs. It was already a
+client component, so that cost one piece of state. **A lazy card beyond Chrome's margin is the
+second**, fetching on the scroll rather than on the render, so a hundred-row board left idle past 900
+seconds would answer 403 on everything not yet reached, which at that page size is 76 to 94 cards of
+the hundred. `CardPicture` is the client leaf that answers it, holding one boolean and nothing else,
+so the rest of the card stays rendered on the server. **It repairs rather than hides**: the swap is
+to our own route, which signs the read again, so a stale URL shows its picture where one that is
+genuinely gone still draws the broken mark and its `alt`. Those two states were indistinguishable
+before, which is the whole reason the handler is worth a component.
+
+**`photoSrc` treats the uid as the existence flag and the signed URL as an address.** Reading them
+the other way round was written first and was wrong: the editor says the picture is being removed by
+dropping the uid it holds, and a resolver preferring the signed URL unconditionally kept drawing the
+picture that was being deleted. Caught before it shipped, but it is the kind of thing that recurs, so
+the order is in the function rather than in each of the four call sites.
+
+**Nothing may be appended to one of these URLs**, which is a consequence rather than a rule of ours:
+SigV4 signs the whole query string, so a cache-buster, a tracking parameter or an ETag makes the
+bucket answer 403. That also settles `next/image` for good here, since it rewrites what it is given
+and would defeat its own cache besides, the URL rotating every window. And the board route must stay
+dynamic, since markup cached past 900 seconds is a board of broken pictures.
 
 ### A description sized to its content, and what `field-sizing` costs
 
@@ -4200,7 +4425,11 @@ Unanswered on purpose. Each gets decided when the work reaches it.
 - **The bucket's CORS policy in staging and production**: the browser PUTs straight to the bucket, so
   it needs `PUT` allowed from our origin with `Content-Type` among the allowed headers, or every
   upload is blocked before it leaves. Nothing in this repo can grant it. Local works; neither deployed
-  environment has been tried.
+  environment has been tried. **The browser now GETs from the bucket as well, and that adds nothing
+  to this**: an `<img>` carrying no `crossorigin` is a no-CORS request, which the browser paints
+  whatever the bucket says, redirect or not. Only the PUT, which is a real `fetch`, needs the policy. **The browser now GETs from the bucket as well, and that adds nothing
+  to this**: an `<img>` carrying no `crossorigin` is a no-CORS request, which the browser paints
+  whatever the bucket says, redirect or not. Only the PUT, which is a real `fetch`, needs the policy.
 - **A real breached-password check**: `isGuessable` carries 24 common passwords, which stops the
   obvious ones and nothing else. Pwned Passwords' range API is the normal answer (k-anonymity, so no
   password or full hash leaves our server) at the cost of a call inside register; a bundled top-10k
