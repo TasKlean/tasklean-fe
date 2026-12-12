@@ -353,6 +353,29 @@ describe("loadRoundPageAction", () => {
 
     expect(result).toEqual({ ok: false, message: expect.any(String) });
   });
+
+  it("says to reload when the backend will not take the cursor", async () => {
+    server.use(
+      http.get(`${BASE}/api/tasks/t1/completions`, () =>
+        HttpResponse.json(
+          {
+            success: false,
+            message: "The page cursor is not valid",
+            code: "PAGE_CURSOR_INVALID",
+            data: null,
+          },
+          { status: 400 },
+        ),
+      ),
+    );
+
+    const result = await loadRoundPageAction("t1", { cursor: "v1-shaped" });
+
+    expect(result).toEqual({
+      ok: false,
+      message: "We could not load more rounds. Reload the page to start again.",
+    });
+  });
 });
 
 describe("createTaskTagAction", () => {

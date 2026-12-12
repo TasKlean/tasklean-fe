@@ -398,12 +398,13 @@ src/
                        days/ (a feed cut into the days it happened on),
                        dates/ (the ranges on offer and their words),
                        filter/ (URL <-> query <-> endpoint params, for both
-                       scopes), paging/ (the line a refused cursor shows)
+                       scopes)
     api/               client.ts (the only module that knows the envelope),
                        errors.ts (the error types and the two generic lines),
                        error-codes.ts, server.ts (session-aware),
                        client.types.ts, retry-phrase.ts, credential-field.ts,
-                       action-failure.ts
+                       action-failure.ts, page-failure.ts (the line any refused
+                       cursor shows, named for what was being paged)
     auth/
       signin/          one per credential exchange: login, register,
                        verify-email, google, two-factor, plus outcome.ts
@@ -897,6 +898,11 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   action takes the uid bound to it, so a press cannot name a group. A refused cursor is reported, never retried from the first page.
   `nextCursor` is the only thing that says more exists, and `total` is the label at the foot of the
   list, where Load more is, said once rather than above a list the reader has scrolled past.
+- **A cursor is opaque, and the one place a refusal is worded is `api/page-failure`.** Nothing of
+  ours reads inside one, so the backend may reshape it freely, and `pageFailureMessage` is told what
+  was being paged rather than holding a line per list: both trails say activity and the history says
+  rounds. **A reshaped cursor retires every one outstanding**, which is the one way a refusal is not
+  our own bug, and the reader is told to reload either way.
 - **The trail's filter is the URL, and `?ref=` is never read without `?type=`.** The endpoint refuses
   that pair with a 400 carrying no code, so `auditFilter` drops both or neither, and the cursor
   carries the filter so page two cannot resume in another feed. **The feed is keyed on the filter**,
@@ -1235,7 +1241,14 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   action it asks with carries the task bound to it. The list is drawn inside `TaskView`'s own body,
   which is the box that scrolls, and a task nobody has recorded draws nothing at all. **It is
   keyed on the count**, so a round recorded just now remounts it: the pages are state, and a
-  revalidated page would otherwise never reach them.
+  revalidated page would otherwise never reach them. A refused cursor says to reload, in its own
+  notice, exactly as a trail's does.
+- **The newest round is the history's first row, which is not quite what an undo asks of the
+  backend.** Both order by when a round was recorded, but the endpoint's own latest breaks a tie on
+  insertion order where the page breaks it on the uid, and no row id is published for us to agree
+  with. Two rounds of one task recorded in the same microsecond could therefore draw the press on
+  the other one, which `undoRefusalMessage` already phrases: only the miss sweeper writes rounds in
+  a batch, and it calls the clock afresh per row.
 - **One round is `?round=`, and the one thing to do with it is take it back.** A round is a fact
   rather than a thing to change, so it lives in the URL where the editor does not: each row is a
   link, the panel survives a reload, and the way back to the task's facts is a link wearing the

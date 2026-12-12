@@ -12,10 +12,10 @@ import {
   searchTasks,
 } from "@/app/(app)/app/groups/[uid]/overview/activity/page.helpers";
 import { GENERIC_FAILURE } from "@/lib/api/errors";
+import { pageFailureMessage } from "@/lib/api/page-failure/page-failure";
 import { getGroupActivity } from "@/lib/audit/audit";
 import type { AuditPageResult, EntityChoice } from "@/lib/audit/audit.types";
 import { auditFilterQuery } from "@/lib/audit/filter/filter";
-import { pageFailureMessage } from "@/lib/audit/paging/paging";
 import { readTimeZone } from "@/lib/time/zone/zone-cookie";
 import { parseAuditPage } from "@/lib/validation/forms/audit-page.schema/audit-page.schema";
 import { parseTaskSearch } from "@/lib/validation/forms/task-search.schema/task-search.schema";
@@ -80,7 +80,7 @@ export async function loadActivityPageAction(
 
     return { ok: true, page, names: roster.names };
   } catch (error) {
-    return { ok: false, message: pageFailureMessage(error) };
+    return { ok: false, message: pageFailureMessage(error, "activity") };
   }
 }
 

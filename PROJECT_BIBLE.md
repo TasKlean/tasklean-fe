@@ -1219,6 +1219,28 @@ line to change.
 nothing of ours reads inside it, so the keyset moving from the numeric id to the uid and the created
 date is a backend change with no frontend counterpart.
 
+**That prediction held, and the one place it did not was wording.** The backend moved the keyset to
+`(timestamp, uid)` and marked the new shape `v2`, which retires every cursor outstanding. No type,
+parameter or response field moved, nothing needed migrating, and the cap held: a `v2` cursor of a
+microsecond timestamp and a UUID is 88 characters, and the worst case `UID_MAX_LENGTH` permits is
+126 against a cap of 128. What the change did expose is that only the two trails worded a refusal,
+where the task history fell through to the generic failure line, so `pageFailureMessage` moved to
+`api/page-failure` and takes the noun of whatever was being paged. **The margin on the cap is two
+characters**, which is thin enough to be worth knowing and was left alone: it is a bound on a hidden
+field rather than a claim about the format, and a longer uid or a timestamp carrying nanoseconds
+would cross it.
+
+**The newest round is read from the page, and the backend does not pick it the same way.** The
+history orders `(dateCompleted, uid)` and the FE calls its first row the newest, where the undo
+endpoint's own latest breaks that tie on insertion order, deliberately, so that a sweep writing off
+several rounds at once takes back the last one written rather than an arbitrary one. We cannot agree
+with it: the row id is exactly what this change stopped publishing. So two rounds of one task
+sharing a `dateCompleted` to the microsecond can put the undo press on the wrong row, which answers
+`TASK_COMPLETION_NOT_LATEST` and is already phrased. Left as it is rather than asking the backend
+for the verdict: only `TaskMissSweeper` writes rounds in a batch, it calls the clock afresh for each
+one with a row insert and an audit write in between, and the press fails safely rather than undoing
+the wrong round.
+
 ### What the devices screen offers, and what it refuses to
 
 Five operations exist on the backend and all five are worth exposing: rename a device, end one
@@ -2221,10 +2243,13 @@ filter the recipient is not on, and a reload would re-send one the backend may r
 is the only thing that says more exists; `total` is a label.
 
 **A refused cursor is reported, not retried from the first page.** The backend's decoder refuses an
-unparseable cursor precisely so a client cannot loop over page one, and the cursor is plain base64 of
-a timestamp and a row id, so one we handed back unchanged can only fail through a bug of ours. A
-silent restart would re-show rows already read and lose the reader's place to hide it, so they are
-told to reload instead.
+unparseable cursor precisely so a client cannot loop over page one, and the cursor is base64 of a
+format marker, a timestamp and the row's uid, so one we handed back unchanged normally fails only
+through a bug of ours. **The exception is the marker**, which the backend bumps when it reshapes the
+keyset and which retires every cursor then outstanding, so a reader part-way down a list when that
+deploys is refused through nobody's fault. A silent restart would re-show rows already read and lose
+the reader's place to hide it, so they are told to reload either way, by `api/page-failure`, which
+is told what was being paged rather than keeping a line per list.
 
 **A ref is read with its type or not at all.** `entityRef` without `entityType` is a 400 carrying no
 code, so `auditFilter` returns both or neither and an unknown type drops the ref with it. The cursor
