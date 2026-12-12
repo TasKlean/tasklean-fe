@@ -7,10 +7,10 @@
 "use server";
 
 import { GENERIC_FAILURE } from "@/lib/api/errors";
+import { pageFailureMessage } from "@/lib/api/page-failure/page-failure";
 import { getAccountActivity } from "@/lib/audit/audit";
 import type { AuditPageResult } from "@/lib/audit/audit.types";
 import { auditFilterQuery } from "@/lib/audit/filter/filter";
-import { pageFailureMessage } from "@/lib/audit/paging/paging";
 import { readTimeZone } from "@/lib/time/zone/zone-cookie";
 import { parseAccountPage } from "@/lib/validation/forms/account-page.schema/account-page.schema";
 
@@ -50,6 +50,6 @@ export async function loadAccountPageAction(fields: unknown): Promise<AuditPageR
     // a ref a screen would have to look up.
     return { ok: true, page, names: {} };
   } catch (error) {
-    return { ok: false, message: pageFailureMessage(error) };
+    return { ok: false, message: pageFailureMessage(error, "activity") };
   }
 }

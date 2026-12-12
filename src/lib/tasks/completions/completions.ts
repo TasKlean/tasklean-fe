@@ -60,6 +60,8 @@ export async function skipRound(
  *
  * @param uid The task's own uid.
  * @param cursor What the last page handed back, or nothing for the first.
+ * @throws SessionExpiredError when the session is gone, ApiError otherwise,
+ * including 400 carrying `PAGE_CURSOR_INVALID` for a cursor we did not issue.
  */
 export async function getTaskHistory(uid: string, cursor?: string): Promise<RoundPage> {
   const page = await serverApi<TaskHistoryPageResponse>(

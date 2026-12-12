@@ -13,6 +13,7 @@
 
 import { revalidatePath } from "next/cache";
 import { actionFailureMessage } from "@/lib/api/action-failure/action-failure";
+import { pageFailureMessage } from "@/lib/api/page-failure/page-failure";
 import { labelNameTakenMessage } from "@/lib/labels/refusals/refusals";
 import { createTag } from "@/lib/labels/tags/tags";
 import {
@@ -394,7 +395,7 @@ export async function loadRoundPageAction(
   try {
     return { ok: true, page: await getTaskHistory(parsed.values.taskUid, parsed.values.cursor) };
   } catch (error) {
-    return { ok: false, message: actionFailureMessage(error) };
+    return { ok: false, message: pageFailureMessage(error, "rounds") };
   }
 }
 
