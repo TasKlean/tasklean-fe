@@ -11,6 +11,9 @@ import { ZoneProbe } from "@/components/common/zone-probe/zone-probe";
 import { getSession } from "@/lib/auth/session/session";
 import { getMyGroups } from "@/lib/groups/groups";
 import type { MyGroup } from "@/lib/groups/groups.types";
+import { getMySummary } from "@/lib/notifications/notifications";
+import type { NotificationSummary } from "@/lib/notifications/notifications.types";
+import { readTimeZone } from "@/lib/time/zone/zone-cookie";
 
 /**
  * Reads the caller's groups for the switcher, best effort.
@@ -26,12 +29,31 @@ async function groupsForSwitcher(): Promise<MyGroup[]> {
   }
 }
 
+/**
+ * Reads the bell's count, best effort.
+ *
+ * @returns The summary, or an empty one: the badge is chrome, so a failed read
+ * costs the count rather than costing the page the reader asked for.
+ */
+async function summaryForBell(): Promise<NotificationSummary> {
+  try {
+    return await getMySummary();
+  } catch {
+    return { unread: 0, newestAt: null };
+  }
+}
+
 /** Renders the signed-in chrome around a page. */
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const session = await getSession();
   // Started rather than awaited: a layout that awaits blocks its own children,
   // so this would hold every page's reads behind it. The header suspends on it.
   const groups = session ? groupsForSwitcher() : Promise.resolve<MyGroup[]>([]);
+  const summary = session
+    ? summaryForBell()
+    : Promise.resolve<NotificationSummary>({ unread: 0, newestAt: null });
+  // A cookie read rather than a request, so it costs the render nothing.
+  const timeZone = await readTimeZone();
 
   return (
     // A grid, not a flex column: under a flex column a page that centres itself
@@ -43,6 +65,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         photoUid={session?.photoUid ?? null}
         photoUrl={session?.photoUrl ?? null}
         groups={groups}
+        summary={summary}
+        timeZone={timeZone}
       />
       <main>{children}</main>
 

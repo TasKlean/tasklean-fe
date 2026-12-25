@@ -1,0 +1,53 @@
+/**
+ * The paint the bell and its panel share. Written here rather than inline so
+ * the trigger, the badge and the panel's own rows cannot drift apart.
+ */
+
+// The same 44px circle the account menu's trigger is, so the two sit level.
+export const TRIGGER =
+  "hover:bg-muted focus-visible:ring-ring relative flex size-11 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none";
+
+// Over the bell's own top right corner. `pointer-events-none` so the count can
+// never swallow the press it sits on.
+export const BADGE =
+  "bg-destructive text-destructive-foreground text-label-sm-strong pointer-events-none absolute top-0.5 right-0.5 flex min-w-5 items-center justify-center rounded-full px-1 leading-5";
+
+// Never wider than the screen it hangs off: a fixed 22rem runs off a 360px
+// phone. The same ceiling the board's own filter panel wears, gutter included,
+// so a 1rem edge is left on both sides rather than only the one it hangs from.
+export const PANEL =
+  "bg-card border-border/60 shadow-level-3 absolute top-full right-0 z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-xl border";
+
+// Only the rows scroll, so the heading and the filter stay put above them.
+export const SCROLLER = "scrollbar-slim max-h-[min(28rem,60svh)] overflow-y-auto";
+
+// Quiet by design: both are chrome beside the list rather than the point of it.
+// 32px, under the app's 44px floor as the board's pager is: a full-height press
+// beside the heading would read as a second bar over a list of three rows.
+export const QUIET_PRESS =
+  "text-label-sm text-muted-foreground hover:text-foreground focus-visible:ring-ring px-space-sm flex h-8 items-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60";
+
+// 32px, under the app's 44px floor as the board's pager is: it picks what the
+// list is read over rather than doing anything to it.
+export const SEGMENT =
+  "text-label-sm focus-visible:ring-ring h-8 rounded-full px-space-sm transition-colors focus-visible:ring-2 focus-visible:outline-none";
+
+export const SEGMENT_ON = "bg-secondary text-secondary-foreground";
+export const SEGMENT_OFF = "text-muted-foreground hover:text-foreground";
+
+export const ROW = "px-space-md py-space-sm gap-space-sm border-border/60 flex border-t";
+
+// A whole row is the press, so the ring goes on the row and the link is
+// stretched over it, exactly as a task row does it.
+export const ROW_LINK =
+  "focus-visible:outline-none after:absolute after:inset-0 after:content-['']";
+
+export const ROW_PRESSABLE =
+  "hover:bg-muted/60 has-[a:focus-visible]:ring-ring relative transition-colors has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-inset";
+
+// The dot that says a row has not been read. Decorative: the row's own label
+// says it in words, and marking one read is the press itself.
+export const UNREAD_DOT = "bg-primary mt-1.5 size-2 shrink-0 rounded-full";
+
+// Keeps the column a read row's dot would have taken, so nothing shifts.
+export const READ_DOT = "mt-1.5 size-2 shrink-0";

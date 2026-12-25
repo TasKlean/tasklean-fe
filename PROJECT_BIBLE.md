@@ -1471,10 +1471,16 @@ and the saved preference is what it will read.
 ### Notification channels are saved long before anything is sent
 
 `GET /api/notification-settings` and `PUT /api/notification-settings/batch` store, per user, which
-of four events reach them in the app and by email. **Nothing delivers them yet**: no mail goes out,
-no in-app row is written, and there is no push channel in the contract even though the device table
-holds push tokens. The switches stay, so until delivery ships they record a preference and nothing
-more.
+of four events reach them in the app and by email.
+
+**This whole screen is now against a contract the backend has replaced**, and it is the one thing in
+the notifications work still on the old shape: delivery exists, a Go service sends the mail and the
+push, `/batch` is gone, the four event names are 41, the `inApp` channel never was one, and the
+settings body now carries three levels and quiet hours. The screen is rewritten with its replacement
+rather than patched, so what follows describes what is on screen today and not what the API answers.
+
+The reasoning below about a draft saved in one press is the half that carries over: the new screen
+is a bigger matrix of the same shape, and the same argument applies with more force.
 
 **The page edits a draft and saves it in one press.** Every switch is a real checkbox holding its
 own state, Save posts one list of type names per channel, and the action writes only the types that
@@ -1535,6 +1541,142 @@ building while **nothing reads the settings and nothing writes a notification**.
 the cheap eighty percent is one mute-this-group flag on the membership, which needs no new table and
 no inheritance to explain. Until then the group's card is a disabled control pointing at the
 account's page.
+
+### The bell reads what the settings screens cannot reach
+
+In-app is not a channel. `NotificationChannel` is `{EMAIL, PUSH}`, and `NotificationDispatcher`
+writes the in-app row **before** any channel is considered, with a comment saying so. So every
+notification lands in the bell whatever a reader turns off, and the only thing that quiets anything
+is a group mute, which is checked before the account document and carries no channel, so it
+silences both at once and still writes the row.
+
+That has a consequence worth stating plainly: **a reader can turn everything off on both screens and
+the badge will still count.** It is the right behaviour, the bell being the record rather than a
+delivery, but it is the first thing somebody will call a bug.
+
+**All 16 account notices appear there too**, which is the dispatcher's own choice: "Written for an
+account notice too: somebody who deleted the email still finds it here."
+
+#### The press is what reads, not the render
+
+The header reads the badge and nothing else, which is two aggregates, and the first page of twenty
+rows is read by the press that opens the panel. The alternative was reading a page per document, so
+that every signed-in render paid for rows nobody had asked to see. The measured finding about
+staging performance was an eight-call fan-out in the render path, and this would have made it nine.
+
+It also fell out of React's own rules. The compiler refuses `setState` in an effect body, so a panel
+that fetched on mount could not be written the obvious way; `ActivityFeed` already takes its first
+page as a prop for the same reason, and this follows it. The panel now has **no effects at all**.
+
+**Re-read on every open and nothing on the way out.** A panel reopened ten minutes later showing
+what was true when it was shut is worse than a moment's wait, and a press that closes it hitting the
+endpoint spends a shared limit for nothing.
+
+#### Polling, not pushing, and only where somebody is looking
+
+Nothing pushes the count. `GET /summary` is capped at 30 a minute and the cap is the account's, not
+the tab's, so a reader with six tabs open shares it. One read a minute per **visible** tab is well
+inside that, and a badge at most a minute stale is not something anybody notices. A hidden tab does
+nothing and one catch-up read fires on the way back, since every tick that fired while it was hidden
+returned early.
+
+Thirty seconds was considered and dropped: it doubles the traffic for a delay nobody can feel, and
+it is exactly the kind of thing that looks free locally and shows up on free-tier CPU.
+
+**The backend dropped server-side presence**, so the poll is now about the badge alone. It still
+stamps `last_used` on a two-minute throttle, which the devices screen reads and nothing else. When
+push arrives, the suppression is the service worker's: show unless a visible client is positively
+confirmed, failing **open**, because a redundant buzz is an annoyance and a swallowed one is
+invisible to everybody including us.
+
+#### The count is the bell's, and the rows are a page of a list
+
+This was a bug before it was a rule. The panel reported the unread count by counting the unread rows
+it had loaded, so a reader with fifty unread and twenty on screen watched the badge drop to nineteen
+when they read one. The rows are a window on the list and can never answer for the whole of it:
+marking one read takes **one off whatever the badge holds**, which is why `onUnread` is a setter
+rather than a plain callback, and a refused write gives the one back.
+
+What is authoritative is the page itself. Every page carries the caller's whole `unread`, computed
+fresh and ignoring the filter, so a page read is what corrects the badge and no second call is ever
+needed for it.
+
+#### A row goes to the thing, not to the switch that silences it
+
+`settingsUrl` rides on every notification and is an absolute URL built from the backend's own
+`app.base-url`. We ignore it. Somebody reading "Dan assigned you Bins" wants Bins; the settings
+screen is where you go when you are tired of hearing about it, which is a different intent and
+already one press away inside the panel.
+
+So `links/` derives the destination: a task opens in the board's own panel as `?task=`, anything
+else with a group opens that group, and an account notice goes to the screen it is about, which is
+four destinations for nine of the sixteen.
+
+**Some rows lead nowhere, and those are not links.** `GROUP_DELETED` and `MEMBER_REMOVED` carry a
+group whose name is still on the row and whose path is now a 403 bounce, which the backend marks
+with `leavesGroupUnreachable` and we read. The notices about an account that had no session yet
+(welcome, verification, a reset link) have no screen behind them either. Those rows render as prose
+and Mark all read is how they are cleared, which is a small gap accepted rather than solved: a
+per-row dismiss would have meant a second control in a 320px panel.
+
+#### The sentences are ours, and they mirror the push templates
+
+The Go service renders push titles and bodies from `en.toml`, `de.toml` and `sl.toml`. In-app
+arrives as `event` plus a snapshot `context` instead, so the sentence is built here, and it is built
+from the same wording and the same structure: a buzz on a phone and a row in the bell should not
+read like two different products.
+
+**English only this round.** The service has three locales and we store the reader's, but the app
+itself is hardcoded English everywhere else, and translating the notification rows alone would have
+put a German sentence inside an English panel on an English settings screen. i18n is its own piece
+of work covering the whole app.
+
+**No pills.** The trail paints a value as a pill and a name in bold, and a pill mid-sentence in a
+320px panel reads as chrome. A name is bold, full stop, and nothing in the sentence is a link: the
+whole row is already one press, so an inner control would be a link nested in a link.
+
+**A missing name stands in, and the stand-in is not bold.** `declaredContextIsPresent` drops a
+notification whose declared context is missing, but `ContextField` checks the uid side only, so
+`taskName`, `actorName` and `groupName` can each be absent with their uid present. The slots read
+"somebody", "a task" and "a group" as our own copy rather than as data, and `compose` capitalises
+the first letter so a sentence opening on a stand-in still reads as one. **The group is the
+exception where it is the subject**: an unnamed one drops out of the sentence instead, "the group a
+group" being what substitution produced.
+
+#### Whether it is about you is the backend's answer
+
+This was the one thing the frontend could not work out. The bell spans every group, `aboutMe`'s
+underlying `targetMemberUid` is a **membership** uid, and the session holds a user uid, so telling
+"Dan assigned you Bins" from "Dan assigned Bins to Alice" would have meant a roster read per group
+per panel. The backend now resolves it when the row is written, which is the only moment both uids
+are to hand, and stores it as `about_recipient`.
+
+One boolean is enough, and that is not luck. A sentence has three person slots: the stake holders
+are never named, the target is what `aboutMe` answers, and **the actor can never be the reader**.
+`RecipientResolver` ends by dropping the actor from their own event unless it declares
+`includeActor`, which is true for `TASK_RELEASED` alone, and that event's wording names no actor. So
+no sentence ever needs "you" in the actor slot.
+
+That also makes three of the service's own `_you` templates unreachable: `member_joined_you` and
+`member_left_you` both put the same person in the actor and target slots, and `task_released_you`
+goes to the active admins, which the person whose tasks came loose has just stopped being. They are
+written here anyway, because `aboutMe` is the backend's answer and a recipient rule it changed would
+otherwise misname the reader.
+
+#### The panel is a disclosure, and its presses are quiet
+
+`role="dialog"` was the first draft and was wrong: with no focus trap it announces a dialog the
+reader's focus never enters. The panel holds links, so Tab already moves correctly, and it now
+follows `AccountMenu` exactly, down to `aria-haspopup` and `aria-controls`.
+
+Its four presses are 32px, under the app's 44px floor as the board's pager and the claim chip are.
+Mark all read, Load more and the two filter segments are chrome beside the list rather than the
+point of it, and at full height they read as a second bar over a list that may hold three rows. The
+bell itself is the usual 44.
+
+**The panel is clamped to the screen.** `w-[min(22rem,calc(100vw-2rem))]`, which is the board's own
+filter panel's ceiling and gutter: anchored `right-0` to a bell near the right edge, a tighter
+gutter put its left edge flush against a 360px screen.
 
 ### A form action resets the DOM, and a controlled value does not come back
 
@@ -4233,8 +4375,10 @@ workaround **before** the feature depending on it gets built.
    completion each carry a `photoUid` our own image route reads. The first signs against the
    **group**, so a picture can be attached while the task is still being created; the second
    signs against the **task**.
-4. **Notifications are read-only.** `GET` and `PATCH /{id}/read` exist but no create endpoint, so
-   "ping a member about a task", an MVP feature, has no API.
+4. ~~**Notifications are read-only.**~~ **Closed.** A Go service behind RabbitMQ sends the mail and
+   the push, `GET /api/notifications` and `/summary` read the in-app rows, `PATCH /{uid}/read` and
+   `POST /read-all` mark them, and `POST /api/tasks/{uid}/nudge` is the ping a member, rate limited
+   to one an hour per task. The id in that path is a uid now.
 5. ~~**No server-side task filtering.**~~ **Closed.** `GET /api/tasks` takes the search, every
    axis the board offers and the page, and refuses a value it does not know rather than falling
    back, so nothing on the board is narrowed, sorted or paged in the browser.
@@ -4417,7 +4561,7 @@ gap_ is still open does not get started; the gap gets raised with the backend in
 | 6     | ~~**Members and roles**~~  | Folded into phase 4: the roster, invite, role change, remove and the last-admin handling ship with the groups work. | It was only separate because a member's display name could not be resolved; the membership now carries its user. |
 | 7     | **Categories and tags** ✅ done | `/app/groups/[uid]/labels`: both lists on one screen, with the presses gated per control rather than per section. | Taken **before** phase 5, not after: the backend shipped labels and tasks together, and the task form cannot offer a category or a tag that nothing manages. |
 | 8     | **Calendar view**          | Tasks over `nextDueDate`. | A second view on data phase 5 already fetches: cheap once tasks exist, pointless before. |
-| 9     | **Notifications**          | Inbox, unread badge, mark read. | Pinging a member is _blocked on API gap 4_. |
+| 9     | **Notifications** ← _in progress_ | The bell beside the avatar: the unread badge, a page of 20 at a time, marking one read or all of them. Both settings screens and the nudge are what remain. | Taken during phase 5, the backend having shipped delivery, a Go sender and a settings contract of three levels. The bell reads what no setting can silence, in-app being no channel. |
 | 10    | **PWA**                    | Manifest, icons, service worker, install prompt, offline shell. | Deliberately late: a capability layered onto a working app, and an offline shell for screens that do not exist yet is wasted work. |
 | 11    | **Push notifications**     | Device registration and the permission flow. The device list landed in phase 3. | Needs the PWA service worker from phase 10. |
 | 12    | **Photos** ✅ done | Task photos and completion photo proof. | Unblocked when `UploadPurpose` grew `TASK_PHOTO` and `COMPLETION_PHOTO`, so it shipped inside phase 5 with the form and the round that carry them. |
@@ -4468,11 +4612,6 @@ Unanswered on purpose. Each gets decided when the work reaches it.
   carries. Our line is phrased, so an account's trail cannot say how somebody signed in. The fix is
   the backend's: either an action per method or a field on the entry. The same holds for `REGISTER`,
   which is written for a password sign-up and a Google one alike.
-- **A uid for a notification**: the last resource addressed by a numeric id, so `PATCH
-  /{id}/read` carries a database key and every read still takes `?userId=`. **Not an exception,
-  just not done yet**: a category, a tag, a device and a completion were the same until they were
-  given a uid, and this one is due the same. Nothing of ours calls those endpoints yet, so the cost
-  of waiting is zero.
 - **Error tracking**: nothing exists, so a production bug is invisible. Worth doing early for one
   reason: the backend mints a `requestId` and echoes it as `X-Request-Id`, so forwarding it into error
   reports links a frontend error to the backend log line. Nearly free now, hard to retrofit.

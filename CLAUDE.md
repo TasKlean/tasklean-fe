@@ -64,6 +64,11 @@ Account, the first group: first, middle and last name plus an uploaded avatar, s
 save reseals the session, so the header's greeting and avatar follow it. The email address is not
 editable anywhere. Deactivation is a group of its own at the end.
 
+**The bell beside the avatar is built, and nothing else of notifications is.** It reads the unread
+count, opens a panel of 20 at a time behind a Load more press, marks one read or all of them, and
+narrows to the unread. **Both settings screens are still the old contract**: the account's four-row
+matrix and the group's stub, neither of which the backend answers any more.
+
 **Two-factor is complete for the one provider the backend has**: a gated sign-in, the methods list,
 enrolling, turning it off and reissuing recovery codes. Every `/api/account/2fa` endpoint has a
 caller.
@@ -176,8 +181,10 @@ src/
                        the session and redirects to the bucket, so no byte
                        passes through us. Every avatar, and the second address
                        a task picture tries
-    (app)/             the signed-in shell: layout.tsx, actions/ (logout, and
-                       the theme check the probe calls after each paint)
+    (app)/             the signed-in shell: layout.tsx, actions/ (logout, the
+                       theme check the probe calls after each paint, and the
+                       bell's four: the badge, a page, and marking one read or
+                       all of them)
       app/             everything behind the session
         page.tsx       every group the caller is in, split admin / joined
         groups/        new/ and join/ (page.tsx + actions/ each), and [uid]/:
@@ -277,9 +284,15 @@ src/
                        (+ preset-list, custom-range))
     app/               signed-in components, one directory per screen
       chrome/          app-header (+ header-bar, header-groups: the switcher and
-                       the trail, which suspend on the one read they share),
+                       the trail, which suspend on the one read they share,
+                       and header-bell, which suspends on its own),
                        group-breadcrumb (+ crumb-pill),
-                       group-switcher (+ open-group-uid), add-task-button
+                       group-switcher (+ open-group-uid), add-task-button,
+                       notification-bell/ (notification-bell: the badge, the
+                       disclosure and the poll; notification-panel: the pages,
+                       the filter and the two presses; notification-row;
+                       notification-line, the one place a name is set apart;
+                       and .styles)
       groups/          group-card, group-section, group-filters (+ group-search,
                        show-menu, sort-menu, no-matches), add-group,
                        add-group-bar, no-groups, create-group-form,
@@ -434,8 +447,15 @@ src/
                        trail's pickers ask by), refusals/ (the two codeless
                        409s), status/ (which of them a list answers with),
                        palette/ (the colours a label may wear, as data)
-    notifications/     settings.ts (GET, and a batch PUT answering with the
-                       whole matrix), settings.types.ts
+    notifications/     notifications.ts (the list, the badge, and marking one
+                       read or all of them), notifications.types.ts,
+                       catalog/ (the 41 events, and which of them a reader may
+                       configure), labels/ (the line one notification reads as,
+                       and the slots it is built from),
+                       links/ (where pressing one goes),
+                       settings.ts (GET, and a batch PUT answering with the
+                       whole matrix) and settings.types.ts, both of which the
+                       backend no longer answers
     preferences/       preferences.ts (/api/user-settings), theme-cookie.ts,
                        theme-attribute.ts and theme-paint.ts (both client-safe:
                        the value `<html>` carries, and writing it from the
@@ -477,8 +497,8 @@ src/
                        me.types.ts), name/ (display name and initials)
     validation/        rules.ts (field-level Zod pieces), parse.ts, forms/ (one
                        <form>.schema.ts each, plus upload-request, audit-page,
-                       account-page, round-page, undo-round and task-search,
-                       which no form posts),
+                       account-page, round-page, undo-round, notification-page
+                       and task-search, which no form posts),
                        password/ (policy.ts, strength.ts), code-length.ts,
                        shown/ (which complaint a field shows)
   test/                msw.ts, server-only-stub.ts, password-policy-vectors.json
@@ -526,11 +546,14 @@ imports `server-only`**: `config/env`, `api/client`, `api/server`, `api/action-f
 `labels/categories`, `labels/tags`, `stats/stats.ts`, `tasks/tasks`, `tasks/view`,
 `uploads/uploads.ts`,
 `qr/qr-code` (not for a secret: it keeps the encoder out of the browser bundle),
-`notifications/settings`, `preferences/preferences.ts`, `preferences/theme-cookie`.
+`notifications/notifications.ts`, `notifications/settings`, `preferences/preferences.ts`,
+`preferences/theme-cookie`.
 
 It must **not** be imported by anything a client component imports: all of `validation/`,
 `qr/qr-code.types.ts`, `preferences/preferences.types.ts`, `preferences/theme-attribute`,
-`notifications/settings.types.ts`, the four group modules a row in the browser reads
+`notifications/settings.types.ts`, the four notification modules the bell reads in the browser
+(`notifications/notifications.types.ts`, `notifications/catalog`, `notifications/labels`,
+`notifications/links`), the four group modules a row in the browser reads
 (`groups/groups.types.ts`, which `rules.ts` imports for the role enum, `groups/role`,
 `groups/unavailable`, `groups/last-admin`), the six audit modules a feed in the browser reads
 (`audit/audit.types.ts`, `audit/entity`, `audit/labels`, `audit/changes`, `audit/tokens`,
@@ -1778,6 +1801,83 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   Both panels hang off the `flex-1` pill, not the control that opened them, and **the two controls
   share one `useDisclosure`** so pressing one while the other is open switches panels.
 
+### The bell
+
+- **In-app is not a channel, so nothing silences the bell.** `NotificationChannel` is email and push
+  alone, and the backend writes the row before any channel is consulted, so every notification
+  reaches the bell whatever both settings screens say. Only a group mute quiets anything, and the
+  row is still written.
+- **All 16 account notices appear in the bell too**, deliberately, so somebody who deleted the email
+  still finds it. They are eligible for email only, never push, which is checked before the
+  configurability shortcut.
+- **The bell sits left of the avatar at every width.** The group pill gives up the 44px, being
+  flexible and already truncating its name, where moving the bell into the phone's bottom bar would
+  have left `/app`, `/app/account` and every settings screen with no bell at all.
+- **The press is what reads the first page.** The header costs one aggregate read per document
+  rather than a page of rows, and `HeaderBell` suspends on that read behind a circle of the bell's
+  own size so the avatar beside it does not move. **Nothing fetches on mount**: React's own rules
+  refuse setState in an effect body, and a trail takes its first page as a prop for the same reason.
+- **Re-read on every open, and nothing at all on the way out.** A panel reopened ten minutes later
+  must not show what was true when it was shut, and a press that closes it would otherwise spend the
+  endpoint's limit for nothing.
+- **The badge is polled every 60 seconds, and only while the tab is visible.** Nothing pushes a
+  count yet, `GET /summary` is capped at 30 a minute and the cap is shared with every other tab of
+  the account, so a hidden tab does nothing and one catch-up read fires when it comes back. **The
+  listener is a named function**, `removeEventListener` matching on the reference: two inline arrows
+  are two different listeners and the first is never taken off.
+- **The badge belongs to the bell, and the panel takes one off it rather than recounting.** The rows
+  on screen are a page of the list, so counting the unread among them puts a reader with fifty
+  unread and twenty loaded down to nineteen. `onUnread` is a setter for that reason, and a refused
+  write gives the one back.
+- **A page is authoritative about the count and nothing else is.** Every page carries the caller's
+  whole `unread`, so the panel reports it upward and the badge stays honest without a second call.
+- **The pages live in the panel's own memory, and no action revalidates.** A re-render would throw
+  away what the reader has scrolled to, exactly as a trail's would. A refused cursor is reported
+  through `pageFailureMessage`, which says rounds for a history and notifications here.
+- **A press goes to the thing, never to the settings screen.** The backend's `settingsUrl` is
+  absolute and points at where to turn a notification off, which is rarely where somebody who read
+  "you were assigned Bins" wants to go, so `links/` derives the path from the event and the context
+  instead: a task opens in the board's own panel, everything else opens the group, and an account
+  notice goes to the screen it is about.
+- **A row with nowhere to send the reader is not a link.** `GROUP_DELETED` and `MEMBER_REMOVED` name
+  a group whose name is still on the row and whose path is now a 403 bounce, and the notices about
+  an account that had no session yet lead nowhere at all. Mark all read is how those are cleared.
+- **The line is ours, keyed on the event, and mirrors the notification service's own push
+  templates.** Wording and structure alike, so a buzz on a phone and a row in the bell say the same
+  thing. An event the catalog has grown since we wrote copy for it is worded from its own constant
+  through `humanise` rather than drawn as a blank row.
+- **A name is bold and nothing else.** No pills and no links inside the sentence: the whole row is
+  already one press, so a control in the middle of it would be a link nested in a link. `label-sm`
+  carries 600 already, so nothing beside it says `font-semibold`.
+- **A name the backend did not send stands in, and a stand-in is never bold.** The declared-context
+  guarantee covers the uid side only, so `taskName`, `actorName` and `groupName` can all be absent
+  with their uid present: the slots read "somebody", "a task" and "a group", drawn as our own copy,
+  and the first letter of a line is capitalised so a sentence opening on one still reads as one.
+  **The group is the exception where it is the subject**: an unnamed one drops out of the sentence
+  rather than standing in, "the group a group" being the alternative.
+- **Whether a notification is about the reader is the backend's answer, not ours.** `aboutMe` is
+  resolved and stored when the row is written, which is the only moment both uids are to hand: the
+  bell spans every group, `targetMemberUid` is a membership uid and the session holds a user uid, so
+  nothing here could work it out. 14 of the 25 group events read differently because of it.
+- **A notification's actor is never the reader.** `RecipientResolver` drops the actor from their own
+  event unless it declares `includeActor`, true for `TASK_RELEASED` alone, whose wording names no
+  actor. So no sentence needs "you" in the actor slot, and three of the service's own `_you`
+  templates are unreachable: a join, a leaving and a release.
+- **The panel is a disclosure, not a dialog.** It holds links, so Tab already moves correctly and
+  `role="dialog"` with no focus trap would announce a dialog the reader's focus never entered. It
+  follows `AccountMenu` exactly: `aria-haspopup`, `aria-controls`, and a plain `<div>` for the panel.
+- **It hangs off the right edge and is clamped to the screen.** `w-[min(22rem,calc(100vw-2rem))]`,
+  the same ceiling and gutter the board's filter panel wears, so a 1rem edge is left on both sides
+  rather than only the one it hangs from: a fixed 22rem runs off a 360px phone.
+- **The panel's own presses are 32px**, under the app's 44px floor as the board's pager is: Mark all
+  read, Load more and the two filter segments are chrome beside the list rather than the point of
+  it, and at full height they read as a second bar over a list of three rows. The bell itself stays
+  44.
+- **The unread dot is decoration and the word beside it is what is read out.** An `sr-only` "Unread."
+  leads the row, so the state is heard rather than seen only.
+- **A row measures how long ago against one instant taken when the panel opened**, so the rows of
+  one page agree. The zone comes down from the layout as a prop, as every zone-aware call takes it.
+
 ### Images and uploads
 
 - **No byte of an uploaded image passes through us, by either of two routes.** The read that answers
@@ -2161,9 +2261,9 @@ backend bugs. Reasoning in [the bible](PROJECT_BIBLE.md).
   or no recovery codes is a value that is not the type we require, not a failure the backend
   reported. `Error` is kept for configuration that is wrong before any request is made.
 - **`uid` vs `id` is not interchangeable.** `User`, `Group`, `Task`, `GroupMember`, `Category`,
-  `Tag`, a task completion and a device are all addressed by string `uid`. **A notification is the
-  last one still addressed by a numeric `id`, and that is a backlog item rather than an
-  exception**: it is due the same treatment the rest have had. Payloads are flat, so foreign keys
+  `Tag`, a task completion, a device and a notification are all addressed by string `uid`. **The
+  numeric `id` is gone from every endpoint we call**, a notification having been the last one
+  carrying it. Payloads are flat, so foreign keys
   are ids, never nested objects, except that a membership carries its `user` nested.
 - **A uid is opaque, whatever it looks like.** Every one issued is a UUID and the columns hold 100
   or 500 characters, so nothing of ours parses one, sorts by one or derives anything from one, and
@@ -2224,7 +2324,9 @@ backend bugs. Reasoning in [the bible](PROJECT_BIBLE.md).
   `400`, not an empty list. **The group and membership routes are the exception**, carrying their
   scope in the path, as do a group's categories, tags and share
   (`GET /api/groups/{uid}/categories`, `/tags`, `/task-stats`), though tasks and audit logs still
-  take `?groupId=`. **A write to a label carries no
+  take `?groupId=`. **The notification routes name nobody at all**: the caller comes off the token,
+  so naming somebody else's notification is a 404 rather than a 403, which is the same answer a uid
+  that never existed gets. **A write to a label carries no
   group at all**: it addresses one by its own uid, and a create names the group in the body.
 - **No pagination exists, and only some lists filter, sort and search.** `GET /api/groups/mine`
   takes `q`, a repeatable `role` and a `sort`, the board takes the whole filter, and a group's tags

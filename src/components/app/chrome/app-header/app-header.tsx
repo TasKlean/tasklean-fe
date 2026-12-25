@@ -13,11 +13,13 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AddTaskButton } from "@/components/app/chrome/add-task-button/add-task-button";
 import { HeaderBar } from "@/components/app/chrome/app-header/header-bar";
+import { HeaderBell } from "@/components/app/chrome/app-header/header-bell";
 import { HeaderGroups } from "@/components/app/chrome/app-header/header-groups";
 import { AccountMenu } from "@/components/common/account-menu/account-menu";
 import { BrandMark } from "@/components/common/brand-mark";
 import { Greeting } from "@/components/common/greeting";
 import type { MyGroup } from "@/lib/groups/groups.types";
+import type { NotificationSummary } from "@/lib/notifications/notifications.types";
 
 type AppHeaderProps = {
   name: string | null;
@@ -25,10 +27,19 @@ type AppHeaderProps = {
   photoUrl: string | null;
   // Still in flight, so the chrome paints before it lands.
   groups: Promise<MyGroup[]>;
+  summary: Promise<NotificationSummary>;
+  timeZone: string;
 };
 
 /** Renders the signed-in header. */
-export function AppHeader({ name, photoUid, photoUrl, groups }: Readonly<AppHeaderProps>) {
+export function AppHeader({
+  name,
+  photoUid,
+  photoUrl,
+  groups,
+  summary,
+  timeZone,
+}: Readonly<AppHeaderProps>) {
   return (
     // The height is here rather than on the row inside, border included, so
     // `--spacing-header` is the header's whole outer height: with the border
@@ -59,6 +70,12 @@ export function AppHeader({ name, photoUid, photoUrl, groups }: Readonly<AppHead
             name={name}
             className="text-label-lg text-muted-foreground px-space-sm hidden whitespace-nowrap sm:block"
           />
+
+          {/* A circle of the bell's own size stands in while the count is
+              out, so the avatar beside it does not move when it lands. */}
+          <Suspense fallback={<div className="size-11 shrink-0" />}>
+            <HeaderBell summary={summary} timeZone={timeZone} />
+          </Suspense>
 
           <AccountMenu name={name} photoUid={photoUid} photoUrl={photoUrl} />
         </div>
