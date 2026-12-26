@@ -33,7 +33,7 @@ const TICKED = "bg-primary border-primary text-primary-foreground";
 const EMPTY = "border-border";
 
 // The row carries the focus ring, since the input it belongs to is `sr-only`.
-const ROW_BOX = `${ROW} has-[:focus-visible]:ring-ring/40 cursor-pointer has-[:focus-visible]:ring-2 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60`;
+const ROW_BOX = `${ROW} has-[:focus-visible]:ring-ring/40 has-[:focus-visible]:ring-2 has-[:disabled]:opacity-60`;
 
 /** Renders the show pill and the boxes behind it. */
 export function ShowMenu({ show, onToggle }: Readonly<ShowMenuProps>) {

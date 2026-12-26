@@ -204,7 +204,7 @@ export function PasswordForm({
 
         {twoFactorEnabled ? (
           <div className="gap-space-sm flex flex-col">
-            <p className="text-body-sm text-muted-foreground">
+            <p className="text-body-md text-muted-foreground">
               Your account has two-factor on, so this needs a current code.
             </p>
 

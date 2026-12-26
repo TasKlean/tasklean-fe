@@ -54,7 +54,7 @@ export function NotificationRow({
       {unread ? <span className="sr-only">Unread.</span> : null}
 
       <div className="min-w-0 flex-1">
-        <p className="text-body-sm text-muted-foreground">
+        <p className="text-body-md text-muted-foreground">
           {href ? (
             <Link
               href={href}

@@ -11,10 +11,12 @@
 "use client";
 
 import { Bell } from "lucide-react";
+import type { CSSProperties } from "react";
 import { useEffect, useId, useState } from "react";
 import { notificationPageAction, notificationSummaryAction } from "@/app/(app)/actions/actions";
 import {
   BADGE,
+  CARET,
   PANEL,
   TRIGGER,
 } from "@/components/app/chrome/notification-bell/notification-bell.styles";
@@ -22,6 +24,9 @@ import { NotificationPanel } from "@/components/app/chrome/notification-bell/not
 import { FormNotice } from "@/components/common/form-notice";
 import { useDisclosure } from "@/hooks/use-disclosure/use-disclosure";
 import type { NotificationPage } from "@/lib/notifications/notifications.types";
+
+// React's own CSSProperties has no room for a custom property.
+type PanelStyle = CSSProperties & { "--panel-top": string };
 
 type NotificationBellProps = {
   // What the server drew the badge with, so the first paint is already right.
@@ -41,6 +46,7 @@ export function NotificationBell({ initialUnread, timeZone }: Readonly<Notificat
   const [unread, setUnread] = useState(initialUnread);
   const [page, setPage] = useState<NotificationPage | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [panelTop, setPanelTop] = useState<number | null>(null);
   const { open, toggle, root, trigger } = useDisclosure();
   const panelId = useId();
 
@@ -75,6 +81,14 @@ export function NotificationBell({ initialUnread, timeZone }: Readonly<Notificat
   /** Opens or closes, reading the first page on the way in. */
   async function press() {
     const opening = !open;
+
+    if (opening) {
+      // Below `sm` the panel is positioned against the viewport rather than
+      // the bell, so it needs the wrapper's own bottom to hang from.
+      const bottom = root.current?.getBoundingClientRect().bottom;
+      if (bottom !== undefined) setPanelTop(bottom);
+    }
+
     toggle();
     if (!opening) return;
 
@@ -115,23 +129,33 @@ export function NotificationBell({ initialUnread, timeZone }: Readonly<Notificat
       </button>
 
       {open ? (
-        <div id={panelId} className={PANEL}>
-          {failure ? (
-            <div className="p-space-md">
-              <FormNotice tone="error">{failure}</FormNotice>
-            </div>
-          ) : null}
+        <>
+          <div
+            id={panelId}
+            className={PANEL}
+            style={
+              panelTop === null ? undefined : ({ "--panel-top": `${panelTop}px` } as PanelStyle)
+            }
+          >
+            {failure ? (
+              <div className="p-space-md">
+                <FormNotice tone="error">{failure}</FormNotice>
+              </div>
+            ) : null}
 
-          {page ? (
-            <NotificationPanel first={page} timeZone={timeZone} onUnread={setUnread} />
-          ) : (
-            !failure && (
-              <p className="text-body-sm text-muted-foreground px-space-md py-space-lg text-center">
-                Loading
-              </p>
-            )
-          )}
-        </div>
+            {page ? (
+              <NotificationPanel first={page} timeZone={timeZone} onUnread={setUnread} />
+            ) : (
+              !failure && (
+                <p className="text-body-md text-muted-foreground px-space-md py-space-lg text-center">
+                  Loading
+                </p>
+              )
+            )}
+          </div>
+
+          <span className={CARET} aria-hidden />
+        </>
       ) : null}
     </div>
   );

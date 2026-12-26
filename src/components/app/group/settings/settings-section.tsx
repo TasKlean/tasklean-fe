@@ -15,6 +15,12 @@ type SettingsSectionProps = {
   // Red where the section's own control ends something, which is the only
   // difference between deleting a group and the rest.
   tone?: "default" | "destructive";
+  // For a section whose own children are already a card: a second one around
+  // them insets every row and reads as a box inside a box.
+  bare?: boolean;
+  // A control on the heading's own row, for a section long enough that its
+  // save would otherwise be a scroll away.
+  aside?: ReactNode;
   children: ReactNode;
 };
 
@@ -30,6 +36,8 @@ export function SettingsSection({
   title,
   info,
   tone = "default",
+  bare = false,
+  aside = null,
   children,
 }: Readonly<SettingsSectionProps>) {
   return (
@@ -42,9 +50,11 @@ export function SettingsSection({
         </h2>
 
         <InfoTip label={title} text={info} place="right" />
+
+        {aside}
       </div>
 
-      <div className={`${CARD} ${TONES[tone]}`}>{children}</div>
+      {bare ? children : <div className={`${CARD} ${TONES[tone]}`}>{children}</div>}
     </section>
   );
 }

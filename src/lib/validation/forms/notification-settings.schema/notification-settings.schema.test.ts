@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { parseNotificationSettings } from "@/lib/validation/forms/notification-settings.schema/notification-settings.schema";
+
+const BASE = {
+  event: ["TASK_ASSIGNED"],
+  email: [],
+  push: ["TASK_ASSIGNED"],
+  quietHoursStart: "",
+  quietHoursEnd: "",
+};
+
+describe("parseNotificationSettings", () => {
+  it("takes the three lists a group of checkboxes submits", () => {
+    const parsed = parseNotificationSettings(BASE);
+
+    expect(parsed.ok && parsed.values.push).toEqual(["TASK_ASSIGNED"]);
+  });
+
+  it("reads an unset quiet hour as nothing, which is what the form posts", () => {
+    const parsed = parseNotificationSettings(BASE);
+
+    expect(parsed.ok && parsed.values.quietHoursStart).toBeUndefined();
+  });
+
+  it("carries a quiet hour through without reading its format", () => {
+    const parsed = parseNotificationSettings({ ...BASE, quietHoursStart: "22:00:00" });
+
+    expect(parsed.ok && parsed.values.quietHoursStart).toBe("22:00:00");
+  });
+
+  it("takes an event the catalog has grown since this was written", () => {
+    const parsed = parseNotificationSettings({ ...BASE, event: ["TASK_SOMETHING_NEW"] });
+
+    expect(parsed.ok).toBe(true);
+  });
+
+  it("refuses a name that is not one of the backend's constants", () => {
+    const parsed = parseNotificationSettings({ ...BASE, event: ["drop table"] });
+
+    expect(parsed.ok).toBe(false);
+  });
+
+  it("parses with no intent, which is what the browser submits on its own", () => {
+    const parsed = parseNotificationSettings(BASE);
+
+    expect(parsed.ok && parsed.values.intent).toBeUndefined();
+  });
+
+  it("takes the reset press", () => {
+    const parsed = parseNotificationSettings({ ...BASE, intent: "reset" });
+
+    expect(parsed.ok && parsed.values.intent).toBe("reset");
+  });
+});

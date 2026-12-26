@@ -14,7 +14,6 @@ import {
 import { CODE_LENGTH } from "@/lib/validation/code-length";
 import { LOCALES, THEMES } from "@/lib/preferences/preferences.types";
 import { GROUP_ROLES } from "@/lib/groups/groups.types";
-import { NOTIFICATION_TYPES } from "@/lib/notifications/settings/settings.types";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, UPLOAD_PURPOSES } from "@/lib/uploads/uploads.types";
 import { AUDIT_FILTER_TYPES } from "@/lib/audit/filter/filter.types";
 import { RECURRENCE_TYPES, TASK_PRIORITY_VALUES } from "@/lib/tasks/tasks/tasks.types";
@@ -475,10 +474,31 @@ export const themeRule = z.enum(THEMES, { error: "Pick a theme." });
 /** One of the languages the app supports. */
 export const localeRule = z.enum(LOCALES, { error: "Pick a language." });
 
-/** One of the notification types the settings page lists. */
-export const notificationTypeRule = z.enum(NOTIFICATION_TYPES, {
-  error: "Pick a notification type.",
-});
+/**
+ * One of the events a settings screen drew. Shaped rather than enumerated: the
+ * rows come from the backend's own catalog, so one it has grown since this was
+ * written must still save rather than be refused here.
+ */
+export const notificationEventRule = z
+  .string({ error: "Pick a notification." })
+  .check(
+    z.trim(),
+    z.regex(/^[A-Z][A-Z\d]*(?:_[A-Z\d]+)*$/, "Pick a notification."),
+    z.maxLength(64, "Pick a notification."),
+  );
+
+/**
+ * One end of the quiet hours, carried across a save untouched. Nothing of ours
+ * reads or builds one, so it is bounded rather than parsed: the endpoint owns
+ * the format, and a check of ours refusing a legitimate one would clear what
+ * is stored, a save having to send both halves back.
+ */
+export const quietHourRule = z.optional(
+  z.pipe(
+    z.string().check(z.trim(), z.maxLength(32)),
+    z.transform((value) => value || undefined),
+  ),
+);
 
 /** One of the things an upload can be for, which is what decides who may make it. */
 export const uploadPurposeRule = z.enum(UPLOAD_PURPOSES, {
@@ -493,14 +513,19 @@ export const imageTypeRule = z.enum(IMAGE_TYPES, {
 /**
  * A page cursor, which a caller only ever echoes back from a previous page.
  *
- * Blank becomes absent, so a press with nothing to continue from asks for the
- * first page rather than sending an empty parameter.
+ * Blank, absent and null all mean the first page, so a press with nothing to
+ * continue from sends no parameter. `null` because that is the shape a page
+ * hands back: `nextCursor` is `string | null`, and a list reading its first
+ * page echoes that value rather than translating it.
  */
-export const cursorRule = z.optional(
-  z.pipe(
-    z.string().check(z.trim(), z.maxLength(CURSOR_MAX_LENGTH, "That page cannot be loaded.")),
-    z.transform((value) => value || undefined),
+export const cursorRule = z.pipe(
+  z.nullish(
+    z.pipe(
+      z.string().check(z.trim(), z.maxLength(CURSOR_MAX_LENGTH, "That page cannot be loaded.")),
+      z.transform((value) => value || undefined),
+    ),
   ),
+  z.transform((value) => value ?? undefined),
 );
 
 /** One of the kinds of thing a group's trail can be narrowed to. */

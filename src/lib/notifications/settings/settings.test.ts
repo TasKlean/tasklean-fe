@@ -31,147 +31,145 @@ beforeAll(() => {
   process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID = "test-client-id";
 });
 
-const SAVED = [
-  { type: "TASK_ASSIGNED", inApp: true, email: false },
-  { type: "TASK_COMPLETED", inApp: false, email: false },
-  { type: "TASK_REMINDER", inApp: false, email: true },
-  { type: "MEMBER_JOINED", inApp: true, email: true },
-];
+const ANSWER = {
+  quietHoursStart: "22:00:00",
+  quietHoursEnd: "07:00:00",
+  emailCadence: "IMMEDIATE",
+  pushCadence: "IMMEDIATE",
+  channels: {},
+  entities: [
+    { entity: "TASK", email: null, push: null },
+    { entity: "GROUP_MEMBER", email: false, push: null },
+  ],
+  events: [
+    { event: "TASK_ASSIGNED", entity: "TASK", email: false, push: true },
+    { event: "MEMBER_JOINED", entity: "GROUP_MEMBER", email: true, push: false },
+  ],
+};
 
-function answer(data: unknown, status = 200) {
-  return http.get(PATH, () =>
-    HttpResponse.json({ success: status === 200, message: null, data }, { status }),
-  );
+function answers(body: unknown) {
+  server.use(http.get(PATH, () => HttpResponse.json({ success: true, data: body })));
 }
 
 describe("getNotificationSettings", () => {
-  it("keys every entry the backend reported by its type", async () => {
-    server.use(
-      answer([
-        { type: "TASK_ASSIGNED", inApp: true, email: false },
-        { type: "TASK_COMPLETED", inApp: false, email: false },
-        { type: "TASK_REMINDER", inApp: false, email: true },
-        { type: "MEMBER_JOINED", inApp: true, email: true },
-      ]),
-    );
-
-    await expect(getNotificationSettings()).resolves.toEqual({
-      TASK_ASSIGNED: { inApp: true, email: false },
-      TASK_COMPLETED: { inApp: false, email: false },
-      TASK_REMINDER: { inApp: false, email: true },
-      MEMBER_JOINED: { inApp: true, email: true },
-    });
-  });
-
-  it("answers for every type we offer, whatever the list held", async () => {
-    server.use(answer([{ type: "TASK_REMINDER", inApp: false, email: false }]));
-
-    await expect(getNotificationSettings()).resolves.toEqual({
-      TASK_ASSIGNED: { inApp: true, email: true },
-      TASK_COMPLETED: { inApp: true, email: true },
-      TASK_REMINDER: { inApp: false, email: false },
-      MEMBER_JOINED: { inApp: true, email: true },
-    });
-  });
-
-  it("ignores a type it does not offer", async () => {
-    server.use(answer([{ type: "GROUP_DELETED", inApp: false, email: false }]));
+  it("reads every resolved row with the section it belongs to", async () => {
+    answers(ANSWER);
 
     const settings = await getNotificationSettings();
 
-    expect(Object.keys(settings)).toEqual([
-      "TASK_ASSIGNED",
-      "TASK_COMPLETED",
-      "TASK_REMINDER",
-      "MEMBER_JOINED",
+    expect(settings.events).toEqual([
+      { event: "TASK_ASSIGNED", entity: "TASK", email: false, push: true },
+      { event: "MEMBER_JOINED", entity: "GROUP_MEMBER", email: true, push: false },
     ]);
   });
 
-  it("falls back to the defaults when the payload is not a list", async () => {
-    server.use(answer(null));
+  it("keeps the quiet hours, which a save has to send back", async () => {
+    answers(ANSWER);
 
-    await expect(getNotificationSettings()).resolves.toEqual({
-      TASK_ASSIGNED: { inApp: true, email: true },
-      TASK_COMPLETED: { inApp: true, email: true },
-      TASK_REMINDER: { inApp: true, email: true },
-      MEMBER_JOINED: { inApp: true, email: true },
+    expect((await getNotificationSettings()).quietHours).toEqual({
+      start: "22:00:00",
+      end: "07:00:00",
     });
   });
 
-  it("ends the session on a 401", async () => {
-    server.use(answer(null, 401));
+  it("reads absent quiet hours as neither, rather than undefined", async () => {
+    answers({ ...ANSWER, quietHoursStart: null, quietHoursEnd: null });
+
+    expect((await getNotificationSettings()).quietHours).toEqual({ start: null, end: null });
+  });
+
+  it("drops a row naming no event or no section", async () => {
+    answers({
+      ...ANSWER,
+      events: [
+        { event: "TASK_ASSIGNED", entity: "TASK", email: false, push: true },
+        { entity: "TASK", email: true, push: true },
+        { event: "TASK_DELETED", email: true, push: true },
+      ],
+    });
+
+    expect((await getNotificationSettings()).events).toHaveLength(1);
+  });
+
+  it("reads a missing flag as off rather than on", async () => {
+    answers({ ...ANSWER, events: [{ event: "TASK_ASSIGNED", entity: "TASK" }] });
+
+    expect((await getNotificationSettings()).events[0]).toEqual({
+      event: "TASK_ASSIGNED",
+      entity: "TASK",
+      email: false,
+      push: false,
+    });
+  });
+
+  it("answers with an empty screen when the response carries nothing", async () => {
+    answers({});
+
+    expect(await getNotificationSettings()).toEqual({
+      events: [],
+      quietHours: { start: null, end: null },
+    });
+  });
+
+  it("throws SessionExpiredError on a 401", async () => {
+    server.use(
+      http.get(PATH, () =>
+        HttpResponse.json({ success: false, message: "Unauthorized" }, { status: 401 }),
+      ),
+    );
 
     await expect(getNotificationSettings()).rejects.toBeInstanceOf(SessionExpiredError);
   });
 });
 
 describe("saveNotificationSettings", () => {
-  it("puts one batch, carrying only the entries it was given", async () => {
-    const seen: { method?: string; body?: unknown } = {};
+  it("PUTs the body it is given, untouched", async () => {
+    let seen: unknown = null;
     server.use(
-      http.put(`${PATH}/batch`, async ({ request }) => {
-        seen.method = request.method;
-        seen.body = await request.json();
-        return HttpResponse.json({ success: true, message: null, data: SAVED });
+      http.put(PATH, async ({ request }) => {
+        seen = await request.json();
+        return HttpResponse.json({ success: true, data: ANSWER });
       }),
     );
 
-    await saveNotificationSettings([{ type: "TASK_REMINDER", inApp: false, email: true }]);
+    const body = {
+      events: [{ event: "TASK_ASSIGNED", email: true, push: false }],
+      quietHoursStart: "22:00:00",
+      quietHoursEnd: "07:00:00",
+    };
+    await saveNotificationSettings(body);
 
-    expect(seen.method).toBe("PUT");
-    expect(seen.body).toEqual({
-      settings: [{ type: "TASK_REMINDER", inApp: false, email: true }],
+    expect(seen).toEqual(body);
+  });
+
+  it("answers with what the backend resolved, not with what was sent", async () => {
+    server.use(http.put(PATH, () => HttpResponse.json({ success: true, data: ANSWER })));
+
+    const saved = await saveNotificationSettings({
+      events: [{ event: "TASK_ASSIGNED", email: true, push: true }],
+      quietHoursStart: null,
+      quietHoursEnd: null,
+    });
+
+    expect(saved.events[0]).toEqual({
+      event: "TASK_ASSIGNED",
+      entity: "TASK",
+      email: false,
+      push: true,
     });
   });
 
-  it("answers with the whole matrix the backend read back, not with what it sent", async () => {
+  it("sends an empty list as itself, which is how a reset is stored", async () => {
+    let seen: { events?: unknown } = {};
     server.use(
-      http.put(`${PATH}/batch`, () =>
-        HttpResponse.json({ success: true, message: null, data: SAVED }),
-      ),
+      http.put(PATH, async ({ request }) => {
+        seen = (await request.json()) as { events?: unknown };
+        return HttpResponse.json({ success: true, data: ANSWER });
+      }),
     );
 
-    await expect(
-      saveNotificationSettings([{ type: "TASK_REMINDER", inApp: true, email: true }]),
-    ).resolves.toEqual({
-      TASK_ASSIGNED: { inApp: true, email: false },
-      TASK_COMPLETED: { inApp: false, email: false },
-      TASK_REMINDER: { inApp: false, email: true },
-      MEMBER_JOINED: { inApp: true, email: true },
-    });
-  });
+    await saveNotificationSettings({ events: [], quietHoursStart: null, quietHoursEnd: null });
 
-  it("reports a refused batch rather than guessing what was saved", async () => {
-    server.use(
-      http.put(`${PATH}/batch`, () =>
-        HttpResponse.json(
-          {
-            success: false,
-            message: "typesDistinct: Each notification type may appear only once in a batch",
-            data: null,
-          },
-          { status: 400 },
-        ),
-      ),
-    );
-
-    await expect(
-      saveNotificationSettings([
-        { type: "TASK_REMINDER", inApp: true, email: true },
-        { type: "TASK_REMINDER", inApp: false, email: false },
-      ]),
-    ).rejects.toThrow("Each notification type may appear only once in a batch");
-  });
-
-  it("ends the session on a 401", async () => {
-    server.use(
-      http.put(`${PATH}/batch`, () =>
-        HttpResponse.json({ success: false, message: null, data: null }, { status: 401 }),
-      ),
-    );
-
-    await expect(
-      saveNotificationSettings([{ type: "TASK_REMINDER", inApp: true, email: true }]),
-    ).rejects.toBeInstanceOf(SessionExpiredError);
+    expect(seen.events).toEqual([]);
   });
 });

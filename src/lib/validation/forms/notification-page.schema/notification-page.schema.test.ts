@@ -8,6 +8,12 @@ describe("parseNotificationPage", () => {
     expect(parsed.ok && parsed.values.cursor).toBeUndefined();
   });
 
+  it("reads a null cursor as the first page, which is what a panel opens on", () => {
+    const parsed = parseNotificationPage({ cursor: null, unreadOnly: false });
+
+    expect(parsed.ok && parsed.values.cursor).toBeUndefined();
+  });
+
   it("refuses a cursor longer than the backend's column", () => {
     expect(parseNotificationPage({ cursor: "c".repeat(129) }).ok).toBe(false);
   });

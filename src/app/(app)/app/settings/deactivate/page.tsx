@@ -59,7 +59,7 @@ export default async function DangerZonePage() {
               <TriangleAlert className="size-4 shrink-0" aria-hidden />
               Deactivate your account
             </h3>
-            <p className="text-body-sm text-muted-foreground">
+            <p className="text-body-md text-muted-foreground">
               You will be signed out everywhere and your account will stop working.
             </p>
           </div>

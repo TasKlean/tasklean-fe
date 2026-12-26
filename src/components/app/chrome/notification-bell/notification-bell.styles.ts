@@ -12,11 +12,24 @@ export const TRIGGER =
 export const BADGE =
   "bg-destructive text-destructive-foreground text-label-sm-strong pointer-events-none absolute top-0.5 right-0.5 flex min-w-5 items-center justify-center rounded-full px-1 leading-5";
 
-// Never wider than the screen it hangs off: a fixed 22rem runs off a 360px
-// phone. The same ceiling the board's own filter panel wears, gutter included,
-// so a 1rem edge is left on both sides rather than only the one it hangs from.
+// The bell is not at the screen's edge, the avatar sitting to its right, so a
+// panel hanging off it overflows the left: 32px at 360, 26 at 390, 2 at 414.
+// Below `sm` it spans the viewport instead, which is what centres it, and
+// `--panel-top` is the wrapper's own measured bottom, so the caret anchored in
+// that wrapper meets the panel's edge wherever the bell happens to sit.
+// From `sm` it is pulled 3rem past the bell, the avatar's 44px and the 4px
+// beside it, so its right edge lands on the header's own content edge and the
+// caret clears the 12px corner it was sitting on at `right-0`.
 export const PANEL =
-  "bg-card border-border/60 shadow-level-3 absolute top-full right-0 z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-xl border";
+  "bg-card border-border/60 shadow-level-3 fixed inset-x-margin top-[var(--panel-top,4rem)] z-50 mt-2 overflow-hidden rounded-xl border sm:absolute sm:inset-x-auto sm:-right-12 sm:top-full sm:w-[22rem]";
+
+// The notch joining the panel to the bell. A square turned 45 degrees, so its
+// top and left borders become the two edges a reader sees, centred on the
+// panel's own top edge: its fill then covers the border it is sitting on, which
+// is what makes the two read as one shape. Drawn after the panel, both at the
+// same level, so that covering actually happens.
+export const CARET =
+  "bg-card border-border/60 absolute top-full left-1/2 z-50 size-3 -translate-x-1/2 translate-y-[2px] rotate-45 border-t border-l";
 
 // Only the rows scroll, so the heading and the filter stay put above them.
 export const SCROLLER = "scrollbar-slim max-h-[min(28rem,60svh)] overflow-y-auto";

@@ -47,8 +47,9 @@ in both menus, and archiving confirms in place in the task's footer and in both 
   whoever has left in a block under them, and the titles the window earned. `?by=minutes|rounds` is what the rankings are read by,
   and it governs the podium as well as the list. One `task-stats` read, and one more for the trend
   on a week or a month.
-- `settings/{preferences,notifications}` are everybody's, disabled with the reason beside them.
-  `settings/{details,invite-code,delete}` are an admin's and redirect a member.
+- `settings/preferences` is everybody's and disabled with the reason beside it, and
+  `settings/notifications` is everybody's and **built**. `settings/{details,invite-code,delete}`
+  are an admin's and redirect a member.
 - `labels` is the household's categories and tags, two sections on one screen. Both lists are
   everybody's and the presses are gated one at a time: a category is wholly an admin's, where any
   member adds a tag and recolours one and only an admin renames or removes it. **Every entry in the
@@ -64,10 +65,13 @@ Account, the first group: first, middle and last name plus an uploaded avatar, s
 save reseals the session, so the header's greeting and avatar follow it. The email address is not
 editable anywhere. Deactivation is a group of its own at the end.
 
-**The bell beside the avatar is built, and nothing else of notifications is.** It reads the unread
-count, opens a panel of 20 at a time behind a Load more press, marks one read or all of them, and
-narrows to the unread. **Both settings screens are still the old contract**: the account's four-row
-matrix and the group's stub, neither of which the backend answers any more.
+**The bell and both settings screens are built; only the nudge press is not.** The bell reads the
+unread count, opens a panel of 20 at a time behind a Load more press, marks one read or all of
+them, and narrows to the unread. **The account's settings screen is the new contract**: the 25 configurable
+events in four collapsible sections, a switch per event per channel, a switch over each section and
+one over the lot, saved in a single press. **The group's is the same frame with one axis**: one
+switch per event meaning Notify rather than Mute, the two channel columns beside it read-only, and
+a switch over everything that silences the whole group.
 
 **Two-factor is complete for the one provider the backend has**: a gated sign-in, the methods list,
 enrolling, turning it off and reissuing recovery codes. Every `/api/account/2fa` endpoint has a
@@ -266,6 +270,8 @@ src/
                        category-icon (the icon set and what draws a stored name),
                        swatch (a dot in a label's own colour),
                        swatch-select (a circle that opens a grid of them),
+                       notification-switch (the tri-state box, worn by both
+                       notification screens),
                        signed-out-listener and signed-out-broadcast (the two
                        ends of the sign-out a tab tells the others about),
                        invite-code/ (invite-code-field, share-invite),
@@ -384,12 +390,22 @@ src/
                        three wear, and trend-chip, which way the rounds went),
                        podium (+ lone-leader), share-list
                        (+ share-row, former-block), title-cards, no-stats
-      group/settings/  settings-section, group-preferences, group-notifications,
+      group/settings/  settings-section (+ a bare mode, for a section whose
+                       children are already a card, and a slot for a control on
+                       its heading's row), group-preferences,
+                       group-notifications/ (group-notifications, the draft and
+                       its save, then mute-section, mute-row and resolved-mark,
+                       the tick, the dot or the dash, over one .styles and one
+                       .labels),
                        edit-group-form, invite-code (+ rotate-invite-code),
                        delete-group
       settings/        settings-nav, then one directory per page: appearance/,
                        language/ (locale-select, our dropdown not the
-                       platform's), notifications/, two-factor/, devices/,
+                       platform's), notifications/ (notifications-form/: the
+                       draft and its save, then channel-row (the headings and
+                       the pair over everything), entity-section, event-row and
+                       reset-settings, over one .styles and one .labels),
+                       two-factor/, devices/,
                        password/, connected-accounts/, deactivate/, profile/
     auth/              login-form, register-form, verify-email-form,
                        two-factor-form, google-sign-in, google-button, back-link,
@@ -453,9 +469,12 @@ src/
                        configure), labels/ (the line one notification reads as,
                        and the slots it is built from),
                        links/ (where pressing one goes),
-                       settings.ts (GET, and a batch PUT answering with the
-                       whole matrix) and settings.types.ts, both of which the
-                       backend no longer answers
+                       names/ (what a setting is called and when it arrives),
+                       settings/ (settings.ts, the account's GET and
+                       whole-document PUT; settings.types.ts; grid/, the draft
+                       that screen edits and the body a save is built from;
+                       member/ (+ .types, refusals/), a group's own two calls;
+                       and mutes/, the draft that screen edits)
     preferences/       preferences.ts (/api/user-settings), theme-cookie.ts,
                        theme-attribute.ts and theme-paint.ts (both client-safe:
                        the value `<html>` carries, and writing it from the
@@ -546,14 +565,17 @@ imports `server-only`**: `config/env`, `api/client`, `api/server`, `api/action-f
 `labels/categories`, `labels/tags`, `stats/stats.ts`, `tasks/tasks`, `tasks/view`,
 `uploads/uploads.ts`,
 `qr/qr-code` (not for a secret: it keeps the encoder out of the browser bundle),
-`notifications/notifications.ts`, `notifications/settings`, `preferences/preferences.ts`,
+`notifications/notifications.ts`, `notifications/settings/settings`,
+`notifications/settings/member/member`, `preferences/preferences.ts`,
 `preferences/theme-cookie`.
 
 It must **not** be imported by anything a client component imports: all of `validation/`,
 `qr/qr-code.types.ts`, `preferences/preferences.types.ts`, `preferences/theme-attribute`,
-`notifications/settings.types.ts`, the four notification modules the bell reads in the browser
+the seven notification modules the bell and the settings screen read in the browser
 (`notifications/notifications.types.ts`, `notifications/catalog`, `notifications/labels`,
-`notifications/links`), the four group modules a row in the browser reads
+`notifications/links`, `notifications/names`, `notifications/settings/settings.types`,
+`notifications/settings/grid`, `notifications/settings/member/member.types` and
+`notifications/settings/mutes`), the four group modules a row in the browser reads
 (`groups/groups.types.ts`, which `rules.ts` imports for the role enum, `groups/role`,
 `groups/unavailable`, `groups/last-admin`), the six audit modules a feed in the browser reads
 (`audit/audit.types.ts`, `audit/entity`, `audit/labels`, `audit/changes`, `audit/tokens`,
@@ -569,6 +591,9 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   genuinely dynamic value. Extract a component, not an `@apply` class.
 - **Every colour, radius and font is a token** in `globals.css`, named by role (`card`,
   `muted-foreground`, `destructive`) never by appearance. Never hard-code a hex or rem elsewhere.
+  **A name no token answers to compiles to nothing, silently**: `text-body-sm` was written on seven
+  screens before it existed and set no size at all, so each of them inherited whatever was around
+  it. Those seven are `body-md` now, and `body-sm` is a real step the scale grew afterwards.
   **[DESIGN.md](DESIGN.md) is the design authority**; `globals.css` implements it, with Tailwind's
   names rather than DESIGN.md's Material ones and a comment naming each value's origin. Typeface
   **Plus Jakarta Sans** via `next/font`.
@@ -578,9 +603,18 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   `swatch-*` tokens never flip (the picker shows a scheme rather than wearing it), nor do the four
   `google-*` brand colours, nor the two `scrim-*` ones, since a picture in the lightbox is read
   against a dark surround in either scheme.
+- **The scrollbar's gutter is always reserved**, through `scrollbar-gutter: stable` on `html` in
+  `globals.css`. A scrollbar that arrives with the content narrows every centred page by half its
+  width and every padded one by all of it: opening a section of the notification settings moved
+  every switch 15px. The cost is a reserved gutter on a page that never scrolls, which is a 7px
+  offset nobody can see against a shift everybody can. Measured at five widths, both ways.
 - **The hand cursor comes from one base rule in `globals.css`**, not a `cursor-pointer` per button,
   since Tailwind 4's Preflight dropped it. It excludes `:disabled`, so a dead control keeps
-  `disabled:cursor-not-allowed`.
+  `disabled:cursor-not-allowed`. **A tickbox is in that rule too**, through
+  `label:has(input[type=checkbox])` and the same for a radio, since the label is the control a
+  reader points at: five class lists carried their own copy and the notification switches had
+  none. A text field's label is untouched, only those two types matching, and a label holding a
+  disabled one answers `not-allowed` without being asked. Measured, six cases.
 - **A `<dialog>`'s `display` belongs to the browser, never to a class of ours.** Any `display`
   utility on the element beats `dialog:not([open]) { display: none }`, so a closed dialog goes on
   painting: `ImageLightbox` wore `flex` and put a full-screen scrim over every task with a photo.
@@ -779,8 +813,18 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 - **An info bubble sits above the field's own row, not against the icon**, which is why
   `InfoTip`'s wrapper is deliberately not `relative`: anchored to a 24px circle it ran off a 390px
   panel, and anchored to the row it hangs from the left edge and can never come out wider than the
-  field. Measured. **A row at the top of a scrolling box is the exception**, where `below` is the
-  only placement that is not clipped away.
+  field. Measured. **`over` and `under` are the exception, and they are earned**: they position the
+  wrapper and centre the bubble on the circle, which only fits where the circle is far enough from
+  both edges, so they come with a narrower cap. **How wide a bubble may be is a property of where
+  it hangs**, so `TIP_PLACE` carries the `max-w` rather than the bubble itself: 224 off a row, 160
+  off a circle. Two caps in one class list would resolve in the stylesheet instead. **A row at the top of a scrolling box is the exception**, where `below` is the
+  only placement that is not clipped away, and `below-end` where the (i) is at that row's
+  right-hand end: a 224px bubble hanging from a 56px column ran 24px past the card at 320.
+- **The caller supplies that row, and forgetting it puts the bubble off the page.** The wrapper is
+  not positioned, so the bubble resolves against the nearest positioned ancestor, and with none it
+  is the initial containing block: `top-full` then means below the whole viewport, which is a
+  bubble that reads as empty rather than as misplaced. The nearest one wins, so putting `relative`
+  on the cell rather than the row is the same bug by another route. Measured both ways.
 - **A live region with no name is an `<output>`**, which carries `role="status"` already, so the
   attribute is noise and `getByRole("status")` still finds it. `role="alert"` has no element of its
   own and stays an attribute.
@@ -850,7 +894,10 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   settings sections, the overview's three screens, both halves of Labels and the board's Sort and
   Filter each carry one, and a heading's bubble opens **beside the words** from `sm`, hanging off
   the (i) itself, where a field's hangs off its own row. Below `sm` it drops under the heading
-  instead: measured, a 224px bubble off the end of a heading runs out of a 360px screen. Labels
+  instead: measured, a 224px bubble off the end of a heading runs out of a 360px screen.
+  **A heading at the top of a scrolling pane takes `below` at every width**, which the account's
+  notification settings is: `right` is centred on the (i), so half the bubble sat above the pane's
+  own top edge and was clipped away. Measured. Labels
   keeps its note for a member, which is a permission
   rather than a description. **The trail's two pills say what they narrow on hover**, being named
   by a word each.
@@ -921,6 +968,15 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   action takes the uid bound to it, so a press cannot name a group. A refused cursor is reported, never retried from the first page.
   `nextCursor` is the only thing that says more exists, and `total` is the label at the foot of the
   list, where Load more is, said once rather than above a list the reader has scrolled past.
+- **A cursor is `string | null`, and the rule takes the null.** A page hands back `nextCursor:
+  string | null`, so a list reading its first page echoes that value rather than translating it:
+  `cursorRule` was `optional`, which takes `undefined` and refuses `null`, so every press that
+  opened the bell was refused by our own schema before a request was made. Blank, absent and null
+  all normalise to absent.
+- **Our own refusal and the backend's say the same sentence, which is how that one hid.** A paging
+  action phrases a failed parse exactly as `pageFailureMessage` phrases a refused cursor, because
+  both leave a reader with nothing to do but reload. The cost is that a bug of ours reads as the
+  backend's, so a cursor that will not load is checked at the schema before the endpoint.
 - **A cursor is opaque, and the one place a refusal is worded is `api/page-failure`.** Nothing of
   ours reads inside one, so the backend may reshape it freely, and `pageFailureMessage` is told what
   was being paged rather than holding a line per list: both trails say activity and the history says
@@ -1866,9 +1922,22 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 - **The panel is a disclosure, not a dialog.** It holds links, so Tab already moves correctly and
   `role="dialog"` with no focus trap would announce a dialog the reader's focus never entered. It
   follows `AccountMenu` exactly: `aria-haspopup`, `aria-controls`, and a plain `<div>` for the panel.
-- **It hangs off the right edge and is clamped to the screen.** `w-[min(22rem,calc(100vw-2rem))]`,
-  the same ceiling and gutter the board's filter panel wears, so a 1rem edge is left on both sides
-  rather than only the one it hangs from: a fixed 22rem runs off a 360px phone.
+- **The panel's right edge is the page's own gutter, never the bell's.** The bell is 64px in from
+  the edge, the avatar sitting to its right, so `right-0` hung the panel's left edge off screen
+  below `sm`, measured at -32px on a 320 and a 360, -26 on a 390 and -2 on a 414, and above `sm`
+  left the caret 22px from a corner rounded by 12, where it read as a tab outside the box. Below
+  `sm` it is `fixed inset-x-margin`, which spans the viewport and so centres it; from `sm` it is
+  `sm:-right-12`, the avatar's 44px and the 4px beside it, which lands it on the header's own
+  content edge. Both put the caret **70px in from that edge at every width**, which is what makes
+  the panel look the same whatever the screen.
+- **The caret is in the bell's own wrapper, never in the panel.** That is what puts it on the bell's
+  centre with no arithmetic at all, where a notch inside a panel aligned to the page would have to
+  be told where the bell is. It is a square turned 45 degrees, its top and left borders the two
+  edges a reader sees, drawn after the panel so its fill covers the border it sits on.
+- **The panel's top is the wrapper's own measured bottom**, handed over as `--panel-top`: a panel
+  positioned against the viewport and a caret positioned against the wrapper have to agree on one
+  edge. Measured in the press handler rather than an effect, and the caret's centre lands on the
+  panel's top edge at every width. Measured at eight widths, 360 to 1280, and looked at.
 - **The panel's own presses are 32px**, under the app's 44px floor as the board's pager is: Mark all
   read, Load more and the two filter segments are chrome beside the list rather than the point of
   it, and at full height they read as a second bar over a list of three rows. The bell itself stays
@@ -1877,6 +1946,206 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   leads the row, so the state is heard rather than seen only.
 - **A row measures how long ago against one instant taken when the panel opened**, so the rows of
   one page agree. The zone comes down from the layout as a prop, as every zone-aware call takes it.
+
+### The notification settings
+
+- **Both screens draw the same 25 rows, and neither holds a list of them.** The sections come from
+  the rows themselves through `entitiesOf`, in the backend's own catalog order, so a new event
+  appears on both and a section that stops carrying any stops being drawn. The account's own
+  `entities` field was the second way of saying that and is no longer read or narrowed.
+- **The screen is the 25 configurable events, and nothing of ours lists them.** `GET
+  /api/notification-settings` answers with every one, resolved, plus the sections they fall into,
+  both derived from the backend's own catalog: an event it grows appears on its own, worded by
+  `humanise` until `names/` has copy for it, and a section that stops carrying events stops being
+  drawn. The 16 account notices are not configurable and are not among them.
+- **The response mixes two kinds of answer, and only one of them is drawn.** `channels` and
+  `entities` report what is **saved**, nulls and all, where `events` reports what is **resolved**.
+  The screen draws the resolved pair, so the precedence (event, then entity, then channel, then the
+  catalog's default) stays entirely on the backend and is not written here.
+- **Every row is saved, not only the ones that moved.** The switches are two-state, so the draft is
+  the resolved grid and a save writes all 25 as event overrides, which resolves to exactly what the
+  screen showed. The cost is that the stored document is never sparse, so a default the backend
+  changes later will not reach anyone who has saved. The alternative was encoding "email off, push
+  on" here, which is backend knowledge that could drift silently.
+- **A switch standing for several is a bulk press, not an override.** The one over a section and
+  the one over the lot set every row under them, so nothing is written at those levels at all. That
+  is what keeps a parent from disagreeing with its children, which a real entity override would:
+  an event override beats it.
+- **A parent with children that disagree is mixed, and a press from there turns them on.**
+  `parentState` answers `true`, `false` or `"mixed"`, which is a real checkbox's `indeterminate`
+  rather than a look of our own, so it announces correctly. `SwitchTrack` grew a third position for
+  it, centred. `nextParent` is the one place the press is decided.
+- **Every row the screen drew is carried as its own hidden field.** A box that is off submits
+  nothing, so a row off in **both** columns is in neither list: without the field the body would
+  leave it out and the backend would fall back to the default and quietly turn its push back on.
+- **The quiet hours ride across untouched, and omitting them clears them.** The PUT rebuilds the
+  document from what arrives and sets both from the request, which also refuses one without the
+  other. Nothing of ours reads or builds one, so `quietHourRule` bounds the value and does not
+  parse it: a format check of ours refusing a legitimate one would wipe what is stored.
+- **Cadence cannot be built at all.** It is on the response and on no request field, and its enum
+  has one value.
+- **A switch is sized by whether it stands for others**, so the pair over everything and a
+  section's own are both 44px and a row's is 36. A third size was tried and dropped: three steps
+  down a card made a row's switch read as disabled rather than as smaller. The press around each
+  stays 44px either way, since the size is what it says rather than what it is pressed by.
+- **What the save is up to is drawn beside the switches, not above the card.** A notice there
+  appeared the moment a switch moved and pushed every row down with it, which is the one thing on
+  this screen a reader is looking at. The column headings leave the space empty, so it goes in it,
+  still a `FormNotice` and so still toned and announced: `info` while something is unsaved, and
+  `success` for what the last save did. **The error keeps its place above the card**, being the one
+  answer that should interrupt.
+- **The pair over everything carries a tally per column.** `20/25` is the one thing a switch
+  standing for 25 others cannot show, since mixed says only that they disagree. It is `aria-hidden`
+  decoration: the switch's own name already says what it is over. **It is written once and placed
+  twice**, beside the heading from `sm`, where the column is wide enough to hold it, and under the
+  switch below that, where it is not. A hidden copy is out of the accessible tree, and both are
+  decoration anyway. **Beside the heading it shares that word's own line box**: `leading-none`
+  there centred the figure on its glyphs rather than on the word, so it sat low. Measured: the two
+  centres are one value.
+- **The top of the card is one grid of two rows, with the notice spanning both.** As a row of its
+  own the notice was taller than the switch beside it, so the band grew by its height the moment a
+  switch moved, which is the shifting it was put there to stop. Measured: the band is 73px from
+  `sm` and 88 below it, **the same whether a notice is up or not**.
+- **A switch column is 3.5rem on a phone and 6rem from `sm`.** 3.5 is a 44px switch with room
+  either side, which is all a phone can spare; 6 puts 96px between the two switches rather than 56
+  and leaves the heading room for its tally. Measured at five widths.
+- **A section's row lights up edge to edge, and the name is the whole column.** The fill is on the
+  row through `has-[button:hover]:`, not on the press: a fill the width of the words alone sat in
+  the middle of a row with a gap either side. The switches beside it are labels rather than
+  buttons, which is what keeps them from lighting it. **An open section holds that fill**, through
+  `has-[[aria-expanded=true]]:`, so the rows under it read as belonging to it rather than as a list
+  starting nowhere.
+- **A column heading carries the (i)'s own height whether it holds one or not.** Without `min-h-6`
+  the heading over Push was 24px and the one over Email 16, so their switches sat on different
+  lines. Measured. **The push bubble is the tightest thing on the screen**, 6px clear of the card
+  below `sm`, where its (i) sits in a 56px column; it cannot get worse on its own, the note being
+  at the bubble's own cap already.
+- **One card holds the lot, and a rule rather than a gap parts its bands.** The column headings,
+  the pair that sets everything, and the four sections are rows of one table, so the eye follows a
+  column down the screen instead of crossing five borders. A row carries no padding of its own
+  either: its 44px switch is the floor, which is what keeps 25 of them scannable.
+- **Push leads, since it is the column every event starts on**, which `NOTIFICATION_CHANNELS` is the
+  one place that orders.
+- **The pair that sets everything has no name beside it.** The headings above say which column is
+  which and there is nothing else it could be over, so a word there was the only prose on a screen
+  of controls. The accessible name still spells it out.
+- **A section is a disclosure, and a collapsed one is hidden rather than unmounted.** A form posts a
+  field it cannot see, so tidying the screen must not clear it. The name is the whole press and the
+  switches sit beside it rather than inside it: in a `<summary>` they would toggle the section too.
+- **An event is indented under its section**, which is what says it is one of that section's own
+  rather than another band of the table.
+- **Only the name is the press, and the grid owns the side padding.** Putting it on each kind of row
+  instead left a section's own switches 16px right of the ones under it. Measured.
+- **A setting's name is a step under its section's, and that step is `body-sm`.** Both were
+  `body-md` at 14px, so only the indent said which was which. `label-md` was tried and is worse: 12px
+  at weight 500 with 0.02em tracking reads heavier than the 14px/600 heading above it, so the name
+  shrank and grew louder at once. `body-sm` is 13px at 400, a step down in both. Looked at, three
+  ways.
+- **Every event says when it arrives, behind an (i) beside its name.** `names/` holds the sentence,
+  since the name alone cannot say that a task's own people are whoever is assigned it, owns it or
+  created it. An event the catalog has grown draws no (i) rather than a wrong one. **The bubble is
+  centred on that (i)**, which a floor under the name is what pays for: against the shortest name
+  the circle sits 6px from the card's edge, where a 160px bubble cannot straddle it. With the floor
+  the tightest of all 27 is 29px clear. Measured, every name at five widths.
+- **A row's name wraps rather than truncating**, a setting nobody can read being worse than a row
+  that grows, and it carries `break-words` so one long word cannot push past the switches. Two
+  names wrap at 360 and nine at 320; none does from 390 up.
+- **The save is drawn twice from `lg`, in the heading's own row and under the card.** A screen of
+  25 rows is scrolled, so a change made at the top otherwise cost a trip to the bottom to keep it.
+  The heading is handed to the form as a prop so the two can share a row, which is also why the
+  page draws it itself when the read failed. The top one is a compact pill rather than
+  `SubmitButton`, which is full width and reads `useFormStatus`; this one is told what the action
+  is doing by the form that already holds it. Both are submits of the same form, so Enter still
+  saves, and both die together when there is nothing to save.
+- **Reset is how a reader gets back to the defaults**, and the only way once they have saved: it
+  sends an empty `events`, which the backend stores as nothing. Neutral rather than red, like
+  Archive, and **it sits under the card and above the save**, where a reader looks once they have
+  been down the list; above the heading it cost a whole row, 59px of it. **It is two plain presses
+  dispatching the action, not a form**: a form cannot nest in the grid's, and a submit that could
+  would be the first in the document, so Enter on a switch would reset rather than save. Revealing
+  its question already needed JavaScript, so a handler costs it nothing it had. It carries the
+  quiet hours like the save does, the PUT clearing what it is not sent.
+  **Its question closes when the action answers**, which it is told through the state it is handed
+  rather than by watching its own form: the press has done its work, and the notice above says
+  what came of it.
+- **Nothing on this screen quiets the bell**, which the heading's (i) says: in-app is not a channel
+  and the row is written before any of these is read. **Push is on by default and undeliverable
+  until a device allows it**, which the column's own (i) says.
+- Measured at 320, 360, 390, 768 and 1280: two switch columns throughout, 44px targets, nothing
+  scrolling sideways, every name on one line, the two column switches on one line, and every
+  bubble inside the pane at every width.
+
+### A group's notification settings
+
+- **It is the same frame with one axis.** A group stores silences and nothing else, so there is one
+  switch per row rather than two, and it reads **Notify**: on means this group may notify you,
+  which is the account screen's own polarity. A switch over everything silences the whole group,
+  and there is no reset press, since unmuting everything from that switch is what one would do.
+- **The two channel columns are read-only, and they follow a save rather than a switch.** The
+  response resolves `account AND NOT muted`, so for a row that arrived silenced the account's own
+  value is not in it: the backend resolves it away on purpose, so the screen needs one read rather
+  than two. The columns therefore say what arrives **now**, and a save puts them right, the PUT
+  answering with the new resolution. The (i) over them says so.
+- **A silence can only narrow.** The stored document is a list of names with no value that could
+  switch anything back on, so the rule is a property of the shape rather than something either
+  side enforces. The heading's (i) says both halves: it silences here only, and it cannot switch
+  on what the account has off.
+- **The endpoint takes the membership, not the group.** `PUT
+  /api/group-members/{memberUid}/settings` is `isSelfMember`, and the group read is the only call
+  that carries `myMemberUid`, so no roster read is needed. The uid is optional on our type, so a
+  response without one draws `LoadError` rather than a guessed call.
+- **A switch that is off posts nothing**, so every row rides as a hidden `event` field and the
+  silences are the rows the form drew less the `notify` boxes that came back. Without the hidden
+  fields a row silenced in the browser would simply be absent and the backend would leave it on.
+- **A 404 is the membership having ended**, not a group that is gone: the lookup is scoped to the
+  caller's own active rows, which `member/refusals` is the one place that reads.
+- **The heading hosts the save, through `SettingsSection`'s own slot.** The form renders that
+  section rather than the page, so the save is inside the form it submits; the section is told
+  `bare`, since the grid is already a card and a second one around it insets every row.
+- **The switch leads and the two marks follow, parted by a rule.** Notify is the only thing a
+  reader can press, so it sits beside the names where every other screen's control does, and the
+  rule is `border-l` on the first mark cell with `self-stretch`, so it runs each row's full height
+  and the rows join into one line rather than a column of dashes.
+- **A phone keeps all four columns, and the two mark headings sit at the band's foot.** Repeating
+  `Push` and `Email` on all 25 rows was the alternative and read as noise, so the words are said
+  once in the band: the heading cells span it and sit on the rule their own columns start from,
+  which on a phone is also the tally's line, the only one with room for them beside Notify.
+- **A mark's heading is a step quieter than Notify**, `text-label-sm` against `text-label-lg`, since
+  Notify is the heading of the one column a reader can press.
+- **Notify and its tally share a baseline, not a box.** They are two sizes on one line, so
+  `items-center` put the digits a visible step below the word they count for; `HEAD_WORDS` is the
+  one place that is written. Measured: the two centres come out 1px apart.
+- **Some is a half-filled disc, and lucide draws it as two outlines.** `Contrast` is a circle with
+  an inner half, both stroked, so `MARK_SOME` fills the inner path with `[&>path]:fill-current`: a
+  hollow half reads as another ring at 16px rather than as a quantity.
+- **A section row carries the pair too, and a dot is what says its events disagree.** `parentState`
+  answers over the rows it holds, so a shut section still says what is getting out. Three shapes, a
+  tick, a dot and a dash, rather than one in three strengths.
+- **Each column is sized for what it holds, and the two were measured wrong once.** Notify carries
+  a word, a tally and an (i), which came to 104px in a 96px column and ran into the rule beside it;
+  the marks carry an icon and a quiet word and had 35px of air to the card's edge. 4.5/2.25rem on a
+  phone and 7/3rem from `sm` leaves the heading 3px and 8px of slack and the last word 21px and
+  27px from that edge. Measured at five widths.
+- **The card is `max-w-2xl`, which the form carries rather than the section.** `SECTION_COLUMN` is
+  the app's own 1200px and a table of 25 rows four columns wide read as a field at that width. The
+  cap is on the `<form>`, so the heading and its save shrink with the card they sit over.
+- **There is no spacer before the switch.** The notice holds the first column across both rows, so
+  the switch is the next item placed and falls under the Notify heading on its own; a leftover
+  spacer pushed it into a third row and grew the band from 88 to 122 on a phone. Measured.
+- **`MARK_CELL` writes `display` itself rather than composing `CELL`.** `flex` beside `hidden` is
+  two utilities for one property, which Tailwind's output order settles and the class list has no
+  say in: it happened to work, `.hidden` being emitted after `.flex`.
+- **The way out to the account's own screen is under the card and above the save.** A silence here
+  can only narrow, so the channels themselves are set once for the account, and that is the one
+  thing this screen cannot do: `Change your account notification settings`, the last three words a
+  link, quiet and centred at `text-label-md`.
+- **A bubble hung off a 40px column takes `under-end`.** Centred, the Notify (i) ran past the card,
+  and hung from the row it sat 40px below the icon it belongs to. Right-hung off the column's own
+  cell and capped at 160 it is 30px clear. The two mark columns carry no (i) at all, the heading's
+  own note saying what they show.
+- Measured at 320, 360, 390, 768 and 1280: the band is 88 on a phone and 73 from `sm` whether a
+  notice is up or not, 44px targets, nothing scrolling sideways, no name cut, and every bubble
+  inside the page.
 
 ### Images and uploads
 

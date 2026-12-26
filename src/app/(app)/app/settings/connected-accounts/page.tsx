@@ -64,7 +64,7 @@ export default async function ConnectedAccountsPage() {
                 <GoogleMark />
                 Google
               </h3>
-              <p className="text-body-sm text-muted-foreground">
+              <p className="text-body-md text-muted-foreground">
                 {connectedAccounts.googleLinked === true
                   ? "You can sign in with Google on this account."
                   : "Link your Google account to sign in with one tap."}

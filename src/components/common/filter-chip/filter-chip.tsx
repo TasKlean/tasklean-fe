@@ -42,7 +42,7 @@ type FilterChipProps = {
 // `relative` is load-bearing: the input is `sr-only`, so absolute, and without
 // a containing block here it escapes a scrolling strip and widens the page.
 const PILL =
-  "text-label-md relative gap-1.5 px-space-sm py-1 has-[:focus-visible]:ring-ring flex min-h-9 shrink-0 cursor-pointer items-center rounded-full border whitespace-nowrap transition-colors select-none has-[:focus-visible]:ring-2";
+  "text-label-md relative gap-1.5 px-space-sm py-1 has-[:focus-visible]:ring-ring flex min-h-9 shrink-0 items-center rounded-full border whitespace-nowrap transition-colors select-none has-[:focus-visible]:ring-2";
 
 // A choice with nothing of its own to wear, where the brand fill is what says
 // which one is on.

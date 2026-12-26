@@ -29,7 +29,7 @@ const RING = "has-[input:focus-visible]:ring-ring has-[input:focus-visible]:ring
 /** Renders the photo-proof rule and its switch. */
 export function PhotoProofCard({ on, onToggle }: Readonly<PhotoProofCardProps>) {
   return (
-    <label htmlFor={SWITCH_ID} className={`${CARD} ${RING} cursor-pointer`}>
+    <label htmlFor={SWITCH_ID} className={`${CARD} ${RING}`}>
       <Camera className="text-muted-foreground size-5 shrink-0" aria-hidden />
 
       {/* The (i) follows the words, and the bubble hangs off this row rather

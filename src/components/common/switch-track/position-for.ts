@@ -10,9 +10,11 @@ const FROM_CHECKBOX =
  * Picks the track's position.
  *
  * @param on Undefined where there is no React state to follow, which leaves it
- * to the checkbox beside it.
+ * to the checkbox beside it. `"mixed"` for a switch standing for several that
+ * disagree, which sits between the two so it claims neither.
  */
-export function positionFor(on: boolean | undefined): string {
+export function positionFor(on: boolean | "mixed" | undefined): string {
   if (on === undefined) return FROM_CHECKBOX;
+  if (on === "mixed") return "bg-primary/40 justify-center";
   return on ? "bg-primary justify-end" : "bg-input justify-start";
 }

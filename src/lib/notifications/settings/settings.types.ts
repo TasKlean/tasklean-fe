@@ -1,117 +1,81 @@
 /**
- * The `/api/notification-settings` contract: the types the backend can notify
- * about, the channels each one has, and the defaults a never-saved type comes
- * back as. No `server-only` here, because the form and its schema read the
- * lists too.
+ * The `/api/notification-settings` contract. The response mixes two kinds of
+ * answer on purpose: `channels` and `entities` report what is *saved*, nulls
+ * and all, while `events` reports the *resolved* pair for every configurable
+ * event. Only the second is drawn, so no precedence is worked out here.
+ * No `server-only`: the form and its schema read these types in the browser.
  */
 
-// Enum names, not display values. The order is the order the rows appear in.
-export const NOTIFICATION_TYPES = [
-  "TASK_ASSIGNED",
-  "TASK_COMPLETED",
-  "TASK_REMINDER",
-  "MEMBER_JOINED",
-] as const;
-
-// Request field names, which are also the columns the form offers. Push is not
-// one of them: the device table holds tokens, but the contract has no channel.
-export const NOTIFICATION_CHANNELS = ["inApp", "email"] as const;
-
-export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+// Our own names for the two the backend spells EMAIL and PUSH, in the order
+// the screen draws its columns: push leads, being the one every event starts
+// on. In-app is not one of them: a notification reaches the bell whatever is
+// saved here.
+export const NOTIFICATION_CHANNELS = ["push", "email"] as const;
 
 export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 
-export type NotificationChannels = Record<NotificationChannel, boolean>;
-
-// Keyed rather than listed: the backend answers with every type, and building
-// it from our own list means a row can never be missing.
-export type NotificationMatrix = Record<NotificationType, NotificationChannels>;
-
-// The batch body's entry: the same shape a response carries, with the type in
-// the body rather than in the path.
-export type NotificationSettingEntry = NotificationChannels & {
-  type: NotificationType;
-};
+export type ChannelFlags = Record<NotificationChannel, boolean>;
 
 // Nothing is marked `required` in openapi.json, so a response is narrowed
-// rather than trusted.
-export type NotificationSettingResponse = {
-  type?: string;
-  inApp?: boolean;
+// rather than trusted. `channels` arrives as `{}` when nothing is saved, that
+// record alone being serialised without its nulls.
+export type ChannelFlagsResponse = {
+  email?: boolean | null;
+  push?: boolean | null;
+};
+
+export type EntityOverrideResponse = ChannelFlagsResponse & {
+  entity?: string;
+};
+
+// The resolved pair. Both flags are primitives on the wire, so an absent one
+// is a contract breach rather than "unset", and is read as off.
+export type EventSettingResponse = {
+  event?: string;
+  entity?: string;
   email?: boolean;
+  push?: boolean;
 };
 
-/** Mirrors the backend's own defaults for a type nobody has saved yet. */
-export const DEFAULT_CHANNELS: NotificationChannels = {
-  inApp: true,
-  email: true,
+export type NotificationSettingsResponse = {
+  quietHoursStart?: string | null;
+  quietHoursEnd?: string | null;
+  // Reported but not writable: the request carries no cadence field at all.
+  emailCadence?: string;
+  pushCadence?: string;
+  channels?: ChannelFlagsResponse;
+  entities?: EntityOverrideResponse[];
+  events?: EventSettingResponse[];
 };
 
-/** Narrows one entry's channels, defaulting anything that is not a boolean. */
-export function asChannels(
-  response: NotificationSettingResponse | undefined,
-): NotificationChannels {
-  return {
-    inApp: typeof response?.inApp === "boolean" ? response.inApp : DEFAULT_CHANNELS.inApp,
-    email: typeof response?.email === "boolean" ? response.email : DEFAULT_CHANNELS.email,
-  };
-}
+// One row of the screen: which event, which section it sits in, and the pair
+// that is in effect right now.
+export type EventSetting = ChannelFlags & {
+  event: string;
+  entity: string;
+};
 
-/**
- * Inverts one channel of one type.
- *
- * @returns A new matrix. Shared by the action, which saves the result, and the
- * form, which paints it before the answer arrives, so the two cannot disagree.
- */
-export function toggled(
-  matrix: NotificationMatrix,
-  type: NotificationType,
-  channel: NotificationChannel,
-): NotificationMatrix {
-  return { ...matrix, [type]: { ...matrix[type], [channel]: !matrix[type][channel] } };
-}
+// The two halves travel together because the endpoint refuses one without the
+// other, and a save that omits them clears what is stored.
+export type QuietHours = {
+  start: string | null;
+  end: string | null;
+};
 
-/**
- * Sets one channel the same way on every type.
- *
- * @returns A new matrix. Shared by the action, which writes it, and the strip
- * of column buttons, which paints it on the press.
- */
-export function withChannel(
-  matrix: NotificationMatrix,
-  channel: NotificationChannel,
-  enabled: boolean,
-): NotificationMatrix {
-  const next = { ...matrix };
-  for (const type of NOTIFICATION_TYPES) {
-    next[type] = { ...next[type], [channel]: enabled };
-  }
-  return next;
-}
+export type NotificationSettings = {
+  // The order the backend listed them in, which is the order they are drawn.
+  events: EventSetting[];
+  quietHours: QuietHours;
+};
 
-/**
- * Builds a matrix from the types a form reported as checked.
- *
- * @param checked One list per channel. Anything absent from a list is off,
- * which is what an unchecked box submits: nothing at all.
- */
-export function matrixFrom(checked: Record<NotificationChannel, string[]>): NotificationMatrix {
-  // The cast is `fromEntries` widening the key back to string; the map runs
-  // over our own list, so every type is present.
-  return Object.fromEntries(
-    NOTIFICATION_TYPES.map((type) => [
-      type,
-      { inApp: checked.inApp.includes(type), email: checked.email.includes(type) },
-    ]),
-  ) as NotificationMatrix;
-}
+// Every row, explicitly: the screen's switches are two-state, so the grid it
+// shows is written out in full rather than resolved against a default here.
+export type EventOverrideRequest = ChannelFlags & {
+  event: string;
+};
 
-/** Lists the types whose channels differ between two matrices. */
-export function changedTypes(
-  current: NotificationMatrix,
-  next: NotificationMatrix,
-): NotificationType[] {
-  return NOTIFICATION_TYPES.filter((type) =>
-    NOTIFICATION_CHANNELS.some((channel) => current[type][channel] !== next[type][channel]),
-  );
-}
+export type NotificationSettingsRequest = {
+  events: EventOverrideRequest[];
+  quietHoursStart: string | null;
+  quietHoursEnd: string | null;
+};

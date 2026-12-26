@@ -16,26 +16,31 @@ vi.mock("@/lib/auth/session/session", () => ({
 }));
 
 import {
-  type NotificationsActionState,
-  saveNotificationsAction,
+  type NotificationSettingsState,
+  saveNotificationSettingsAction,
 } from "@/app/(app)/app/settings/notifications/actions/actions";
 
 const BASE = "http://api.test";
 
 const PATH = `${BASE}/api/notification-settings`;
 
-const EMPTY: NotificationsActionState = { error: null };
+const EMPTY: NotificationSettingsState = { error: null };
 
-type Entry = { type: string; inApp: boolean; email: boolean };
+type Body = {
+  events: { event: string; email: boolean; push: boolean }[];
+  quietHoursStart: string | null;
+  quietHoursEnd: string | null;
+};
 
-const SAVED: Entry[] = [
-  { type: "TASK_ASSIGNED", inApp: true, email: true },
-  { type: "TASK_COMPLETED", inApp: true, email: false },
-  { type: "TASK_REMINDER", inApp: false, email: false },
-  { type: "MEMBER_JOINED", inApp: true, email: true },
-];
+const ANSWER = {
+  quietHoursStart: null,
+  quietHoursEnd: null,
+  channels: {},
+  entities: [{ entity: "TASK", email: null, push: null }],
+  events: [{ event: "TASK_ASSIGNED", entity: "TASK", email: true, push: false }],
+};
 
-const batches: Entry[][] = [];
+const sent: Body[] = [];
 
 beforeAll(() => {
   process.env.API_BASE_URL = BASE;
@@ -44,103 +49,98 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-  batches.length = 0;
+  sent.length = 0;
   server.use(
-    http.put(`${PATH}/batch`, async ({ request }) => {
-      const body = (await request.json()) as { settings: Entry[] };
-      batches.push(body.settings);
-      const written = new Map(body.settings.map((entry) => [entry.type, entry]));
-      return HttpResponse.json({
-        success: true,
-        message: null,
-        data: SAVED.map((entry) => written.get(entry.type) ?? entry),
-      });
+    http.put(PATH, async ({ request }) => {
+      sent.push((await request.json()) as Body);
+      return HttpResponse.json({ success: true, data: ANSWER });
     }),
   );
 });
 
-function form(fields: Record<string, string[]>) {
+function form(fields: Record<string, string | string[]>): FormData {
   const data = new FormData();
-  for (const [name, values] of Object.entries(fields)) {
-    for (const value of values) data.append(name, value);
+  for (const [name, value] of Object.entries(fields)) {
+    for (const one of Array.isArray(value) ? value : [value]) data.append(name, one);
   }
   return data;
 }
 
-describe("saveNotificationsAction", () => {
-  it("sends one batch, carrying every type the form reported", async () => {
-    const state = await saveNotificationsAction(
+const ROWS = ["TASK_ASSIGNED", "TASK_DELETED"];
+
+describe("saveNotificationSettingsAction", () => {
+  it("sends every row the form drew, ticked or not", async () => {
+    await saveNotificationSettingsAction(
       EMPTY,
-      form({
-        inApp: ["TASK_ASSIGNED", "TASK_COMPLETED", "MEMBER_JOINED"],
-        email: ["TASK_ASSIGNED", "TASK_COMPLETED", "MEMBER_JOINED"],
-      }),
+      form({ event: ROWS, email: ["TASK_ASSIGNED"], push: ROWS }),
     );
 
-    expect(batches).toEqual([
-      [
-        { type: "TASK_ASSIGNED", inApp: true, email: true },
-        { type: "TASK_COMPLETED", inApp: true, email: true },
-        { type: "TASK_REMINDER", inApp: false, email: false },
-        { type: "MEMBER_JOINED", inApp: true, email: true },
-      ],
+    expect(sent[0].events).toEqual([
+      { event: "TASK_ASSIGNED", email: true, push: true },
+      { event: "TASK_DELETED", email: false, push: true },
     ]);
-    expect(state.done).toBe(true);
   });
 
-  it("reads nothing before or after the write", async () => {
-    await saveNotificationsAction(EMPTY, form({ inApp: [], email: [] }));
+  it("keeps a row ticked in neither column, which submits nothing of its own", async () => {
+    await saveNotificationSettingsAction(EMPTY, form({ event: ROWS }));
 
-    expect(batches).toHaveLength(1);
+    expect(sent[0].events).toEqual([
+      { event: "TASK_ASSIGNED", email: false, push: false },
+      { event: "TASK_DELETED", email: false, push: false },
+    ]);
   });
 
-  it("answers with the matrix the backend read back", async () => {
-    const state = await saveNotificationsAction(EMPTY, form({ inApp: [], email: [] }));
+  it("sends the quiet hours back, which a save that omits them would clear", async () => {
+    await saveNotificationSettingsAction(
+      EMPTY,
+      form({ event: ROWS, quietHoursStart: "22:00:00", quietHoursEnd: "07:00:00" }),
+    );
 
-    expect(state.settings).toEqual({
-      TASK_ASSIGNED: { inApp: false, email: false },
-      TASK_COMPLETED: { inApp: false, email: false },
-      TASK_REMINDER: { inApp: false, email: false },
-      MEMBER_JOINED: { inApp: false, email: false },
+    expect(sent[0]).toMatchObject({
+      quietHoursStart: "22:00:00",
+      quietHoursEnd: "07:00:00",
     });
   });
 
-  it("sends a type off as an entry, not by leaving it out", async () => {
-    await saveNotificationsAction(
-      EMPTY,
-      form({ inApp: ["TASK_REMINDER"], email: ["TASK_REMINDER"] }),
-    );
+  it("sends no rows at all for a reset, which stores nothing", async () => {
+    await saveNotificationSettingsAction(EMPTY, form({ event: ROWS, push: ROWS, intent: "reset" }));
 
-    expect(batches[0]).toContainEqual({ type: "MEMBER_JOINED", inApp: false, email: false });
+    expect(sent[0].events).toEqual([]);
   });
 
-  it("refuses a type the backend does not have, without calling it", async () => {
-    const state = await saveNotificationsAction(
+  it("says which press landed, so the page can word it", async () => {
+    const saved = await saveNotificationSettingsAction(EMPTY, form({ event: ROWS }));
+    const reset = await saveNotificationSettingsAction(
       EMPTY,
-      form({ inApp: ["GROUP_DELETED"], email: [] }),
+      form({ event: ROWS, intent: "reset" }),
     );
 
-    expect(state.error).toBe("Something went wrong. Please try again.");
-    expect(batches).toEqual([]);
+    expect([saved.done, reset.done]).toEqual(["saved", "reset"]);
   });
 
-  it("reports a refused batch, which applied nothing", async () => {
+  it("answers with what the backend resolved, not with what was asked for", async () => {
+    const state = await saveNotificationSettingsAction(EMPTY, form({ event: ROWS, push: ROWS }));
+
+    expect(state.settings?.events).toEqual([
+      { event: "TASK_ASSIGNED", entity: "TASK", email: true, push: false },
+    ]);
+  });
+
+  it("reports a refusal without saving anything", async () => {
     server.use(
-      http.put(`${PATH}/batch`, () =>
-        HttpResponse.json(
-          {
-            success: false,
-            message: "settings[0].email: Email preference is required",
-            data: null,
-          },
-          { status: 400 },
-        ),
-      ),
+      http.put(PATH, () => HttpResponse.json({ success: false, message: "Nope" }, { status: 400 })),
     );
 
-    const state = await saveNotificationsAction(EMPTY, form({ inApp: [], email: [] }));
+    const state = await saveNotificationSettingsAction(EMPTY, form({ event: ROWS }));
 
-    expect(state.error).toBe("settings[0].email: Email preference is required");
+    expect(state.error).toBe("Nope");
     expect(state.settings).toBeUndefined();
+  });
+
+  it("refuses a name that is not one of the backend's constants", async () => {
+    const state = await saveNotificationSettingsAction(EMPTY, form({ event: ["drop table"] }));
+
+    expect(state.error).not.toBeNull();
+    expect(sent).toHaveLength(0);
   });
 });

@@ -1,77 +1,69 @@
 /**
- * The notification matrix: a draft the page holds, saved in one press. The
- * switches are checkboxes, so a save with scripting off posts exactly what
- * they show; only the column switches need JavaScript.
+ * The notification grid: a draft the page holds, saved in one press. Every row
+ * is a real checkbox posting its own event, so a save carries what the screen
+ * shows rather than what changed, and the switches standing for several rows
+ * are bulk presses over those boxes rather than settings of their own.
  */
 
 "use client";
 
-import { useActionState, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { startTransition, useActionState, useState, type ReactNode } from "react";
 import {
-  type NotificationsActionState,
-  saveNotificationsAction,
+  type NotificationSettingsState,
+  saveNotificationSettingsAction,
 } from "@/app/(app)/app/settings/notifications/actions/actions";
-import { NotificationToggle } from "@/components/app/settings/notifications/notification-toggle";
-import { SwitchTrack } from "@/components/common/switch-track/switch-track";
+import { ChannelRow } from "@/components/app/settings/notifications/notifications-form/channel-row";
+import { EntitySection } from "@/components/app/settings/notifications/notifications-form/entity-section";
+import {
+  RESET_NOTE,
+  SAVED_NOTE,
+  UNSAVED_NOTE,
+} from "@/components/app/settings/notifications/notifications-form/notifications-form.labels";
+import {
+  CARD,
+  DIVIDE,
+  TOP_SAVE,
+} from "@/components/app/settings/notifications/notifications-form/notifications-form.styles";
+import { ResetSettings } from "@/components/app/settings/notifications/notifications-form/reset-settings";
 import { FormNotice } from "@/components/common/form-notice";
 import { SubmitButton } from "@/components/common/submit-button";
 import {
-  changedTypes,
-  type NotificationChannel,
-  NOTIFICATION_CHANNELS,
-  type NotificationMatrix,
-  type NotificationType,
-  NOTIFICATION_TYPES,
-  toggled,
-  withChannel,
-} from "@/lib/notifications/settings/settings.types";
+  entitiesOf,
+  rowsOf,
+  sameGrid,
+  setChannel,
+  setEntity,
+  toggleEvent,
+} from "@/lib/notifications/settings/grid/grid";
+import type { NotificationSettings } from "@/lib/notifications/settings/settings.types";
 
 type NotificationsFormProps = {
-  settings: NotificationMatrix;
+  settings: NotificationSettings;
+  // The screen's own heading, laid out here so the save can share its row on a
+  // screen wide enough to hold both.
+  heading: ReactNode;
 };
 
-const INITIAL: NotificationsActionState = { error: null };
+type NotificationStatus = { words: string; tone: "info" | "success" } | null;
 
-// The sections, in the order they appear.
-const GROUPS = ["Tasks", "Groups"] as const;
+const INITIAL: NotificationSettingsState = { error: null };
 
-type Group = (typeof GROUPS)[number];
-
-// Every type names its section, so a type added later cannot quietly fall off
-// the page: it fails to compile until it has one.
-const SECTION_OF: Record<NotificationType, Group> = {
-  TASK_ASSIGNED: "Tasks",
-  TASK_COMPLETED: "Tasks",
-  TASK_REMINDER: "Tasks",
-  MEMBER_JOINED: "Groups",
-};
-
-const LABELS: Record<NotificationType, string> = {
-  TASK_ASSIGNED: "Task assigned to me",
-  TASK_COMPLETED: "Task completed",
-  TASK_REMINDER: "Task reminders",
-  MEMBER_JOINED: "New member joined",
-};
-
-const CHANNELS: Record<NotificationChannel, string> = {
-  inApp: "In app",
-  email: "Email",
-};
-
-// Matches the rows below, so every column lines up. No gap and no alignment
-// here: a gap narrows the 1fr, and alignment would beat what each row sets.
-const COLUMNS = "sm:grid sm:grid-cols-[1fr_auto_auto] sm:gap-0";
-
-const CELL = "gap-space-xs flex items-center sm:w-20 sm:justify-center";
-
-const COLUMN_SWITCH =
-  "focus-visible:ring-ring flex min-h-11 min-w-11 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60";
+/**
+ * Picks the notice the top row carries.
+ *
+ * @returns The unsaved reminder while the draft differs, what the last save
+ * did once it does not, and nothing where neither applies.
+ */
+function statusOf(dirty: boolean, done: string | null): NotificationStatus {
+  if (dirty) return { words: UNSAVED_NOTE, tone: "info" };
+  if (done) return { words: done, tone: "success" };
+  return null;
+}
 
 /** Renders every section, its switches, and the save they all share. */
-export function NotificationsForm({ settings }: Readonly<NotificationsFormProps>) {
-  const [state, formAction, pending] = useActionState(saveNotificationsAction, INITIAL);
-  const [draft, setDraft] = useState(settings);
+export function NotificationsForm({ settings, heading }: Readonly<NotificationsFormProps>) {
+  const [state, formAction, pending] = useActionState(saveNotificationSettingsAction, INITIAL);
+  const [draft, setDraft] = useState(settings.events);
   const [handled, setHandled] = useState(state);
 
   const saved = state.settings ?? settings;
@@ -80,129 +72,101 @@ export function NotificationsForm({ settings }: Readonly<NotificationsFormProps>
   // refused save keeps the draft, so nothing is lost before a retry.
   if (handled !== state) {
     setHandled(state);
-    if (state.settings) setDraft(state.settings);
+    if (state.settings) setDraft(state.settings.events);
   }
 
-  const dirty = changedTypes(saved, draft).length > 0;
+  const dirty = !sameGrid(saved.events, draft);
+  const done =
+    state.done && !state.error ? (state.done === "reset" ? RESET_NOTE : SAVED_NOTE) : null;
+
+  // The reminder wins while something is unsaved: what a save did is history
+  // the moment the draft moves on from it.
+  const status = statusOf(dirty, done);
+
+  /** Sends the action an empty document, which is how the backend stores the defaults. */
+  function onReset() {
+    const payload = new FormData();
+    payload.set("intent", "reset");
+    // The PUT rebuilds the whole document, so what is not sent is cleared.
+    payload.set("quietHoursStart", saved.quietHours.start ?? "");
+    payload.set("quietHoursEnd", saved.quietHours.end ?? "");
+
+    startTransition(() => formAction(payload));
+  }
 
   return (
-    // React resets the form once the action answers, which would put every
-    // checkbox back where the page loaded it: the draft is state.
-    <form
-      action={formAction}
-      onReset={(event) => event.preventDefault()}
-      className="gap-space-md flex flex-col"
-    >
+    <div className="gap-space-md flex flex-col">
       {state.error ? <FormNotice tone="error">{state.error}</FormNotice> : null}
 
-      {dirty ? (
-        <FormNotice tone="info">
-          You have unsaved changes. Press Save changes to keep them.
-        </FormNotice>
-      ) : null}
+      {/* React resets the form once the action answers, which would put every
+          checkbox back where the page loaded it: the draft is state. */}
+      <form
+        action={formAction}
+        onReset={(event) => event.preventDefault()}
+        className="gap-space-md flex flex-col"
+      >
+        {/* From `lg` the save sits beside the heading as well as under the
+            card, so a change made at the top needs no trip to the bottom. */}
+        <div className="gap-space-sm flex items-center">
+          {heading}
 
-      {state.done && !state.error && !dirty ? (
-        <FormNotice tone="success">Your notification choices are saved.</FormNotice>
-      ) : null}
+          <button
+            type="submit"
+            disabled={pending || !dirty}
+            aria-busy={pending}
+            className={TOP_SAVE}
+          >
+            {pending ? "Saving" : "Save changes"}
+          </button>
+        </div>
 
-      <div className={`gap-space-lg px-space-md flex justify-end ${COLUMNS} sm:items-end`}>
-        <span className="hidden sm:block" />
+        {/* Every row the screen drew. A box that is off submits nothing, so one
+            off in both columns would otherwise be left out of the save and fall
+            back to its default. */}
+        {draft.map((row) => (
+          <input key={row.event} type="hidden" name="event" value={row.event} />
+        ))}
 
-        {NOTIFICATION_CHANNELS.map((channel) => {
-          const anyOn = NOTIFICATION_TYPES.some((type) => draft[type][channel]);
+        <input type="hidden" name="quietHoursStart" value={saved.quietHours.start ?? ""} />
+        <input type="hidden" name="quietHoursEnd" value={saved.quietHours.end ?? ""} />
 
-          return (
-            <span key={channel} className={`${CELL} sm:flex-col sm:gap-0`}>
-              <span className="text-label-sm text-muted-foreground">{CHANNELS[channel]}</span>
+        {/* One card, so the screen reads as a single table: the channel row
+            and the four sections are bands of it rather than stacked cards. */}
+        <div className={`${CARD} ${DIVIDE}`}>
+          <ChannelRow
+            draft={draft}
+            status={status}
+            disabled={pending}
+            onSetChannel={(channel, on) => setDraft(setChannel(draft, channel, on))}
+          />
 
-              <button
-                type="button"
-                role="switch"
-                aria-checked={anyOn}
-                aria-label={`Turn ${CHANNELS[channel].toLowerCase()} ${
-                  anyOn ? "off" : "on"
-                } for every notification`}
+          {entitiesOf(draft).map((entity) => {
+            const rows = rowsOf(draft, entity);
+            if (rows.length === 0) return null;
+
+            return (
+              <EntitySection
+                key={entity}
+                entity={entity}
+                rows={rows}
                 disabled={pending}
-                onClick={() => setDraft(withChannel(draft, channel, !anyOn))}
-                className={COLUMN_SWITCH}
-              >
-                <SwitchTrack on={anyOn} />
-              </button>
-            </span>
-          );
-        })}
-      </div>
+                onSetSection={(channel, on) => setDraft(setEntity(draft, entity, channel, on))}
+                onFlipEvent={(event, channel) => setDraft(toggleEvent(draft, event, channel))}
+              />
+            );
+          })}
+        </div>
 
-      {GROUPS.map((group) => {
-        const types = NOTIFICATION_TYPES.filter((type) => SECTION_OF[type] === group);
-        if (types.length === 0) return null;
+        {/* Under the card and above the save, which is where a reader looks
+            once they have been down the list. */}
+        <div className="flex justify-end">
+          <ResetSettings onReset={onReset} answer={state} disabled={pending} />
+        </div>
 
-        return (
-          <details key={group} className="bg-card border-border/60 group rounded-xl border">
-            <summary className="px-space-md py-space-xs flex cursor-pointer list-none items-center rounded-xl [&::-webkit-details-marker]:hidden">
-              <span className={`w-full ${COLUMNS} sm:items-center`}>
-                <span className="gap-space-xs text-label-lg text-foreground flex min-h-11 items-center">
-                  <ChevronRight
-                    className="text-muted-foreground size-4 transition-transform group-open:rotate-90"
-                    aria-hidden
-                  />
-                  {group}
-                </span>
-
-                <span className="hidden sm:contents">
-                  {NOTIFICATION_CHANNELS.map((channel) => {
-                    const on = types.filter((type) => draft[type][channel]).length;
-
-                    return (
-                      <span key={channel} className={`${CELL} text-label-sm text-muted-foreground`}>
-                        <span className="sr-only">
-                          {`${on} of ${types.length} ${CHANNELS[channel].toLowerCase()}`}
-                        </span>
-                        <span aria-hidden>{`${on}/${types.length}`}</span>
-                      </span>
-                    );
-                  })}
-                </span>
-              </span>
-            </summary>
-
-            <ul className="divide-border/60 border-border/60 px-space-md py-space-sm divide-y border-t">
-              {types.map((type) => (
-                <li key={type} className="py-space-sm first:pt-0 last:pb-0">
-                  <div
-                    className={`gap-space-md flex items-center justify-between ${COLUMNS} sm:items-center`}
-                  >
-                    <span className="text-label-lg text-foreground min-w-0">{LABELS[type]}</span>
-
-                    <div className="gap-space-md flex shrink-0 items-center sm:contents">
-                      {NOTIFICATION_CHANNELS.map((channel) => (
-                        <span key={channel} className={CELL}>
-                          <span className="text-label-sm text-muted-foreground sm:hidden">
-                            {CHANNELS[channel]}
-                          </span>
-
-                          <NotificationToggle
-                            channel={channel}
-                            type={type}
-                            label={`${LABELS[type]}, ${CHANNELS[channel].toLowerCase()}`}
-                            on={draft[type][channel]}
-                            disabled={pending}
-                            onFlip={() => setDraft(toggled(draft, type, channel))}
-                          />
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </details>
-        );
-      })}
-
-      <SubmitButton disabled={!dirty} pendingLabel="Saving your choices…">
-        Save changes
-      </SubmitButton>
-    </form>
+        <SubmitButton pendingLabel="Saving" disabled={!dirty}>
+          Save changes
+        </SubmitButton>
+      </form>
+    </div>
   );
 }

@@ -1,20 +1,22 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { NotificationsForm } from "@/components/app/settings/notifications/notifications-form/notifications-form";
+import { SCREEN_NOTE } from "@/components/app/settings/notifications/notifications-form/notifications-form.labels";
 import { BackLink } from "@/components/auth/back-link";
+import { InfoTip } from "@/components/common/info-tip/info-tip";
 import { LoadError } from "@/components/common/load-error";
 import { isApiError } from "@/lib/api/errors";
 import { isSessionExpiredError } from "@/lib/api/server/server";
 import { getNotificationSettings } from "@/lib/notifications/settings/settings";
-import type { NotificationMatrix } from "@/lib/notifications/settings/settings.types";
+import type { NotificationSettings } from "@/lib/notifications/settings/settings.types";
 
 export const metadata: Metadata = {
   title: "Notifications",
 };
 
-/** Renders the notification channels, one switch per type and channel. */
+/** Renders every configurable event, with a switch per channel. */
 export default async function NotificationsPage() {
-  let settings: NotificationMatrix | null = null;
+  let settings: NotificationSettings | null = null;
   let failure: string | null = null;
 
   try {
@@ -27,26 +29,32 @@ export default async function NotificationsPage() {
     failure = error.message;
   }
 
+  // The form lays this out, so the save can share its row from `lg`. React
+  // validates an element handed across as a prop like a list child.
+  const heading = (
+    <div key="heading" className="gap-space-xs flex items-center">
+      <h2 className="text-headline-sm text-foreground">Notifications</h2>
+      <InfoTip label="Notifications" text={SCREEN_NOTE} place="under" />
+    </div>
+  );
+
   return (
     <section className="gap-space-md flex flex-col">
-      <div className="gap-space-xs flex flex-col">
-        <div className="flex items-center lg:hidden">
-          <BackLink href="/app/settings" label="Back to settings" />
-        </div>
-
-        <h2 className="text-headline-sm text-foreground">Notifications</h2>
-        <p className="text-body-md text-muted-foreground">
-          Manage what notifications you receive and where.
-        </p>
+      <div className="flex items-center lg:hidden">
+        <BackLink href="/app/settings" label="Back to settings" />
       </div>
 
       {failure || !settings ? (
-        <LoadError
-          title="We could not load your notifications."
-          message={failure ?? "Please try again."}
-        />
+        <>
+          {heading}
+
+          <LoadError
+            title="We could not load your notifications."
+            message={failure ?? "Please try again."}
+          />
+        </>
       ) : (
-        <NotificationsForm settings={settings} />
+        <NotificationsForm settings={settings} heading={heading} />
       )}
     </section>
   );

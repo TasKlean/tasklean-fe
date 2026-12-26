@@ -14,7 +14,8 @@ import { useId } from "react";
 import { TIP_PEER, TIP_PLACE, TIP_SHOWN } from "@/components/common/tooltip/tooltip.styles";
 import { useDisclosure } from "@/hooks/use-disclosure/use-disclosure";
 
-type InfoPlace = "above" | "above-end" | "below" | "right";
+type InfoPlace =
+  "above" | "above-end" | "below" | "below-end" | "over" | "under" | "under-end" | "right";
 
 type InfoTipProps = {
   // The field or section this explains, which is what names the press.
@@ -22,7 +23,9 @@ type InfoTipProps = {
   text: string;
   // Above by default, `above-end` for a field sharing a row, whose own row is
   // narrower than the bubble, `below` for a field at the top of a scrolling
-  // box, which clips what is above it, and `right` for a heading.
+  // box, which clips what is above it, `below-end` for one at the right-hand
+  // end of such a row, `over` and `under` to centre it on the (i) itself,
+  // and `right` for a heading with room beside it.
   place?: InfoPlace;
 };
 
@@ -32,6 +35,10 @@ const WHERE = {
   above: "above-start",
   "above-end": "above-end",
   below: "below",
+  "below-end": "below-end",
+  over: "over",
+  under: "under",
+  "under-end": "under-end",
   right: "right",
 } as const;
 
@@ -39,6 +46,12 @@ const ANCHOR = {
   above: "inline-flex",
   "above-end": "inline-flex",
   below: "inline-flex",
+  "below-end": "inline-flex",
+  // The two that position the wrapper, so the bubble centres on the circle
+  // rather than on the row the circle happens to sit in.
+  over: "relative inline-flex",
+  under: "relative inline-flex",
+  "under-end": "inline-flex",
   right: "static sm:relative inline-flex",
 } as const;
 

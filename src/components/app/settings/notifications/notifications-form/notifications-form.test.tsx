@@ -1,182 +1,226 @@
 // @vitest-environment jsdom
 
-import { act } from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { NotificationMatrix } from "@/lib/notifications/settings/settings.types";
-
-type State = { error: string | null; settings?: NotificationMatrix; done?: boolean };
-
-const saveNotificationsAction = vi.fn<(previous: unknown, data: FormData) => Promise<State>>();
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/app/(app)/app/settings/notifications/actions/actions", () => ({
-  saveNotificationsAction: (previous: unknown, data: FormData) =>
-    saveNotificationsAction(previous, data),
+  saveNotificationSettingsAction: vi.fn(async () => ({ error: null })),
 }));
 
+import { saveNotificationSettingsAction } from "@/app/(app)/app/settings/notifications/actions/actions";
 import { NotificationsForm } from "@/components/app/settings/notifications/notifications-form/notifications-form";
+import type { NotificationSettings } from "@/lib/notifications/settings/settings.types";
 
-const SAVED: NotificationMatrix = {
-  TASK_ASSIGNED: { inApp: true, email: true },
-  TASK_COMPLETED: { inApp: true, email: false },
-  TASK_REMINDER: { inApp: false, email: false },
-  MEMBER_JOINED: { inApp: true, email: true },
+const SETTINGS: NotificationSettings = {
+  quietHours: { start: "22:00:00", end: "07:00:00" },
+  events: [
+    { event: "TASK_ASSIGNED", entity: "TASK", email: false, push: true },
+    { event: "TASK_DELETED", entity: "TASK", email: false, push: false },
+    { event: "MEMBER_JOINED", entity: "GROUP_MEMBER", email: true, push: true },
+  ],
 };
 
-const SILENT_IN_APP: NotificationMatrix = {
-  TASK_ASSIGNED: { inApp: false, email: true },
-  TASK_COMPLETED: { inApp: false, email: false },
-  TASK_REMINDER: { inApp: false, email: false },
-  MEMBER_JOINED: { inApp: false, email: true },
-};
+function box(label: string): HTMLInputElement {
+  return screen.getByRole("checkbox", { name: label });
+}
 
-const REMINDER_IN_APP = "Task reminders, in app";
+function sectionPress(name: string): HTMLElement {
+  return screen
+    .getAllByRole("button", { name: new RegExp(name) })
+    .find((press) => press.hasAttribute("aria-expanded")) as HTMLElement;
+}
 
-const held: Array<(state: State) => void> = [];
+async function openSection(name: string): Promise<void> {
+  await userEvent.click(sectionPress(name));
+}
 
-beforeEach(() => {
-  held.length = 0;
-  saveNotificationsAction.mockReset();
-  saveNotificationsAction.mockImplementation(async () => ({
-    error: null,
-    settings: SAVED,
-    done: true,
-  }));
-});
+function formHolding(selector: string): HTMLFormElement {
+  return [...document.querySelectorAll("form")].find((form) =>
+    form.querySelector(selector),
+  ) as HTMLFormElement;
+}
 
-function hold() {
-  saveNotificationsAction.mockImplementation(
-    () => new Promise<State>((resolve) => held.push(resolve)),
+async function pressReset(): Promise<void> {
+  await userEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
+  await userEvent.click(screen.getByRole("button", { name: "Reset" }));
+}
+
+function sent(): FormData {
+  const calls = vi.mocked(saveNotificationSettingsAction).mock.calls;
+  return calls[calls.length - 1]?.[1] as FormData;
+}
+
+function posted(name: string): string[] {
+  const form = formHolding('input[name="event"]');
+  return [...form.querySelectorAll(`input[name="${name}"]`)].map(
+    (input) => (input as HTMLInputElement).value,
   );
 }
 
-async function settle(state: State) {
-  const resolve = held.shift();
-  await act(async () => resolve?.(state));
-}
-
-function save() {
-  return screen.getByRole("button", { name: /Save changes/ });
-}
-
 describe("NotificationsForm", () => {
-  it("offers a switch for every type and channel", () => {
-    render(<NotificationsForm settings={SAVED} />);
+  it("opens with every section shut, so the screen is its four rows", () => {
+    render(<NotificationsForm settings={SETTINGS} heading={<h2 key="h">Notifications</h2>} />);
 
-    expect(screen.getAllByRole("switch")).toHaveLength(10);
+    expect(sectionPress("Tasks")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("checkbox", { name: /Tasks: Assigned/ })).toBeNull();
   });
 
-  it("shows what the account has saved", () => {
-    render(<NotificationsForm settings={SAVED} />);
+  it("shows a section's own events once it is opened", async () => {
+    render(<NotificationsForm settings={SETTINGS} heading={<h2 key="h">Notifications</h2>} />);
 
-    expect(screen.getByRole("switch", { name: "Task completed, in app" })).toBeChecked();
-    expect(screen.getByRole("switch", { name: "Task completed, email" })).not.toBeChecked();
+    await openSection("Tasks");
+
+    expect(sectionPress("Tasks")).toHaveAttribute("aria-expanded", "true");
   });
 
-  it("puts every type under a section", () => {
-    render(<NotificationsForm settings={SAVED} />);
+  it("keeps a shut section's boxes in the form, so tidying it clears nothing", () => {
+    render(<NotificationsForm settings={SETTINGS} heading={<h2 key="h">Notifications</h2>} />);
 
-    const tasks = screen.getByText("Tasks").closest("details");
-    const groups = screen.getByText("Groups").closest("details");
-
-    expect(tasks).toHaveTextContent("Task reminders");
-    expect(groups).toHaveTextContent("New member joined");
-    expect(groups).not.toHaveTextContent("Task reminders");
+    expect(posted("push")).toContain("TASK_ASSIGNED");
   });
 
-  it("saves nothing until there is something to save", () => {
-    render(<NotificationsForm settings={SAVED} />);
+  it("carries every row it drew, including one that is off in both columns", () => {
+    render(<NotificationsForm settings={SETTINGS} heading={<h2 key="h">Notifications</h2>} />);
 
-    expect(save()).toBeDisabled();
-    expect(screen.queryByText(/unsaved changes/)).not.toBeInTheDocument();
+    expect(posted("event")).toEqual(["TASK_ASSIGNED", "TASK_DELETED", "MEMBER_JOINED"]);
   });
 
-  it("says there are unsaved changes as soon as a switch moves", async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<NotificationsForm settings={SAVED} />);
+  it("carries the quiet hours it is not editing", () => {
+    render(<NotificationsForm settings={SETTINGS} heading={<h2 key="h">Notifications</h2>} />);
+    const form = document.querySelector("form");
 
-    await user.click(screen.getByRole("switch", { name: REMINDER_IN_APP }));
-
-    expect(screen.getByRole("switch", { name: REMINDER_IN_APP })).toBeChecked();
-    expect(screen.getByRole("status")).toHaveTextContent("You have unsaved changes");
-    expect(save()).toBeEnabled();
-    expect(saveNotificationsAction).not.toHaveBeenCalled();
-  });
-
-  it("sends one list per channel when it is saved", async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<NotificationsForm settings={SAVED} />);
-
-    await user.click(screen.getByRole("switch", { name: REMINDER_IN_APP }));
-    await user.click(save());
-
-    expect(saveNotificationsAction).toHaveBeenCalledTimes(1);
-    const data = saveNotificationsAction.mock.calls[0]?.[1];
-    expect(data?.getAll("inApp")).toEqual([
-      "TASK_ASSIGNED",
-      "TASK_COMPLETED",
-      "TASK_REMINDER",
-      "MEMBER_JOINED",
-    ]);
-    expect(data?.getAll("email")).toEqual(["TASK_ASSIGNED", "MEMBER_JOINED"]);
-  });
-
-  it("empties a whole column from its own switch", async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<NotificationsForm settings={SAVED} />);
-
-    await user.click(
-      screen.getByRole("switch", { name: "Turn in app off for every notification" }),
+    expect(form?.querySelector<HTMLInputElement>('input[name="quietHoursStart"]')?.value).toBe(
+      "22:00:00",
     );
+  });
 
-    for (const name of [
-      "Task assigned to me, in app",
-      "Task completed, in app",
-      "Task reminders, in app",
-      "New member joined, in app",
-    ]) {
-      expect(screen.getByRole("switch", { name })).not.toBeChecked();
+  it("announces a section switch as mixed where its events disagree", () => {
+    render(<NotificationsForm settings={SETTINGS} heading={<h2 key="h">Notifications</h2>} />);
+
+    expect(box("Tasks, all 2, push").indeterminate).toBe(true);
+  });
+
+  it("announces a section switch as on where they agree", () => {
+    render(<NotificationsForm settings={SETTINGS} heading={<h2 key="h">Notifications</h2>} />);
+
+    const members = box("Members, all 1, push");
+    expect(members.indeterminate).toBe(false);
+    expect(members.checked).toBe(true);
+  });
+
+  it("turns a whole section on from a mixed switch", async () => {
+    render(<NotificationsForm settings={SETTINGS} heading={<h2 key="h">Notifications</h2>} />);
+    await openSection("Tasks");
+
+    await userEvent.click(box("Tasks, all 2, push"));
+
+    expect(box("Tasks: Deleted, push").checked).toBe(true);
+    expect(box("Tasks: Assigned, push").checked).toBe(true);
+  });
+
+  it("leaves the other column alone when a section is set", async () => {
+    render(<NotificationsForm settings={SETTINGS} heading={<h2 key="h">Notifications</h2>} />);
+    await openSection("Tasks");
+
+    await userEvent.click(box("Tasks, all 2, push"));
+
+    expect(box("Tasks: Assigned, email").checked).toBe(false);
+  });
+
+  it("sets every row on the screen from the top switch, across sections", async () => {
+    render(<NotificationsForm settings={SETTINGS} heading={<h2 key="h">Notifications</h2>} />);
+    await openSection("Tasks");
+    await openSection("Members");
+
+    await userEvent.click(box("Every notification, email"));
+
+    expect(box("Tasks: Assigned, email").checked).toBe(true);
+    expect(box("Members: Someone joined, email").checked).toBe(true);
+  });
+
+  it("has nothing to save until something is changed", async () => {
+    render(<NotificationsForm settings={SETTINGS} heading={<h2 key="h">Notifications</h2>} />);
+    await openSection("Tasks");
+
+    for (const save of screen.getAllByRole("button", { name: "Save changes" })) {
+      expect(save).toBeDisabled();
     }
-    expect(screen.getByRole("switch", { name: "Task assigned to me, email" })).toBeChecked();
+
+    await userEvent.click(box("Tasks: Assigned, email"));
+
+    for (const save of screen.getAllByRole("button", { name: "Save changes" })) {
+      expect(save).toBeEnabled();
+    }
   });
 
-  it("offers to turn a column back on once nothing is left on it", async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<NotificationsForm settings={SILENT_IN_APP} />);
+  it("asks before it puts everything back", async () => {
+    render(<NotificationsForm settings={SETTINGS} heading={<h2 key="h">Notifications</h2>} />);
 
-    await user.click(screen.getByRole("switch", { name: "Turn in app on for every notification" }));
+    await userEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
 
-    expect(screen.getByRole("switch", { name: "Task reminders, in app" })).toBeChecked();
+    expect(screen.getByText(/Put everything back/i)).toBeInTheDocument();
   });
 
-  it("keeps the saved switches on screen once the save answers", async () => {
-    hold();
-    const user = userEvent.setup({ delay: null });
-    render(<NotificationsForm settings={SAVED} />);
+  it("names its own intent, so the action can tell the two apart", async () => {
+    render(<NotificationsForm settings={SETTINGS} heading={<h2 key="h">Notifications</h2>} />);
 
-    await user.click(
-      screen.getByRole("switch", { name: "Turn in app off for every notification" }),
-    );
-    await user.click(save());
-    await settle({ error: null, settings: SILENT_IN_APP, done: true });
+    await pressReset();
 
-    expect(screen.getByRole("switch", { name: "Task assigned to me, in app" })).not.toBeChecked();
-    expect(screen.getByRole("switch", { name: "Task assigned to me, email" })).toBeChecked();
-    expect(screen.getByRole("status")).toHaveTextContent("Your notification choices are saved.");
-    expect(save()).toBeDisabled();
+    await waitFor(() => expect(sent().get("intent")).toBe("reset"));
   });
 
-  it("keeps the edits when the save is refused, so they can be sent again", async () => {
-    saveNotificationsAction.mockImplementation(async () => ({ error: "The server said no." }));
-    const user = userEvent.setup({ delay: null });
-    render(<NotificationsForm settings={SAVED} />);
+  it("carries the quiet hours through a reset, which would otherwise clear them", async () => {
+    render(<NotificationsForm settings={SETTINGS} heading={<h2 key="h">Notifications</h2>} />);
 
-    await user.click(screen.getByRole("switch", { name: REMINDER_IN_APP }));
-    await user.click(save());
+    await pressReset();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("The server said no.");
-    expect(screen.getByRole("switch", { name: REMINDER_IN_APP })).toBeChecked();
-    expect(save()).toBeEnabled();
+    await waitFor(() => expect(sent().get("quietHoursEnd")).toBe("07:00:00"));
+  });
+
+  it("keeps the reset off the grid's submits, so Enter saves rather than resets", async () => {
+    render(<NotificationsForm settings={SETTINGS} heading={<h2 key="h">Notifications</h2>} />);
+    await userEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
+
+    const submits = [...formHolding('input[name="event"]').querySelectorAll("button[type=submit]")];
+
+    expect(submits.length).toBeGreaterThan(0);
+    for (const submit of submits) {
+      expect(within(submit as HTMLElement).queryByText(/Save/)).not.toBeNull();
+    }
+  });
+
+  it("counts what each column is on for, out of what the screen drew", () => {
+    render(<NotificationsForm settings={SETTINGS} heading={<h2 key="h">Notifications</h2>} />);
+
+    expect(screen.getAllByText("2/3")).toHaveLength(2);
+    expect(screen.getAllByText("1/3")).toHaveLength(2);
+  });
+
+  it("says a change is unsaved beside the switches, not above the card", async () => {
+    render(<NotificationsForm settings={SETTINGS} heading={<h2 key="h">Notifications</h2>} />);
+    await openSection("Tasks");
+
+    await userEvent.click(box("Tasks: Assigned, email"));
+
+    expect(screen.getByRole("status")).toHaveTextContent(/unsaved changes/i);
+  });
+
+  it("puts the question away once the action answers", async () => {
+    render(<NotificationsForm settings={SETTINGS} heading={<h2 key="h">Notifications</h2>} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
+    expect(screen.getByText(/Put everything back/i)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Reset" }));
+
+    await waitFor(() => expect(screen.queryByText(/Put everything back/i)).toBeNull());
+  });
+
+  it("says what each event is for, beside its name", async () => {
+    render(<NotificationsForm settings={SETTINGS} heading={<h2 key="h">Notifications</h2>} />);
+    await openSection("Tasks");
+
+    expect(screen.getByRole("button", { name: "About Tasks: Assigned" })).toBeInTheDocument();
   });
 });

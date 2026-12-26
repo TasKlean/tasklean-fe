@@ -155,7 +155,7 @@ export function NotificationPanel({ first, timeZone, onUnread }: Readonly<Notifi
 
       <div className={SCROLLER}>
         {items.length === 0 && !loading ? (
-          <p className="text-body-sm text-muted-foreground px-space-md py-space-lg text-center">
+          <p className="text-body-md text-muted-foreground px-space-md py-space-lg text-center">
             {unreadOnly ? "Nothing unread." : "Nothing yet."}
           </p>
         ) : (

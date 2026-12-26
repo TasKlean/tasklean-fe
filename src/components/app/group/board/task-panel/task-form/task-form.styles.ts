@@ -15,7 +15,7 @@ export const FOOTER =
 // A pill in a row of choices, which carries its own focus ring because the
 // input inside it is `sr-only`.
 export const CHOICE =
-  "text-label-md px-space-sm has-[:focus-visible]:ring-ring flex min-h-9 cursor-pointer items-center justify-center rounded-full border transition-colors has-[:focus-visible]:ring-2";
+  "text-label-md px-space-sm has-[:focus-visible]:ring-ring flex min-h-9 items-center justify-center rounded-full border transition-colors has-[:focus-visible]:ring-2";
 
 export const CHOICE_ON = "border-primary bg-primary text-primary-foreground";
 
@@ -31,7 +31,7 @@ export const CHOICE_LABEL = "label-pill text-foreground";
 export const TRACK = "bg-muted gap-1 flex rounded-full p-1";
 
 export const SEGMENT =
-  "text-label-md has-[:focus-visible]:ring-ring flex min-h-9 flex-1 cursor-pointer items-center justify-center rounded-full transition-colors has-[:focus-visible]:ring-2";
+  "text-label-md has-[:focus-visible]:ring-ring flex min-h-9 flex-1 items-center justify-center rounded-full transition-colors has-[:focus-visible]:ring-2";
 
 export const SEGMENT_OFF = "text-muted-foreground hover:text-foreground";
 

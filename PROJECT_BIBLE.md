@@ -1468,51 +1468,125 @@ page saves the choice, and `<html lang>` stays `en` on purpose: a `lang` the cop
 tells a screen reader to pronounce English in German. Translating the interface is its own phase,
 and the saved preference is what it will read.
 
-### Notification channels are saved long before anything is sent
+### The notification settings screen writes every row, on purpose
 
-`GET /api/notification-settings` and `PUT /api/notification-settings/batch` store, per user, which
-of four events reach them in the app and by email.
+`GET` and `PUT /api/notification-settings` hold, per account, which of the 25 configurable events
+reach somebody by email and by push. The backend resolves a switch narrowest-first: the event's own
+override, then its entity's, then the channel's, then the catalog's default. Each of the first
+three is a nullable pair, so three levels can each say yes, no, or nothing at all.
 
-**This whole screen is now against a contract the backend has replaced**, and it is the one thing in
-the notifications work still on the old shape: delivery exists, a Go service sends the mail and the
-push, `/batch` is gone, the four event names are 41, the `inApp` channel never was one, and the
-settings body now carries three levels and quiet hours. The screen is rewritten with its replacement
-rather than patched, so what follows describes what is on screen today and not what the API answers.
+**The screen does not use that shape, and that is a decision rather than an oversight.** Its
+switches are two-state, so there is no way to express "nothing at all" at a parent, and a reader who
+cannot see the difference between off and unset should not be given a control that stores one. What
+the screen edits instead is the **resolved grid**: 25 rows by two columns, seeded from the `events`
+the response already worked out, and a save writes all 25 as event overrides. That resolves to
+exactly what was on screen, with no precedence logic written here at all.
 
-The reasoning below about a draft saved in one press is the half that carries over: the new screen
-is a bigger matrix of the same shape, and the same argument applies with more force.
+**The cost is a document that is never sparse.** A default the backend changes later reaches nobody
+who has saved. The alternative was to send only the cells that differ from the default, which keeps
+it sparse but means encoding "email off, push on" on this side: backend knowledge, restated, able
+to drift silently and with nothing to catch it. Checked rather than assumed: all 25 configurable
+events ship that same pair, and all 25 are eligible for both channels, so no column is ever dead.
+Trading a stale default for a fact we cannot keep honest was the worse bargain.
+
+**A switch standing for several is a bulk press, not a parent override.** Writing a real entity
+override would have been faithful to the contract and wrong on screen, because an event override
+beats it: turning off "Tasks" would visibly leave a row that had been touched still on. Setting
+every row under it instead is what the control appears to do, and it is what it does.
+
+**A parent whose children disagree is mixed, which is a checkbox's own `indeterminate`.** Not a look
+of ours: set on the input, it announces as mixed without a `role` or an `aria-checked` of our own,
+which is the same reason a tickbox here is a real checkbox rather than a button wearing the part.
+`SwitchTrack` grew a third position, centred, for it. Pressing from mixed turns the group on, which
+is the predictable direction: the mirror rule would make the most destructive press the one whose
+starting state is least clear.
+
+**Every row the screen drew is carried as its own hidden field, and that is load-bearing.** A
+checkbox that is off submits nothing, so a row off in both columns appears in neither list. Without
+the field the save would leave it out, the backend would fall back to the catalog, and its push
+would quietly come back on: the one bug in this design that would look like the backend's.
+
+**The quiet hours ride across untouched because the PUT rebuilds the document from what arrives.**
+Omitting them clears them, and it refuses one half without the other. Nothing on this screen edits
+them, so they are read back out of the response and posted again. The rule that carries them
+deliberately does **not** check their format: no test on either side pins what Jackson serialises a
+`LocalTime` as, and a check of ours refusing a legitimate shape would wipe stored hours rather than
+merely annoy somebody. Bounded, not parsed.
+
+**Cadence is on the response and on no request field at all**, and its enum has one value, so there
+is nothing to build. It is typed on the wire and left alone.
+
+**Reset is the only way back to the defaults once somebody has saved**, which is a direct
+consequence of writing every row. It sends an empty `events`, which the backend stores as nothing:
+"never configured" and "set back to the defaults" are one state there, so this screen cannot tell
+them apart either and does not try. It is neutral rather than red, like Archive, since nothing is
+lost that cannot be chosen again.
+
+**The switches are sized by whether they stand for others**, not by where they sit: 44px for the
+pair over everything and for a section's own, 36 for a row's. Two sizes rather than one is what
+makes a glance down the card say which level a switch belongs to, where a column of identical ones
+made the section rows read as more events. Three were tried first and dropped: at the third step
+down, a row's switch read as disabled rather than as smaller. The press around each stays 44px, so
+the hierarchy costs no target.
+
+**What the save is up to is drawn inside the card, in the space the headings leave.** As a notice
+above it, the unsaved reminder appeared the moment a switch moved and pushed the whole grid down
+with it, which is the one thing on this screen a reader is looking at. The space beside the two
+columns is empty by design and is exactly where a reader's eye already is, so it goes there. It is
+still a `FormNotice` rather than words of its own: the tone is what a reader reads first, orange
+while something is unsaved and green for what the last save did, and one component is what keeps a
+success and a failure from drifting apart. The error keeps its notice above the card, being the one
+answer that should interrupt.
+
+**The pair over everything carries a tally per column.** A switch standing for 25 others can say on,
+off, or that they disagree, and `20/25` is the part it cannot. It is `aria-hidden`: the switch's own
+name already says what it is over, so the digits are for the eye alone. It sits beside the heading
+where there is room for it and under the switch where there is not, which is a phone: the column is
+3.5rem there against 6rem from `sm`, and 3.5 is a 44px switch with nothing to spare.
+
+**The top of the card is one grid, not two rows, because the notice must not change its height.**
+The notice is taller than the switch beside it, so as a row of its own it grew the band by its own
+height the moment a switch moved, which is precisely the shifting it was moved here to stop. It
+spans both rows of one grid instead, so the band measures the same whether anything is being
+reported or not: 73px from `sm`, 88 below it. Measured both ways at five widths.
+
+**The save is drawn twice on a wide screen, and that is why the heading is a prop.** The list is
+25 rows and the pane scrolls, so a reader who flips a switch at the top had to travel to the
+bottom to keep it. From `lg` a compact save shares the heading's own row, which means the form has
+to lay that row out, which means the page hands it the heading rather than drawing it above. The
+page still draws it itself where the read failed, since there is no form to hand it to. Both
+presses are submits of the same form, so Enter still saves and the two cannot disagree about
+whether there is anything to save.
+
+**It is two presses dispatching the action, not a form, which is what keeps Enter on a save.**
+It belongs under the card and above the save, and a form cannot nest inside the grid's, so it was
+either a form of its own somewhere else on the screen or no form at all. A submit button there
+would be the first in the document, which implicit submission picks, so Enter on a switch would
+have reset the screen. Two `type="button"` presses calling `formAction` with a payload they build
+answer all of it: never a submit, free to sit where they belong, and one `useActionState` with one
+notice. The cost is that the reset stops working without JavaScript, which is nothing it had:
+revealing its question was already client state. It still carries the quiet hours, since the PUT
+clears what it is not sent whichever branch ran.
+
+**Nothing on this screen quiets the bell.** In-app is not a channel, and the row is written before
+any channel is consulted, so a reader who turns everything off still sees the badge. Said once,
+behind the heading's own (i), because the alternative is somebody concluding the switches are
+broken. The push column carries its own (i) for the same kind of reason: it is on by default for
+all 25 and undeliverable until a device allows it, which is not a state any switch can show.
 
 **The page edits a draft and saves it in one press.** Every switch is a real checkbox holding its
-own state, Save posts one list of type names per channel, and the action writes only the types that
-differ. The first design saved on each press, which was one call per switch and up to four for a
-column: cheap to write, expensive to use, and impossible to change your mind in. A reminder appears
-the moment the draft differs from what is saved, and a refused save keeps the draft.
+own state, Save posts one list of event names per channel, and the action sends the lot. The first
+design of the screen this replaced saved on each press, which was one call per switch: cheap to
+write, expensive to use, and impossible to change your mind in. A reminder appears the moment the
+draft differs from what is saved, and a refused save keeps the draft.
 
-**The batch endpoint exists because of atomicity, not request count.** Writing a type at a time
-meant a save could stop half way, leaving the account in a state neither the page nor the person
-chose. `PUT /batch` runs the whole list in one transaction, so a refused save has applied nothing
-and the page on screen is still true. Its two 400s cannot reach us: the list is never **empty**,
-since every type is sent, and a **duplicate type** is impossible in a matrix keyed by type.
-
-**The response is a re-read, not an echo**, so what comes back includes a type another device wrote
-while this save was in flight. That is what the page then shows, which is why the form takes the
-answer over its own draft.
-
-**Revalidating is for pages whose truth only the server holds.** A device row disappears, a password
-flips the card from "set" to "change", a Google account shows as linked: none of that is in the
-action's answer, so those three actions call `revalidatePath`. The three preference pages are the
-opposite: they render the value the action already returned, so the call added a fetch and nothing
-else.
-
-**This save reads nothing, before or after, and revalidates nothing.** The form carries every type,
-so there is no missing value a read could supply, and the batch answers with the backend's own
-re-read. `revalidatePath` was there at first and did nothing measurable: the route is dynamic because
-it reads the session cookie, `request()` sends `cache: "no-store"`, and a dynamic segment is stale in
-the client router cache the moment it lands. One request per save. Appearance and language still read
-first because their endpoint replaces a pair while each page edits one half of it; here the page
-holds the whole thing. The price is that the matrix is written whole: a type changed on another
-device since this page loaded is replaced by what the person in front of it chose, which is the
-behaviour a Save button promises anyway.
+**This save reads nothing, before or after, and revalidates nothing.** The form carries every row,
+so there is no missing value a read could supply, and the PUT answers with the backend's own
+resolution. `revalidatePath` would add a fetch and nothing else: the route is dynamic because it
+reads the session cookie, `request()` sends `cache: "no-store"`, and a dynamic segment is stale in
+the client router cache the moment it lands. The price is that the grid is written whole, so a
+change made on another device since this page loaded is replaced by what the person in front of it
+chose, which is the behaviour a Save button promises anyway.
 
 **The column switches are the same control as the rows.** Each sits at the head of its channel, is
 on while anything in that column is on, and turning it off empties the column in the draft. They are
@@ -1529,18 +1603,69 @@ entries, but no field in the spec is `required`, so the rows are built from our 
 the entry that matches or the backend's own default. A missing row is then impossible rather than
 handled, and a type we do not offer is ignored instead of rendered blank.
 
-**Per-group notifications need a backend change, and are not worth one yet.** The settings row is
-keyed `(user_id, type)` with no group on it, so the matrix is account-wide by construction. Doing it
-properly means a nullable `group_id` on the row, a `UNIQUE NULLS NOT DISTINCT
-(user_id, group_id, type)` to keep the account-wide row and the per-group ones in one table
-(Postgres 16 is what runs, so that spelling is available), a three-level resolution of group row then
-account row then the default of every channel on, and a membership-scoped
-`GET`/`PUT /api/groups/{uid}/notification-settings`. The UI then grows a third state per switch,
-since an absent row has to mean "use the account setting" rather than off. None of that is worth
-building while **nothing reads the settings and nothing writes a notification**. When delivery ships,
-the cheap eighty percent is one mute-this-group flag on the membership, which needs no new table and
-no inheritance to explain. Until then the group's card is a disabled control pointing at the
-account's page.
+**Per-group notifications landed as the cheap version this section predicted.** The guess here was
+that the worthwhile eighty percent is one mute-this-group flag on the membership rather than a
+nullable `group_id` on every settings row with a three-level resolution to explain, and that is
+what the backend built: `GET`/`PUT /api/group-members/{memberUid}/settings` carries a list of muted
+event names and nothing else. A mute is checked **before** the account document and carries no
+channel, so it silences both at once and cannot be argued with by an account-level switch.
+
+**That asymmetry is what the group's own screen has to show.** It can draw the same frame as the
+account's, but only one axis of it is writable: the email and push columns there report what the
+account resolved and the single control per row is the mute. The screen is phase 4; until it is
+built the group's card is a disabled control pointing at the account's page.
+
+### A group's own settings are the same frame with one axis
+
+A group stores silences and nothing else. The document is a list of event names with no value that
+could switch anything back on, so "a mute can only narrow" is a property of the shape rather than
+a rule either side has to enforce. One axis means one switch per row, and it reads **Notify**
+rather than Mute so that on means the same thing on both screens: a reader who has just set their
+account up does not have to invert everything to silence one group.
+
+**The two channel columns are read-only, and that is the cost of one read.** The response resolves
+`account AND NOT muted`, which is what lets the screen show what will really arrive without
+reading the account's settings as well. The price is that for a row which arrived silenced, the
+account's own value is not in the response, so lifting that silence in the browser cannot predict
+what the columns become. They therefore report what arrives **now** and correct themselves on
+save, the PUT answering with the new resolution, and the unsaved notice is what says the switches
+have moved on. The alternative was two reads and combining them here, which is precisely the
+precedence the backend keeps so it cannot drift.
+
+**There is no reset press, because the switch over everything is one.** On the account screen a
+reset means storing an empty document, which is a different state from every row written out. Here
+unmuting everything *is* the empty document, so a second control saying the same thing from the
+other end would be the only press on a screen of switches.
+
+**The endpoint is the membership's, so the group read pays for it.** `isSelfMember` guards both
+calls and takes a membership uid, which `GET /api/groups/{uid}` already carries as `myMemberUid`:
+a roster read would be a second call for one field. It is optional on our type, as every field is,
+so a response without one draws the failure rather than calling with a guess. A 404 is then that
+membership having ended rather than a group that is gone, the lookup being scoped to the caller's
+own active rows.
+
+**The form posts every row it drew, for the same reason the account's does.** A switch that is off
+submits nothing, so the silences are the rows the form named less the boxes that came back.
+Without the hidden fields, a row silenced in the browser would simply be absent from the body and
+the backend would read that as unsilenced.
+
+**A phone carries all four columns, and the headings pay for it rather than the names.** Reading
+the pair out under every name was tried first and the words came out 25 times, which read as noise
+rather than as a label. The words are said once instead, in the band, with the two heading cells
+spanning it and sitting at its foot beside the tally: that is the only line with room for them, and
+it leaves the switch and the name exactly where they were. The room comes from the headings being a
+step quieter than Notify and from columns sized to their contents rather than to a round number.
+
+**The three marks are a tick, a half-filled disc and a dash**, which is the shape vocabulary a
+container runtime uses for all, some and none of a set. Shape rather than strength, because a mark
+that differs only in weight or opacity conveys nothing to a reader who cannot compare two of them
+side by side, and a section row is often the only one on screen.
+
+**The heading hosts the save, which is why the form renders the section.** `SettingsSection` owns
+the heading on every group settings screen, and a control in that row has to be inside the form it
+submits, so the form renders the section rather than the page doing it. The section is told `bare`
+there: the grid is already a card, and a second one around it insets every row and reads as a box
+inside a box.
 
 ### The bell reads what the settings screens cannot reach
 
@@ -1674,9 +1799,42 @@ Mark all read, Load more and the two filter segments are chrome beside the list 
 point of it, and at full height they read as a second bar over a list that may hold three rows. The
 bell itself is the usual 44.
 
-**The panel is clamped to the screen.** `w-[min(22rem,calc(100vw-2rem))]`, which is the board's own
-filter panel's ceiling and gutter: anchored `right-0` to a bell near the right edge, a tighter
-gutter put its left edge flush against a 360px screen.
+**A dropdown anchored to the bell cannot fit a phone, because the bell is not at the edge.** The
+avatar sits to its right, so `right-0` resolves 64px in from the screen: the header's own 1rem of
+padding, the avatar's 44 and the 4 between them. A panel as wide as the screen less a gutter then
+hangs past the left edge by exactly that much, measured in Chrome at -32px on a 320 and a 360, -26
+on a 390 and -2 on a 414. Every phone, in other words, and the first reasoning written here blamed
+the gutter when the anchor was the problem.
+
+**Keeping `right-0` above `sm` was the same mistake read from the other end.** It fits there, so
+the first fix left it, and it put the caret 22px from an edge whose corner is rounded by 12: the
+notch came out of the curve rather than off the straight top, and read as a tab hanging outside the
+box. Seen in a screenshot, not worked out, which is the only way that one was ever going to be
+found.
+
+**So the panel is aligned to the page's gutter at every width, and the bell is only ever what the
+caret points at.** Below `sm`, `fixed inset-x-margin` leaves 1rem at each side and needs no width at
+all, so there is nothing to clamp. From `sm`, `sm:-right-12` pulls it 3rem past the bell, which is
+the avatar's 44px and the 4px beside it, landing its right edge on the header's own content edge
+and following that edge when the padding grows at `md` and `lg`. Both arrangements put the caret
+70px in from the panel's right edge, measured at 360, 390, 414, 640, 768, 834, 1024 and 1280, so
+the panel is the same shape to a reader whatever they are holding. The header carries
+`backdrop-blur-xl`, so it is itself the containing block for a fixed descendant, but it spans the
+full width at `top-0` and the two readings agree.
+
+**The caret is in the bell's wrapper rather than in the panel, and that is the whole trick.** A
+notch belongs to the thing it points at: anchored in the 44px wrapper its horizontal centre is the
+bell's by construction, at every width and with no measurement, where the same notch inside a
+centred panel would have to be told where the bell had got to. It is a square turned 45 degrees,
+whose top and left borders become the two edges a reader sees, drawn after the panel so its own fill
+covers the border it is sitting on and the two read as one shape.
+
+**What that costs is one measurement: the panel and the caret must agree on an edge.** The panel is
+positioned against the viewport and the caret against the wrapper, so the wrapper's own bottom is
+read when the press opens it and handed over as `--panel-top`, a custom property because an inline
+value cannot be scoped to a breakpoint and `sm:top-full` has to win above it. It is read in the
+press handler, not an effect, so nothing is set during a render. Measured in Chrome at eight widths:
+the caret's centre lands on the panel's top edge, and on the bell's centre, at every one of them.
 
 ### A form action resets the DOM, and a controlled value does not come back
 
@@ -4312,7 +4470,8 @@ The full catalog is the spec. This is what a _client_ needs that the spec can't 
 | Categories / Tags | `/api/categories`, `/api/tags` | Listed from the group's path, addressed by their own `uid`. Duplicate name in a group is a `409`. |
 | Notifications     | `/api/notifications`           | Read-only plus `PATCH /{id}/read`. All GETs need `?userId=`. `/unread/count` is cheap enough to poll for a badge. |
 | User settings     | `/api/user-settings`           | The caller's own theme and language. `GET` answers the defaults (`SYSTEM`, `EN`) when nothing was saved, so there is no empty state. `PUT` is a **full replace** and `@NotNull` on both fields, so a screen editing one sends the other back unchanged. |
-| Notification settings | `/api/notification-settings` | The caller's own channels. `GET` always answers one entry per type, defaults included. `PUT /batch` replaces the types it is sent, in one transaction, and answers with the whole matrix **re-read** after the writes; an empty list or a duplicate type is a `400`. `PUT /{type}` does one type and we no longer call it. |
+| Notification settings | `/api/notification-settings` | The caller's own, account-wide. `GET` answers the saved channel and entity overrides, nulls and all, plus every configurable event **resolved** and the quiet hours. `PUT` is a whole-document replace: it rebuilds from what arrives, so a row or an hour left out is cleared, and it answers with the same resolved shape. A non-configurable event or entity is a `400`, as is one quiet hour without the other. Cadence is reported and cannot be written. |
+| Group notification settings | `/api/group-members/{memberUid}/settings` | One membership's muted events. Checked before the account document and carrying no channel, so a mute silences email and push together; the in-app row is written either way. No caller yet. |
 | Devices           | `/api/devices`                 | `GET` is the caller's own devices, scoped by the token; `POST` is push-token registration rather than a settings call. Addressed by `uid`, which is **not** the `X-Device-Id` header: `PATCH /{uid}` renames one, `POST /{uid}/logout` ends that device's sessions, `DELETE /{uid}` removes it, and `DELETE` on the collection removes every one and revokes every session. All three single-device routes answer `404` for a device that is not the caller's or not there. |
 | Audit logs        | `/api/audit-logs`              | `?groupId=`, or `/entity?entityType=&entityId=`, or `/member/{id}`. Could power a group activity feed. |
 

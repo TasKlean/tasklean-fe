@@ -6,20 +6,39 @@
 
 import { positionFor } from "@/components/common/switch-track/position-for";
 
+type SwitchSize = "md" | "lg";
+
 type SwitchTrackProps = {
-  // Left out when a checkbox beside it holds the state.
-  on?: boolean;
+  // Left out when a checkbox beside it holds the state. `"mixed"` where it
+  // stands for several switches that do not agree.
+  on?: boolean | "mixed";
+  // How much it is over, where a screen stacks switches: one standing for
+  // others is the larger. The press around it stays 44px either way.
+  size?: SwitchSize;
 };
 
-const TRACK = "flex h-6 w-11 shrink-0 items-center rounded-full px-0.5 transition-colors";
+// Each track is its knob plus the 2px either side, so the knob moves the width
+// of the track less its own. Written out per size, since two width utilities
+// in one class list resolve in the stylesheet rather than here.
+const TRACK = "flex shrink-0 items-center rounded-full px-0.5 transition-colors";
 
-/** Renders a switch in one of its two positions. */
-export function SwitchTrack({ on }: Readonly<SwitchTrackProps>) {
+const SIZES: Record<SwitchSize, string> = {
+  md: "h-5 w-9",
+  lg: "h-6 w-11",
+};
+
+const KNOBS: Record<SwitchSize, string> = {
+  md: "size-4",
+  lg: "size-5",
+};
+
+/** Renders a switch in whichever of its three positions it is told. */
+export function SwitchTrack({ on, size = "lg" }: Readonly<SwitchTrackProps>) {
   const position = positionFor(on);
 
   return (
-    <span className={`${TRACK} ${position}`}>
-      <span className="bg-card size-5 rounded-full shadow-sm" />
+    <span className={`${TRACK} ${SIZES[size]} ${position}`}>
+      <span className={`bg-card ${KNOBS[size]} rounded-full shadow-sm`} />
     </span>
   );
 }

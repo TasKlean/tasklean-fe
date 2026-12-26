@@ -26,7 +26,7 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "user-agent": "Vitest UA" }),
 }));
 
-import { logoutAction, syncThemeAction } from "@/app/(app)/actions/actions";
+import { logoutAction, notificationPageAction, syncThemeAction } from "@/app/(app)/actions/actions";
 import { THEME_COOKIE_NAME } from "@/lib/preferences/theme-cookie/theme-cookie";
 
 const BASE = "http://api.test";
@@ -152,5 +152,45 @@ describe("syncThemeAction", () => {
 
     await expect(syncThemeAction()).resolves.toBeNull();
     expect(counter.calls).toBe(0);
+  });
+});
+
+describe("notificationPageAction", () => {
+  it("reads the first page for the cursor a panel opens with", async () => {
+    server.use(
+      http.get(`${BASE}/api/notifications`, ({ request }) => {
+        const asked = new URL(request.url);
+
+        return HttpResponse.json({
+          success: true,
+          data: {
+            items: [],
+            nextCursor: null,
+            unread: asked.searchParams.has("cursor") ? -1 : 3,
+          },
+        });
+      }),
+    );
+
+    const result = await notificationPageAction({ cursor: null, unreadOnly: false });
+
+    expect(result).toEqual({ ok: true, page: { items: [], nextCursor: null, unread: 3 } });
+  });
+
+  it("asks for the unread only when the panel is narrowed to them", async () => {
+    server.use(
+      http.get(`${BASE}/api/notifications`, ({ request }) => {
+        const asked = new URL(request.url).searchParams.get("unreadOnly");
+
+        return HttpResponse.json({
+          success: true,
+          data: { items: [], nextCursor: null, unread: asked === "true" ? 7 : 0 },
+        });
+      }),
+    );
+
+    const result = await notificationPageAction({ cursor: null, unreadOnly: true });
+
+    expect(result.ok && result.page.unread).toBe(7);
   });
 });
