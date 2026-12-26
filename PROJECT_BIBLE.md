@@ -1682,6 +1682,45 @@ delivery, but it is the first thing somebody will call a bug.
 **All 16 account notices appear there too**, which is the dispatcher's own choice: "Written for an
 account notice too: somebody who deleted the email still finds it here."
 
+#### Sorting the list is a mark, not more words
+
+A reader in three households gets one list carrying all of them plus their account's own notices,
+and the obvious fix is to name the source on each row. It was the wrong fix: every one of the 25
+group templates already ends "in {group}" and every account one already says "your account", so a
+line under the sentence would have repeated what the sentence says, on every row.
+
+What was missing was not information but a way to **sort the list without reading it**. Twenty rows
+of grey prose look identical and the group's name is buried at the end of each one, where the eye
+has to read to find it. So the answer is a channel the eye catches rather than more copy: a 16px
+house for a household and a person for the account, in the column the unread dot used to hold, with
+the words in an `sr-only` beside it. Which household it is stays in the sentence, which names it.
+
+**An event the catalog has grown draws no mark.** `notificationScope` answers `null` rather than
+guessing, so the column stays empty, which is the pattern the settings screen already set for an
+event it has no words for. Guessing would have put a house on an account notice.
+
+**A scope filter was considered and is not ours to build.** `NotificationQueryRequest` carries
+`cursor`, `unreadOnly` and `limit` and nothing else, so a third segment beside All and Unread could
+only narrow the rows already loaded: "Account" over a page of 20 with 200 upstream would show
+whichever account notices happened to fall in that page, which reads as a filter and is not one.
+
+#### Unread is the row, and the hover had to be rewritten for it
+
+A dot beside a sentence is a small thing to find in a list of twenty. Making the row itself carry
+the state is the stronger signal, and it comes with a second channel for free: the sentence moves to
+`text-foreground` while a read one stays muted, so read rows recede rather than merely losing a dot.
+The dot then has nothing left to say and its column goes to the scope mark.
+
+**The hover was the real work.** `ROW_PRESSABLE` carried `hover:bg-muted/60`, so a tinted unread row
+would have had its tint swapped for grey under the pointer: two utilities setting one background,
+resolved by Tailwind's output order with the class list having no say. The fill now answers for both
+states at once in `rowFill`, and `ROW_PRESSABLE` sets no background at all.
+
+Measured over the card in both schemes, which is the only way to know a 10% tint is visible at all:
+20 off the card in light and 21 in dark, the hover a further 10 either way. **A hovered read row
+lands 9 off an unread one in light**, which is close enough to be worth writing down; the sentence's
+own weight is what still separates them, and it is why the weight change is not decoration.
+
 #### The press is what reads, not the render
 
 The header reads the badge and nothing else, which is two aggregates, and the first page of twenty

@@ -298,7 +298,8 @@ src/
                        disclosure and the poll; notification-panel: the pages,
                        the filter and the two presses; notification-row;
                        notification-line, the one place a name is set apart;
-                       and .styles)
+                       row-fill, the tint that says a row is unread; and
+                       .styles)
       groups/          group-card, group-section, group-filters (+ group-search,
                        show-menu, sort-menu, no-matches), add-group,
                        add-group-bar, no-groups, create-group-form,
@@ -465,8 +466,9 @@ src/
                        palette/ (the colours a label may wear, as data)
     notifications/     notifications.ts (the list, the badge, and marking one
                        read or all of them), notifications.types.ts,
-                       catalog/ (the 41 events, and which of them a reader may
-                       configure), labels/ (the line one notification reads as,
+                       catalog/ (the 41 events, which of them a reader may
+                       configure, and which half each belongs to),
+                       labels/ (the line one notification reads as,
                        and the slots it is built from),
                        links/ (where pressing one goes),
                        names/ (what a setting is called and when it arrives),
@@ -1942,8 +1944,26 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   read, Load more and the two filter segments are chrome beside the list rather than the point of
   it, and at full height they read as a second bar over a list of three rows. The bell itself stays
   44.
-- **The unread dot is decoration and the word beside it is what is read out.** An `sr-only` "Unread."
-  leads the row, so the state is heard rather than seen only.
+- **Unread is the row itself, not a dot beside it.** It wears `bg-primary/10` and its sentence comes
+  forward to `text-foreground`, where a read one is flat and stays muted: two channels rather than
+  colour alone, which is what lets the dot go and frees its column for the scope mark. An `sr-only`
+  "Unread." still leads the row, so the state is heard rather than seen only.
+- **A hover has to deepen that tint, never replace it.** The fill now answers for the unread state
+  as well, so `rowFill` picks both at once (`bg-primary/10 hover:bg-primary/15` against
+  `hover:bg-muted/60`) and `ROW_PRESSABLE` sets no background at all: two utilities for one property
+  would resolve in the stylesheet. Measured over the card in both schemes: the tint is 20 off it in
+  light and 21 in dark, and the hover a further 10 either way. **A hovered read row sits 9 off an
+  unread one in light**, which is close, and the sentence's own weight is what still tells them
+  apart.
+- **A row says which half of the catalog it came from, as a mark where the dot was.** Every group
+  sentence ends "in {group}" and every account one says "your account", so the words were already
+  there and what was missing was a way to sort the list without reading it: a house for a household
+  and a person for the account, 16px, with the words in an `sr-only` beside it. `notificationScope`
+  answers `null` for an event the catalog has grown, which draws no mark rather than a wrong one,
+  exactly as the settings screen draws no (i) for one.
+- **A scope filter is a backend ask, not an FE choice.** `NotificationQueryRequest` is `cursor`,
+  `unreadOnly` and `limit`, so a third segment could only narrow the rows already loaded, which on a
+  paged list shows whatever happened to be in that page.
 - **A row measures how long ago against one instant taken when the panel opened**, so the rows of
   one page agree. The zone comes down from the layout as a prop, as every zone-aware call takes it.
 

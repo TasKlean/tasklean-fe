@@ -65,6 +65,10 @@ export type GroupEvent = (typeof GROUP_EVENTS)[number];
 export type AccountEvent = (typeof ACCOUNT_EVENTS)[number];
 export type NotificationEventName = (typeof NOTIFICATION_EVENTS)[number];
 
+// Which half of the catalog a notification came from, which is the mark its row
+// wears: a household's own doings, or something about the account itself.
+export type NotificationScope = "group" | "account";
+
 // The two that end somebody's access to the group they are about, so a row
 // naming one must not offer a way into it.
 const UNREACHABLE: ReadonlySet<string> = new Set(["GROUP_DELETED", "MEMBER_REMOVED"]);
@@ -87,4 +91,19 @@ export function leavesGroupUnreachable(event: string): boolean {
  */
 export function isConfigurableEvent(event: string): boolean {
   return !(ACCOUNT_EVENTS as readonly string[]).includes(event);
+}
+
+/**
+ * Which half of the catalog an event belongs to.
+ *
+ * @param event The event's own constant, whatever the backend sent.
+ * @returns `null` for one we do not recognise, rather than a guess: its row
+ * then wears no mark at all, exactly as the settings screen draws no (i) for an
+ * event it has no words for.
+ */
+export function notificationScope(event: string): NotificationScope | null {
+  if ((ACCOUNT_EVENTS as readonly string[]).includes(event)) return "account";
+  if ((GROUP_EVENTS as readonly string[]).includes(event)) return "group";
+
+  return null;
 }

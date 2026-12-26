@@ -74,7 +74,7 @@ describe("the rows", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
-  it("says a row is unread in words, the dot being decoration", () => {
+  it("says a row is unread in words, the fill being decoration", () => {
     draw(first([ASSIGNED]));
 
     expect(screen.getByText("Unread.")).toBeInTheDocument();
@@ -84,6 +84,19 @@ describe("the rows", () => {
     draw(first([{ ...ASSIGNED, isRead: true }]));
 
     expect(screen.queryByText("Unread.")).not.toBeInTheDocument();
+  });
+
+  it("says which half of the catalog a row came from, the mark being decoration", () => {
+    draw(first([ASSIGNED, { ...ASSIGNED, uid: "n9", event: "PASSWORD_CHANGED", context: {} }]));
+
+    expect(screen.getByText("About a group.")).toBeInTheDocument();
+    expect(screen.getByText("About your account.")).toBeInTheDocument();
+  });
+
+  it("says nothing of the kind for an event the catalog has grown", () => {
+    draw(first([{ ...ASSIGNED, event: "TASK_FROBBED" }]));
+
+    expect(screen.queryByText(/^About /)).not.toBeInTheDocument();
   });
 
   it("stands in where the list is empty", () => {

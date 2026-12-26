@@ -55,12 +55,20 @@ export const ROW = "px-space-md py-space-sm gap-space-sm border-border/60 flex b
 export const ROW_LINK =
   "focus-visible:outline-none after:absolute after:inset-0 after:content-['']";
 
+// The fill itself is `rowFill`, which has to answer for the unread state as
+// well, so nothing here sets a background.
 export const ROW_PRESSABLE =
-  "hover:bg-muted/60 has-[a:focus-visible]:ring-ring relative transition-colors has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-inset";
+  "has-[a:focus-visible]:ring-ring relative transition-colors has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-inset";
 
-// The dot that says a row has not been read. Decorative: the row's own label
-// says it in words, and marking one read is the press itself.
-export const UNREAD_DOT = "bg-primary mt-1.5 size-2 shrink-0 rounded-full";
+// The mark saying which half of the catalog a row came from: a household's own
+// doings, or the account itself. Decoration beside a sentence that already
+// names the group, so the eye can sort the list without reading it.
+export const SCOPE_MARK = "text-muted-foreground mt-0.5 size-4 shrink-0";
 
-// Keeps the column a read row's dot would have taken, so nothing shifts.
-export const READ_DOT = "mt-1.5 size-2 shrink-0";
+// Keeps the column where the scope is unknown, so nothing shifts.
+export const SCOPE_BLANK = "mt-0.5 size-4 shrink-0";
+
+// An unread row's sentence comes forward; a read one recedes, which is the
+// second channel the fill alone would not give.
+export const LINE_UNREAD = "text-body-md text-foreground";
+export const LINE_READ = "text-body-md text-muted-foreground";

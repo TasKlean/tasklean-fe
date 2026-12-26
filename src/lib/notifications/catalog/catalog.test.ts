@@ -5,6 +5,7 @@ import {
   NOTIFICATION_EVENTS,
   isConfigurableEvent,
   leavesGroupUnreachable,
+  notificationScope,
 } from "@/lib/notifications/catalog/catalog";
 
 describe("the notification catalog", () => {
@@ -39,5 +40,20 @@ describe("isConfigurableEvent", () => {
 
   it("allows a group event", () => {
     expect(isConfigurableEvent("TASK_ASSIGNED")).toBe(true);
+  });
+});
+
+describe("notificationScope", () => {
+  it("names the half each event belongs to", () => {
+    expect(notificationScope("TASK_ASSIGNED")).toBe("group");
+    expect(notificationScope("PASSWORD_CHANGED")).toBe("account");
+  });
+
+  it("answers for every event the catalog holds", () => {
+    expect(NOTIFICATION_EVENTS.every((event) => notificationScope(event) !== null)).toBe(true);
+  });
+
+  it("guesses nothing about one the catalog has grown", () => {
+    expect(notificationScope("TASK_FROBBED")).toBeNull();
   });
 });
