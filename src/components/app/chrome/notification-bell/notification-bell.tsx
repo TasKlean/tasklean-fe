@@ -47,7 +47,7 @@ export function NotificationBell({ initialUnread, timeZone }: Readonly<Notificat
   const [page, setPage] = useState<NotificationPage | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [panelTop, setPanelTop] = useState<number | null>(null);
-  const { open, toggle, root, trigger } = useDisclosure();
+  const { open, toggle, close, root, trigger } = useDisclosure();
   const panelId = useId();
 
   useEffect(() => {
@@ -144,7 +144,12 @@ export function NotificationBell({ initialUnread, timeZone }: Readonly<Notificat
             ) : null}
 
             {page ? (
-              <NotificationPanel first={page} timeZone={timeZone} onUnread={setUnread} />
+              <NotificationPanel
+                first={page}
+                timeZone={timeZone}
+                onUnread={setUnread}
+                onLeave={close}
+              />
             ) : (
               !failure && (
                 <p className="text-body-md text-muted-foreground px-space-md py-space-lg text-center">

@@ -1721,6 +1721,57 @@ Measured over the card in both schemes, which is the only way to know a 10% tint
 lands 9 off an unread one in light**, which is close enough to be worth writing down; the sentence's
 own weight is what still separates them, and it is why the weight change is not decoration.
 
+#### A row's own menu is fixed, because the list it sits in scrolls
+
+The three dots offer Open the group, Mark as read and that group's notification settings. That is
+not a shortlist drawn from a longer one: it is every action the backend has. `NotificationController`
+exposes `GET /summary`, `GET`, `PATCH /{uid}/read` and `POST /read-all` and nothing else, so
+mark-as-unread and dismiss could not be built however useful they would be.
+
+Mark as read is the one that earns the menu on its own. A row that leads nowhere, which is
+`GROUP_DELETED`, `MEMBER_REMOVED` and the notices about an account that had no session yet, could
+previously only be cleared by marking the whole list read, which is an odd price for tidying one
+row away.
+
+The panel is `fixed`, which is the part worth recording. `SCROLLER` is `overflow-y-auto`, and an
+absolutely positioned descendant of a scrolling box is clipped at that box's own edge: the board's
+filter fields met this and answered it by putting their list **in flow**, extending the scroll
+content rather than floating over it. That answer does not transfer. A filter field's list is one
+line per answer and pushing the fields below it down costs nothing, where a menu of three rows
+opened inside a list of twenty would shove the rows under it down by 150px, which is the list a
+reader is looking at. So the menu leaves the box instead.
+
+The costs are both real and both paid deliberately. The coordinates are measured off the trigger's
+own rect in the press handler, not an effect, so the panel is placed before it paints. And a fixed
+box cannot follow the list, so it **closes on a scroll** rather than drifting away from the row it
+belongs to, through a captured listener since the scroll is the list's rather than the document's.
+It flips above the press where the viewport has under 160px below it, which short screens do reach:
+measured at 390x500, 320x568 and 768x600, the last visible row's menu flips and stays wholly on
+screen in each.
+
+Nothing in jsdom can see any of that. What the suite pins is the rows the menu offers and the gates
+on them; the geometry was measured in a browser at eight screens.
+
+#### Two links to a settings screen cannot share one name
+
+The heading's icon goes to the account's own notification settings and a row's menu goes to that
+row's group's. Both read "Notification settings", which is two links with one accessible name
+leading to different places, and the test that caught it was failing on an ambiguous query rather
+than on behaviour, which is exactly the kind of failure worth reading rather than working around.
+
+So the row's link spells out the group it means and the icon says whose settings it is. And a row
+whose group is unreachable draws no settings row at all: the only destination left for it is the
+account's screen, which the icon one line above already is, so the menu would have offered the same
+place under a second name.
+
+#### The panel is 26rem, and the caret did not have to move
+
+Widening it is one class, because the two halves are anchored to different things on purpose: the
+caret hangs off the bell's own 44px wrapper and the panel off the page's gutter, so the panel's
+width is not in either calculation. Measured after the change, the caret still lands 70px in from
+the panel's right-hand edge at every width from 320 to 1280, which is what makes the panel read the
+same on a phone and on a desktop.
+
 #### The press is what reads, not the render
 
 The header reads the badge and nothing else, which is two aggregates, and the first page of twenty

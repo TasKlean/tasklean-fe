@@ -296,7 +296,9 @@ src/
                        group-switcher (+ open-group-uid), add-task-button,
                        notification-bell/ (notification-bell: the badge, the
                        disclosure and the poll; notification-panel: the pages,
-                       the filter and the two presses; notification-row;
+                       the filter, the two presses and the way out to the
+                       account's own settings; notification-row; row-menu, the
+                       three dots and where else one row leads;
                        notification-line, the one place a name is set apart;
                        row-fill, the tint that says a row is unread; and
                        .styles)
@@ -1899,7 +1901,31 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   notice goes to the screen it is about.
 - **A row with nowhere to send the reader is not a link.** `GROUP_DELETED` and `MEMBER_REMOVED` name
   a group whose name is still on the row and whose path is now a 403 bounce, and the notices about
-  an account that had no session yet lead nowhere at all. Mark all read is how those are cleared.
+  an account that had no session yet lead nowhere at all. **Its own menu is how it is cleared**,
+  Mark all read having been the only way before that.
+- **A row's three dots are where else it leads, and the one thing done to it in place.** Open the
+  group, Mark as read and that group's notification settings, which is every action the backend
+  offers: there is no mark-as-unread and no delete, so neither can be drawn. The press is 32px,
+  under the app's 44px floor as the panel's own presses are, being chrome beside the sentence
+  rather than the point of the row, and **it is raised to `z-10`**, the row's stretched link
+  covering every pixel of it otherwise.
+- **The menu is `fixed`, measured on the press that opens it.** The list scrolls, and an absolutely
+  positioned panel is clipped at that box's own edge, which is why the board's filter fields put
+  their list in flow instead. Here there is nothing to extend, so the panel leaves the box
+  altogether: the cost is coordinates read off the trigger's own rect, and a menu that **closes on
+  a scroll** rather than drifting away from the row it belongs to. It flips above the press where
+  the screen has no room under it, measured the same way. Verified at eight screens, the shortest
+  390x500.
+- **A menu with nothing in it is not drawn.** A row that is read and whose group is gone has no
+  action left, and a dead control saying so reads worse than no control: the dots are absent
+  instead.
+- **The menu names the group and the heading's icon names the account.** Both would otherwise read
+  as "Notification settings" and lead to different screens, so the row's link spells out
+  `Notification settings for Flat 3B` and the icon `Account notification settings`. **A row whose
+  group is unreachable draws no settings row at all**, the heading's own icon being that exact
+  destination one line above it.
+- **Every link in the panel closes it.** The bell lives in the header and survives the navigation,
+  so a link that did not close would leave the panel sitting over the screen it just opened.
 - **The line is ours, keyed on the event, and mirrors the notification service's own push
   templates.** Wording and structure alike, so a buzz on a phone and a row in the bell say the same
   thing. An event the catalog has grown since we wrote copy for it is worded from its own constant
@@ -1940,6 +1966,9 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   positioned against the viewport and a caret positioned against the wrapper have to agree on one
   edge. Measured in the press handler rather than an effect, and the caret's centre lands on the
   panel's top edge at every width. Measured at eight widths, 360 to 1280, and looked at.
+- **The panel is 26rem from `sm`**, and the width is the caret's own problem rather than the
+  panel's: the caret hangs off the bell's wrapper and the panel off the page's gutter, so widening
+  one moves neither. Measured, the caret stays 70px in from the right-hand edge at every width.
 - **The panel's own presses are 32px**, under the app's 44px floor as the board's pager is: Mark all
   read, Load more and the two filter segments are chrome beside the list rather than the point of
   it, and at full height they read as a second bar over a list of three rows. The bell itself stays

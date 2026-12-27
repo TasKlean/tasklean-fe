@@ -28,6 +28,39 @@ function boardPath(groupUid: string): string {
   return `/app/groups/${encodeURIComponent(groupUid)}`;
 }
 
+/** The one screen a reader sets channels on, which is every account's own. */
+export const ACCOUNT_SETTINGS_PATH = "/app/settings/notifications";
+
+/**
+ * The household this notification is about, where it can still be opened.
+ *
+ * @param notification The row as the backend sent it.
+ * @returns The path to its board, or null for an account notice and for the
+ * two events that end access to the group they name.
+ */
+export function notificationGroupHref(notification: NotificationResponse): string | null {
+  const event = notification.event;
+  if (!event || leavesGroupUnreachable(event)) return null;
+
+  const groupUid = notification.context?.groupUid;
+
+  return groupUid ? boardPath(groupUid) : null;
+}
+
+/**
+ * Where this kind of notification is turned off.
+ *
+ * @param notification The row as the backend sent it.
+ * @returns The group's own settings where that group is still reachable, and
+ * the account's otherwise: a silence is per group, but the channels are not,
+ * so the account's screen is the honest fallback rather than no way at all.
+ */
+export function notificationSettingsHref(notification: NotificationResponse): string {
+  const group = notificationGroupHref(notification);
+
+  return group ? `${group}/settings/notifications` : ACCOUNT_SETTINGS_PATH;
+}
+
 /**
  * Where pressing this notification should go.
  *

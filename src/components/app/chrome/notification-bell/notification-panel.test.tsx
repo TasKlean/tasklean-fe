@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotificationPanel } from "@/components/app/chrome/notification-bell/notification-panel";
@@ -40,12 +40,23 @@ const GONE = {
   dateCreated: "2026-12-25T08:00:00",
 };
 
+function rowLink() {
+  return within(screen.getByRole("list")).getByRole("link");
+}
+
 function first(items: unknown[], nextCursor: string | null = null, unread = 1): NotificationPage {
   return { items, nextCursor, unread } as NotificationPage;
 }
 
-function draw(page: NotificationPage, onUnread = vi.fn()) {
-  render(<NotificationPanel first={page} timeZone="Europe/Ljubljana" onUnread={onUnread} />);
+function draw(page: NotificationPage, onUnread = vi.fn(), onLeave = vi.fn()) {
+  render(
+    <NotificationPanel
+      first={page}
+      timeZone="Europe/Ljubljana"
+      onUnread={onUnread}
+      onLeave={onLeave}
+    />,
+  );
   return onUnread;
 }
 
@@ -71,7 +82,78 @@ describe("the rows", () => {
     draw(first([GONE]));
 
     expect(screen.getByText(/deleted the group/)).toBeInTheDocument();
-    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("list")).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("leads to the account's own settings from the heading", () => {
+    draw(first([ASSIGNED]));
+
+    expect(screen.getByRole("link", { name: "Account notification settings" })).toHaveAttribute(
+      "href",
+      "/app/settings/notifications",
+    );
+  });
+
+  it("shuts the panel when the heading's settings link is taken", async () => {
+    const onLeave = vi.fn();
+    draw(first([ASSIGNED]), vi.fn(), onLeave);
+
+    await userEvent.click(screen.getByRole("link", { name: "Account notification settings" }));
+
+    expect(onLeave).toHaveBeenCalled();
+  });
+
+  it("offers the group, the read and that group's own settings behind the dots", async () => {
+    draw(first([ASSIGNED]));
+
+    await userEvent.click(screen.getByRole("button", { name: "More for this notification" }));
+
+    expect(screen.getByRole("link", { name: "Open Flat 3B" })).toHaveAttribute(
+      "href",
+      "/app/groups/g1",
+    );
+    expect(screen.getByRole("link", { name: "Notification settings for Flat 3B" })).toHaveAttribute(
+      "href",
+      "/app/groups/g1/settings/notifications",
+    );
+    expect(screen.getByRole("button", { name: "Mark as read" })).toBeInTheDocument();
+  });
+
+  it("offers nothing but the read for a group the reader can no longer open", async () => {
+    draw(first([GONE]));
+
+    await userEvent.click(screen.getByRole("button", { name: "More for this notification" }));
+
+    expect(screen.queryByRole("link", { name: /^Open / })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /^Notification settings for/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark as read" })).toBeInTheDocument();
+  });
+
+  it("draws no dots at all where the row is read and leads nowhere", () => {
+    draw(first([{ ...GONE, isRead: true }]));
+
+    expect(
+      screen.queryByRole("button", { name: "More for this notification" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("marks a row read from its own menu, which is the only way for one that leads nowhere", async () => {
+    draw(first([GONE]));
+
+    await userEvent.click(screen.getByRole("button", { name: "More for this notification" }));
+    await userEvent.click(screen.getByRole("button", { name: "Mark as read" }));
+
+    await waitFor(() => expect(readAction).toHaveBeenCalledWith("n2"));
+  });
+
+  it("offers no read on a row already read", async () => {
+    draw(first([{ ...ASSIGNED, isRead: true }]));
+
+    await userEvent.click(screen.getByRole("button", { name: "More for this notification" }));
+
+    expect(screen.queryByRole("button", { name: "Mark as read" })).not.toBeInTheDocument();
   });
 
   it("says a row is unread in words, the fill being decoration", () => {
@@ -110,7 +192,7 @@ describe("marking one read", () => {
   it("marks it where it is pressed", async () => {
     draw(first([ASSIGNED]));
 
-    await userEvent.click(screen.getByRole("link"));
+    await userEvent.click(rowLink());
 
     await waitFor(() => expect(readAction).toHaveBeenCalledWith("n1"));
   });
@@ -122,10 +204,11 @@ describe("marking one read", () => {
         first={first([ASSIGNED], "cursor-1", 50)}
         timeZone="Europe/Ljubljana"
         onUnread={onUnread}
+        onLeave={vi.fn()}
       />,
     );
 
-    await userEvent.click(screen.getByRole("link"));
+    await userEvent.click(rowLink());
 
     await waitFor(() => expect(onUnread).toHaveBeenCalled());
     const update = onUnread.mock.calls[0][0] as (held: number) => number;
@@ -140,10 +223,11 @@ describe("marking one read", () => {
         first={first([ASSIGNED], null, 50)}
         timeZone="Europe/Ljubljana"
         onUnread={onUnread}
+        onLeave={vi.fn()}
       />,
     );
 
-    await userEvent.click(screen.getByRole("link"));
+    await userEvent.click(rowLink());
 
     await waitFor(() => expect(onUnread).toHaveBeenCalledTimes(2));
     const back = onUnread.mock.calls[1][0] as (held: number) => number;
@@ -154,7 +238,7 @@ describe("marking one read", () => {
     readAction.mockResolvedValue({ ok: false, message: "We could not reach TasKlean." });
     draw(first([ASSIGNED]));
 
-    await userEvent.click(screen.getByRole("link"));
+    await userEvent.click(rowLink());
 
     expect(await screen.findByRole("alert")).toHaveTextContent("We could not reach TasKlean.");
     expect(screen.getByText("Unread.")).toBeInTheDocument();
@@ -163,7 +247,7 @@ describe("marking one read", () => {
   it("asks nothing of the backend for a row already read", async () => {
     draw(first([{ ...ASSIGNED, isRead: true }]));
 
-    await userEvent.click(screen.getByRole("link"));
+    await userEvent.click(rowLink());
 
     expect(readAction).not.toHaveBeenCalled();
   });

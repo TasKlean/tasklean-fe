@@ -9,6 +9,8 @@
 
 "use client";
 
+import { Settings } from "lucide-react";
+import Link from "next/link";
 import type { Dispatch, SetStateAction } from "react";
 import { useState } from "react";
 import {
@@ -17,14 +19,17 @@ import {
   notificationPageAction,
 } from "@/app/(app)/actions/actions";
 import {
+  ICON_PRESS,
   QUIET_PRESS,
   SCROLLER,
   SEGMENT,
   SEGMENT_OFF,
   SEGMENT_ON,
+  UNDERLINE,
 } from "@/components/app/chrome/notification-bell/notification-bell.styles";
 import { NotificationRow } from "@/components/app/chrome/notification-bell/notification-row";
 import { FormNotice } from "@/components/common/form-notice";
+import { ACCOUNT_SETTINGS_PATH } from "@/lib/notifications/links/links";
 import type {
   NotificationPage,
   NotificationResponse,
@@ -40,10 +45,18 @@ type NotificationPanelProps = {
   // the list, so counting the unread among them would put a reader with fifty
   // unread and twenty loaded down to nineteen.
   onUnread: Dispatch<SetStateAction<number>>;
+  // Closes the panel, so a link inside it does not stay open over the screen it
+  // just opened: the bell lives in the header and survives the navigation.
+  onLeave: () => void;
 };
 
 /** Renders the list the bell opens. */
-export function NotificationPanel({ first, timeZone, onUnread }: Readonly<NotificationPanelProps>) {
+export function NotificationPanel({
+  first,
+  timeZone,
+  onUnread,
+  onLeave,
+}: Readonly<NotificationPanelProps>) {
   // One instant for the whole panel, so the rows of one page agree about how
   // long ago things happened.
   const [now] = useState(() => new Date());
@@ -118,14 +131,26 @@ export function NotificationPanel({ first, timeZone, onUnread }: Readonly<Notifi
     <div>
       <div className="gap-space-sm px-space-md pt-space-sm flex items-center justify-between">
         <h2 className="text-label-lg text-foreground">Notifications</h2>
-        <button
-          type="button"
-          className={QUIET_PRESS}
-          onClick={() => void readAll()}
-          disabled={!anyUnread || loading}
-        >
-          Mark all read
-        </button>
+
+        <div className="gap-space-xs flex items-center">
+          <button
+            type="button"
+            className={`${QUIET_PRESS} ${UNDERLINE}`}
+            onClick={() => void readAll()}
+            disabled={!anyUnread || loading}
+          >
+            Mark all read
+          </button>
+
+          <Link
+            href={ACCOUNT_SETTINGS_PATH}
+            className={ICON_PRESS}
+            aria-label="Account notification settings"
+            onClick={onLeave}
+          >
+            <Settings className="size-4" aria-hidden />
+          </Link>
+        </div>
       </div>
 
       <div className="px-space-md pt-space-xs pb-space-sm flex gap-1">
@@ -167,6 +192,7 @@ export function NotificationPanel({ first, timeZone, onUnread }: Readonly<Notifi
                 now={now}
                 timeZone={timeZone}
                 onRead={(uid) => void readOne(uid)}
+                onLeave={onLeave}
               />
             ))}
           </ul>

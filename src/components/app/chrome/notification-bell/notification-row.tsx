@@ -25,6 +25,7 @@ import {
 } from "@/components/app/chrome/notification-bell/notification-bell.styles";
 import { NotificationLine } from "@/components/app/chrome/notification-bell/notification-line";
 import { rowFill } from "@/components/app/chrome/notification-bell/row-fill";
+import { RowMenu } from "@/components/app/chrome/notification-bell/row-menu";
 import { notificationScope } from "@/lib/notifications/catalog/catalog";
 import { notificationLine } from "@/lib/notifications/labels/labels";
 import { notificationHref } from "@/lib/notifications/links/links";
@@ -39,6 +40,9 @@ type NotificationRowProps = {
   now: Date;
   timeZone: string;
   onRead: (uid: string) => void;
+  // Closes the panel, so a link in the row's own menu does not leave it hanging
+  // over the screen it just opened.
+  onLeave: () => void;
 };
 
 // A household reads as a house and the account as its owner, which is the
@@ -53,6 +57,7 @@ export function NotificationRow({
   now,
   timeZone,
   onRead,
+  onLeave,
 }: Readonly<NotificationRowProps>) {
   const tokens = notificationLine(notification);
   const href = notificationHref(notification);
@@ -88,6 +93,8 @@ export function NotificationRow({
 
         {ago ? <p className="text-label-sm text-muted-foreground/80 mt-0.5">{ago}</p> : null}
       </div>
+
+      <RowMenu notification={notification} unread={unread} onRead={onRead} onLeave={onLeave} />
     </li>
   );
 }

@@ -21,7 +21,7 @@ export const BADGE =
 // beside it, so its right edge lands on the header's own content edge and the
 // caret clears the 12px corner it was sitting on at `right-0`.
 export const PANEL =
-  "bg-card border-border/60 shadow-level-3 fixed inset-x-margin top-[var(--panel-top,4rem)] z-50 mt-2 overflow-hidden rounded-xl border sm:absolute sm:inset-x-auto sm:-right-12 sm:top-full sm:w-[22rem]";
+  "bg-card border-border/60 shadow-level-3 fixed inset-x-margin top-[var(--panel-top,4rem)] z-50 mt-2 overflow-hidden rounded-xl border sm:absolute sm:inset-x-auto sm:-right-12 sm:top-full sm:w-[26rem]";
 
 // The notch joining the panel to the bell. A square turned 45 degrees, so its
 // top and left borders become the two edges a reader sees, centred on the
@@ -37,8 +37,33 @@ export const SCROLLER = "scrollbar-slim max-h-[min(28rem,60svh)] overflow-y-auto
 // Quiet by design: both are chrome beside the list rather than the point of it.
 // 32px, under the app's 44px floor as the board's pager is: a full-height press
 // beside the heading would read as a second bar over a list of three rows.
+// The chrome beside the heading: the press is underlined, being words rather
+// than a shape, and the icon beside it is the same 32px square.
 export const QUIET_PRESS =
   "text-label-sm text-muted-foreground hover:text-foreground focus-visible:ring-ring px-space-sm flex h-8 items-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60";
+
+export const UNDERLINE = "underline underline-offset-2";
+
+// Square rather than the press's padded pill, there being an icon in it and no
+// words to pad around.
+export const ICON_PRESS =
+  "text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:ring-ring flex size-8 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none";
+
+// The three dots at the head of a row. Raised over the row's own stretched
+// link, which covers every pixel and would otherwise take the press.
+export const ROW_MENU_PRESS = `${ICON_PRESS} relative z-10 -mt-1 -mr-1`;
+
+// `fixed`, so the list's own `overflow-y-auto` cannot clip it: an absolute
+// panel is cut off at the scroller's edge, which is why the filter panel's
+// list sits in flow instead. The cost is coordinates measured on each open,
+// and a menu that closes rather than follows when the list scrolls.
+export const ROW_MENU_PANEL =
+  "bg-card border-border/60 shadow-level-3 p-space-xs gap-space-xs fixed z-50 flex w-max min-w-48 max-w-[calc(100vw-2rem)] flex-col rounded-xl border";
+
+export const MENU_ROW =
+  "text-label-md text-foreground hover:bg-muted focus-visible:ring-ring gap-space-sm px-space-sm flex min-h-11 w-full items-center rounded-md text-left transition-colors focus-visible:ring-2 focus-visible:outline-none";
+
+export const MENU_ICON = "text-muted-foreground size-4 shrink-0";
 
 // 32px, under the app's 44px floor as the board's pager is: it picks what the
 // list is read over rather than doing anything to it.
