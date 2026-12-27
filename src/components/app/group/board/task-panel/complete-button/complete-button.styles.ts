@@ -15,6 +15,13 @@ export const SHELL =
 export const HELD =
   "bg-muted text-muted-foreground gap-space-xs flex items-center justify-center rounded-full font-semibold disabled:cursor-not-allowed";
 
+// The press that stands where a dead one used to, in the one colour a nudge
+// wears: the chip on a row and this press are the same act, so a reader meets
+// one tone wherever it is offered. Never the brand fill, which would read as
+// finishing a task the reader cannot finish.
+export const NUDGE =
+  "bg-nudge text-nudge-foreground focus-visible:ring-ring gap-space-xs flex items-center justify-center rounded-full font-semibold transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-70 focus-visible:ring-2 focus-visible:outline-none";
+
 export const SIZES = {
   sm: "text-label-md min-h-9 px-space-sm",
   lg: "text-label-lg min-h-11 w-full px-space-md",

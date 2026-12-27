@@ -29,8 +29,10 @@ type ClaimChipProps = {
   align?: "start" | "end";
 };
 
+// `group`, because the colour belongs to the chip inside rather than to this
+// box: the chip carries its own fill, which a background here would sit under.
 const PRESS =
-  "focus-visible:ring-ring flex max-w-full rounded-full transition-opacity hover:opacity-80 disabled:cursor-wait disabled:opacity-70 focus-visible:ring-2 focus-visible:outline-none";
+  "group focus-visible:ring-ring flex max-w-full rounded-full disabled:cursor-wait disabled:opacity-70 focus-visible:ring-2 focus-visible:outline-none";
 
 const FAILURE =
   "bg-card border-border/60 shadow-level-3 text-label-sm text-destructive absolute top-full z-30 mt-1 w-max max-w-56 rounded-lg border p-2";
@@ -76,7 +78,7 @@ export function ClaimChip({
               <Loader2 className="size-4 shrink-0 motion-safe:animate-spin" aria-hidden />
             </span>
           ) : (
-            <AssigneeChip member={undefined} compact={compact} />
+            <AssigneeChip member={undefined} compact={compact} press="claim" />
           )}
         </button>
       </Tooltip>

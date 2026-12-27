@@ -46,6 +46,7 @@ function panel(view: React.ReactNode | null, startEditing = false, undone = fals
       byline={null}
       canEdit
       canComplete
+      canNudge={false}
       heldBy={null}
       doneFor={null}
       canSkip

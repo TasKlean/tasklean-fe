@@ -27,6 +27,7 @@ import type { RoundPageResult } from "@/lib/tasks/completions/completions.types"
 import {
   claimRefusalMessage,
   completionRefusalMessage,
+  nudgeRefusalMessage,
   taskFieldRefusal,
   taskRefusalMessage,
   undoRefusalMessage,
@@ -36,6 +37,7 @@ import {
   claimTask,
   createTask,
   deleteTask,
+  nudgeTask,
   updateTask,
 } from "@/lib/tasks/tasks/tasks";
 import { asBoardView, writeBoardView } from "@/lib/tasks/view/view";
@@ -368,6 +370,27 @@ export async function claimTaskAction(groupUid: string, taskUid: string): Promis
   }
 
   revalidateBoard(target.values.groupUid);
+  return { error: null };
+}
+
+/**
+ * Tells whoever holds a task that somebody is waiting on it.
+ *
+ * @returns The refusal, or nothing at all. **It revalidates nothing**: a nudge
+ * changes no part of the task, so a redraw would cost a read and show the same
+ * board back. The press reports the outcome itself.
+ */
+export async function nudgeTaskAction(groupUid: string, taskUid: string): Promise<TaskPressState> {
+  const target = parseEditTaskTarget({ groupUid, taskUid });
+
+  if (!target.ok) return { error: "That task could not be found." };
+
+  try {
+    await nudgeTask(target.values.taskUid);
+  } catch (error) {
+    return { error: nudgeRefusalMessage(error) ?? actionFailureMessage(error) };
+  }
+
   return { error: null };
 }
 

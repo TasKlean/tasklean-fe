@@ -3860,6 +3860,81 @@ that cell opening the task: the menus' Claim row is the way in that keeps it. A 
 the chip as an `alert`, a row having no notice slot, and the bubble names its edge for the same
 reason a card's tooltips do.
 
+### Nudging: the chip that names the holder is the press that tells them
+
+The backend takes a nudge from any member (`canView`), changes nothing about the task, and answers
+with no body. That last part is what decides where it goes: there is nothing to revalidate and
+nothing visibly different afterwards, so unlike a claim the press has to report itself.
+
+**Three of the four refusals are knowable, and the fourth never can be.** `TASK_NOT_ASSIGNED`,
+`TASK_NOT_OPEN` and `TASK_NUDGE_SELF` are all read off the task, so `canNudgeTask` draws nothing
+where the endpoint would refuse, exactly as `canClaimTask` and `canUndoRound` do. The cooldown is
+different in kind: `TaskResponse` carries no field saying when a task was last nudged, and asking
+for one would be asking the backend to publish a rate limiter's state. So a drawn press can be
+refused, and the wording has to treat that as ordinary rather than as a fault.
+
+**The press is the chip, which is a symmetry rather than a convenience.** The cell that answers
+"whose is this" already becomes a press in one state: the pool chip is how an unheld task is
+taken. Making the held chip the nudge gives that cell one meaning at every state, and the two can
+never both be drawn, a task being either held or not. The cost is inherited from `ClaimChip`: the
+press is raised over the row's stretched link, so that cell stops opening the task, and the menu's
+View row is the way in that keeps.
+
+**The footer's dead press was the other half of the same insight.** A task somebody else holds drew
+a grey, disabled "Assigned to Ana" with a lock, and that is **exactly** the condition under which a
+nudge is possible, since `canRecordRound` excludes `COMPLETED` and `ARCHIVED` and leaves the
+endpoint's own `TaskStatus.OPEN`. So the one slot on the screen that said "you cannot do anything
+here" now holds the thing that can be done.
+
+It is live at rest rather than revealing itself on hover, which is where the first sketch of this
+went. A hover-only reveal means a phone and a tablet see a grey disabled-looking button that
+nudges somebody when tapped, and a screen reader hears one thing while the press does another.
+Nothing about who holds the task is lost: the `Assigned to` row says it directly above, with its
+own chip. The header's press keeps the dead pill, having no room for a second label beside the
+name.
+
+**The 429 gets a line of its own because the shared one accuses.** Two tiers guard a nudge, ten an
+hour per person and one an hour per task, and the filter writes its JSON before Spring MVC, so
+neither carries a code: all three possible refusals look identical on the wire. `rateLimitMessage`
+opens "Too many attempts", which is right for an abuse limit and wrong for somebody whose first
+nudge of the day met an hour-old cooldown. `nudgeRefusalMessage` says only when they may nudge
+again, which is true of every tier and of none of them accusingly.
+
+**A sent press goes quiet, which is the cooldown made visible.** The alternative was a notice
+hanging under one row of a board with nothing to clear it. Going quiet says the same thing in the
+place the reader is already looking and stops a second press earning a refusal. The chip's tick is
+a corner badge rather than a cell of its own: measured, the chip is 105x36 in all three states, so
+a board of them never shifts. Both reset on a reload, where the 429 is then the thing that says it.
+
+### Two colours the palette does not have, and a line that hung the wrong way
+
+DESIGN.md's range is slate blues, a sage green and a coral amber, which is a quiet palette and the
+reason a chip under the pointer could not simply borrow from it: every fill in there already means
+something on a board. A hovered claim in `success` would be the colour of a finished round; one in
+`secondary` would be the To do pill. So claim and nudge took a violet and a teal, declared as
+`--claim` and `--nudge` and named by role like everything else, but chosen to be outside the set.
+
+The teal is the closer of the two to what exists, 40 RGB units from the light scheme's link blue
+and, in dark, 44 from the success fill and 46 from the focus ring. Those were worth checking rather
+than waving away, and all three turn out to be adjacencies that cannot occur: the link is text
+where this is a fill, the success fill is the badge a chip wears **after** a nudge, by which point
+it is no longer a press and has no hover, and the ring is `focus-visible`, which a mouse hover does
+not raise. What the teal actually sits beside on a board is 200 units away or more.
+
+**The fill belongs to the chip, not to the press around it.** The chip carries its own background,
+so a colour on the button would simply sit underneath it. `AssigneeChip` is therefore told which
+press it is inside, and `TONE` writes the resting and hovered pair once per press: two background
+utilities in one class list would resolve in the stylesheet, which is the trap this file keeps
+returning to.
+
+**The refusal line was hanging off the wrong edge, and only in the panel.** `ClaimChip` takes an
+`align` for exactly this, and a row already passed `end` while a card passes `start`. The open
+task was passing neither, so it got the default: a 224px box hung from the **left** of a chip that
+`FactRow`'s `justify-end` had put against the panel's right edge. Measured, it ran 62px past, which
+is a horizontal scrollbar under a panel that should not scroll sideways at all. With `end` it lands
+40px inside. The same default was waiting on `ClaimChip` in that row, where it needed somebody else
+to take the task first to show itself.
+
 ### Undoing a round, and where a line goes when the press is gone
 
 `DELETE /api/task-completions/{uid}` takes the newest round back: the row goes inactive, the task's

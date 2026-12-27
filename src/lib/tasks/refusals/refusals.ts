@@ -23,6 +23,9 @@ const ARCHIVED = "TASK_ARCHIVED";
 const ALREADY_ASSIGNED = "TASK_ALREADY_ASSIGNED";
 const NOT_LATEST = "TASK_COMPLETION_NOT_LATEST";
 const DUE_DATE_PAST = "TASK_DUE_DATE_PAST";
+const NOT_ASSIGNED = "TASK_NOT_ASSIGNED";
+const NOT_OPEN = "TASK_NOT_OPEN";
+const NUDGE_SELF = "TASK_NUDGE_SELF";
 
 // Said rather than echoed. Spring's own line for a denied expression is a
 // constant that names nothing about tasks.
@@ -118,6 +121,47 @@ export function claimRefusalMessage(error: unknown): string | null {
 
   if (error.status === 409 && error.code === ALREADY_ASSIGNED) {
     return "Somebody has taken this task already. Refresh to see who has it.";
+  }
+
+  return taskGoneMessage(error);
+}
+
+/**
+ * When the reader may nudge again, which is the whole of what a 429 here says.
+ *
+ * @param seconds What `Retry-After` carried, null where it was missing.
+ * @returns A line of its own rather than `rateLimitMessage`'s, which opens
+ * "Too many attempts": true of an abuse limit and an accusation for a cooldown
+ * somebody met on their first nudge of the day.
+ */
+function nudgeAgainIn(seconds: number | null): string {
+  if (!seconds || seconds < 60) return "You can nudge again shortly.";
+
+  const minutes = Math.ceil(seconds / 60);
+
+  return `You can nudge again in ${minutes} minute${minutes === 1 ? "" : "s"}.`;
+}
+
+/**
+ * Phrases a nudge the backend would not send.
+ *
+ * @returns The message, or null for anything else. The three 409s are the ones
+ * `canNudgeTask` already gates, so meeting one means the task moved under the
+ * reader. **The 429 is the ordinary answer rather than a fault**: one nudge an
+ * hour per task is a cooldown, so the shared `rateLimitMessage` would tell
+ * somebody on their first nudge of the day that they had made too many
+ * attempts. None of the three tiers carries a code, so this one line has to be
+ * true of all of them, which saying nothing about how many is what achieves.
+ */
+export function nudgeRefusalMessage(error: unknown): string | null {
+  if (!isApiError(error)) return null;
+
+  if (error.status === 429) return nudgeAgainIn(error.retryAfterSeconds);
+
+  if (error.status === 409) {
+    if (error.code === NOT_ASSIGNED) return "Nobody holds this task yet. Assign it first.";
+    if (error.code === NOT_OPEN) return "This task is not waiting to be done.";
+    if (error.code === NUDGE_SELF) return "This task is yours already.";
   }
 
   return taskGoneMessage(error);

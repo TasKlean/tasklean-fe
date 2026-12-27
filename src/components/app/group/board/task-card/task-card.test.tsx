@@ -25,6 +25,7 @@ function card(task: Task) {
       groupUid="g1"
       canEdit={false}
       canClaim={false}
+      canNudge={false}
       canArchive={false}
       now={NOW}
       timeZone="Europe/Ljubljana"

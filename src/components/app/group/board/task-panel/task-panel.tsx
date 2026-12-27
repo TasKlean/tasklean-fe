@@ -54,6 +54,9 @@ type TaskPanelProps = {
   // False where the task has no round left to record, which is a one-off that
   // is done and anything archived.
   canComplete: boolean;
+  // Whether somebody else holds it and is still expected to do it, which is
+  // what the reader's footer press becomes where it would otherwise be dead.
+  canNudge: boolean;
   // The member the task is assigned to, where that is somebody other than the
   // reader, whom the endpoint refuses.
   heldBy: string | null;
@@ -97,6 +100,7 @@ export function TaskPanel({
   byline,
   canEdit,
   canComplete,
+  canNudge,
   heldBy,
   doneFor,
   canSkip,
@@ -218,6 +222,7 @@ export function TaskPanel({
       closeHref={closeHref}
       requiresProof={values.requiresPhotoProof}
       canComplete={canComplete}
+      canNudge={canNudge}
       heldBy={heldBy}
       doneFor={doneFor}
       canSkip={canSkip}

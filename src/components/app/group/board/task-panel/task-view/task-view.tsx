@@ -18,6 +18,7 @@ import {
 import type { ReactNode } from "react";
 import { AssigneeChip } from "@/components/app/group/board/assignee-chip/assignee-chip";
 import { ClaimChip } from "@/components/app/group/board/claim-chip/claim-chip";
+import { NudgeChip } from "@/components/app/group/board/nudge-chip/nudge-chip";
 import { DueChip } from "@/components/app/group/board/due-chip/due-chip";
 import { PriorityMark } from "@/components/app/group/board/priority-mark/priority-mark";
 import { DescriptionBlock } from "@/components/app/group/board/task-panel/task-view/description-block";
@@ -46,6 +47,9 @@ type TaskViewProps = {
   // True where nobody holds the task and a round is open, which turns the
   // assignee's own chip into the press that takes it.
   canClaim: boolean;
+  // Whether somebody else holds it and is still expected to do it, which is
+  // what turns their own chip into the press that tells them so.
+  canNudge: boolean;
   now: Date;
   timeZone: string;
   // The rounds this task has recorded, read by the page and rendered inside
@@ -73,6 +77,7 @@ export function TaskView({
   category,
   groupUid,
   canClaim,
+  canNudge,
   now,
   timeZone,
   history,
@@ -140,12 +145,24 @@ export function TaskView({
       ) : null}
 
       <FactCard>
+        {/* `align="end"`: the row's value column is `justify-end`, so the chip
+            sits at the panel's own right edge and a line hung from its left
+            runs past it and widens the page. */}
         <FactRow icon={<UserRound className={ICON} aria-hidden />} label="Assigned to">
           {canClaim ? (
             <ClaimChip
               groupUid={groupUid}
               taskUid={task.uid ?? ""}
               name={task.name ?? "this task"}
+              align="end"
+            />
+          ) : canNudge ? (
+            <NudgeChip
+              groupUid={groupUid}
+              taskUid={task.uid ?? ""}
+              member={task.assignedTo}
+              taskName={task.name ?? "this task"}
+              align="end"
             />
           ) : (
             <AssigneeChip member={task.assignedTo} />

@@ -13,6 +13,7 @@ import { CalendarClock, Pencil, Timer } from "lucide-react";
 import Link from "next/link";
 import { AssigneeChip } from "@/components/app/group/board/assignee-chip/assignee-chip";
 import { ClaimChip } from "@/components/app/group/board/claim-chip/claim-chip";
+import { NudgeChip } from "@/components/app/group/board/nudge-chip/nudge-chip";
 import {
   CARD_ACTION,
   CARD_ACTIONS,
@@ -49,6 +50,9 @@ type TaskCardProps = {
   // True where nobody holds the task and a round is open, which turns the
   // pool chip into the press that takes it.
   canClaim: boolean;
+  // Whether somebody else holds it and is still expected to do it, which is
+  // what turns their own chip into the press that tells them so.
+  canNudge: boolean;
   // False where the task is archived already, or is not the reader's.
   canArchive: boolean;
   now: Date;
@@ -110,6 +114,7 @@ export function TaskCard({
   groupUid,
   canEdit,
   canClaim,
+  canNudge,
   canArchive,
   now,
   timeZone,
@@ -235,6 +240,13 @@ export function TaskCard({
         <span className="gap-space-sm mt-auto flex items-end justify-between">
           {canClaim ? (
             <ClaimChip groupUid={groupUid} taskUid={task.uid ?? ""} name={name} />
+          ) : canNudge ? (
+            <NudgeChip
+              groupUid={groupUid}
+              taskUid={task.uid ?? ""}
+              member={task.assignedTo}
+              taskName={name}
+            />
           ) : (
             <Tooltip text="Assigned to" place="above-start" width="shrink">
               <AssigneeChip member={task.assignedTo} />

@@ -38,6 +38,7 @@ function reader(overrides: Partial<React.ComponentProps<typeof TaskReader>> = {}
       closeHref="/app/groups/g1"
       requiresProof={false}
       canComplete
+      canNudge={false}
       heldBy={null}
       doneFor={null}
       canSkip

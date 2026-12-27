@@ -84,6 +84,28 @@ export function canClaimTask(task: Task): boolean {
 }
 
 /**
+ * Whether the reader may nudge whoever holds this task.
+ *
+ * @param task The task, whose `assignedTo` names the member a nudge reaches.
+ * @param myMemberUid The reader's own membership in this group.
+ * @returns True where the endpoint would take one: somebody holds the task, it
+ * is not the reader, and the task is still waiting to be done. Those are the
+ * three the backend refuses with a code, and all three are knowable here. **The
+ * cooldown is not**: nothing on a task says when it was last nudged, so a drawn
+ * press can still be refused with a 429 and that is the ordinary case. A
+ * reader this cannot place is offered the press rather than denied it, since
+ * the worst it can earn is the endpoint saying the task is already theirs.
+ */
+export function canNudgeTask(task: Task, myMemberUid: string | null): boolean {
+  const holder = task.assignedTo?.memberUid;
+
+  if (!holder || holder === myMemberUid) return false;
+
+  // The endpoint's own `TaskStatus.OPEN`, which is TODO and IN_PROGRESS.
+  return task.status === "TODO" || task.status === "IN_PROGRESS";
+}
+
+/**
  * Whether the reader may take this round back.
  *
  * @param task The task the round belongs to, whose status is what refuses an

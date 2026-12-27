@@ -82,6 +82,20 @@ export async function claimTask(uid: string): Promise<Task> {
 }
 
 /**
+ * Tells whoever holds a task that somebody is waiting on it. Any member may,
+ * since asking is not a right over the task, and nothing about the task
+ * changes: there is no body and nothing comes back.
+ *
+ * @param uid The task's own uid.
+ * @throws ApiError 409 for a task nobody holds, one that is not waiting to be
+ * done, and one the caller holds themselves; 429 for the cooldown, which is
+ * one nudge an hour per task and carries no code to tell it from the others.
+ */
+export async function nudgeTask(uid: string): Promise<void> {
+  await serverApi<void>(`/api/tasks/${encodeURIComponent(uid)}/nudge`, { method: "POST" });
+}
+
+/**
  * Deletes a task, which releases its photo and takes its rounds off a share.
  *
  * @param uid The task's own uid.

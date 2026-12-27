@@ -3,6 +3,7 @@ import { ApiError } from "@/lib/api/errors";
 import {
   claimRefusalMessage,
   completionRefusalMessage,
+  nudgeRefusalMessage,
   taskGoneMessage,
   taskFieldRefusal,
   taskNotYoursMessage,
@@ -185,5 +186,45 @@ describe("undoRefusalMessage", () => {
   it("leaves a 409 it has no words for to the generic line", () => {
     expect(undoRefusalMessage(new ApiError(409, "nope"))).toBeNull();
     expect(undoRefusalMessage(new ApiError(500, "boom"))).toBeNull();
+  });
+});
+
+describe("nudgeRefusalMessage", () => {
+  it.each([
+    ["TASK_NOT_ASSIGNED", "Nobody holds this task yet"],
+    ["TASK_NOT_OPEN", "not waiting to be done"],
+    ["TASK_NUDGE_SELF", "yours already"],
+  ])("phrases %s, which means the task moved under the reader", (code, said) => {
+    expect(nudgeRefusalMessage(new ApiError(409, "no", null, code))).toContain(said);
+  });
+
+  it("says when the cooldown is up, never that there were too many attempts", () => {
+    const said = nudgeRefusalMessage(new ApiError(429, "Too many requests", 2880));
+
+    expect(said).toBe("You can nudge again in 48 minutes.");
+    expect(said).not.toContain("Too many");
+  });
+
+  it("says one minute without a plural", () => {
+    expect(nudgeRefusalMessage(new ApiError(429, "no", 60))).toBe(
+      "You can nudge again in 1 minute.",
+    );
+  });
+
+  it("stays vague where Retry-After said nothing useful", () => {
+    expect(nudgeRefusalMessage(new ApiError(429, "no", null))).toBe("You can nudge again shortly.");
+    expect(nudgeRefusalMessage(new ApiError(429, "no", 30))).toBe("You can nudge again shortly.");
+  });
+
+  it("reports a task that is gone, a stale board being how a nudge is pressed", () => {
+    expect(nudgeRefusalMessage(new ApiError(404, "Task not found"))).toContain("removed");
+  });
+
+  it("passes a 403 to the generic line, which here is not being in the group", () => {
+    expect(nudgeRefusalMessage(new ApiError(403, "Access denied"))).toBeNull();
+  });
+
+  it("passes anything that is not a refusal of ours", () => {
+    expect(nudgeRefusalMessage(new Error("offline"))).toBeNull();
   });
 });

@@ -4,6 +4,7 @@ import {
   canArchiveTask,
   canClaimTask,
   canEditTask,
+  canNudgeTask,
   canUndoRound,
   isUnclaimed,
 } from "@/lib/tasks/permissions/permissions";
@@ -131,5 +132,35 @@ describe("canUndoRound", () => {
 
   it("refuses a member a round attributed to nobody", () => {
     expect(canUndoRound(task(), { uid: "c9" }, "c9", MINE, "GROUP_MEMBER")).toBe(false);
+  });
+});
+
+describe("canNudgeTask", () => {
+  const held = (overrides: Partial<Task> = {}) =>
+    task({ assignedTo: { memberUid: THEIRS }, status: "TODO", ...overrides });
+
+  it("lets any member tell whoever is holding a task", () => {
+    expect(canNudgeTask(held(), MINE)).toBe(true);
+  });
+
+  it("refuses a task nobody holds, which the endpoint answers TASK_NOT_ASSIGNED", () => {
+    expect(canNudgeTask(task({ status: "TODO" }), MINE)).toBe(false);
+  });
+
+  it("refuses the reader their own task, which answers TASK_NUDGE_SELF", () => {
+    expect(canNudgeTask(held({ assignedTo: { memberUid: MINE } }), MINE)).toBe(false);
+  });
+
+  it("refuses a task that is not waiting, which answers TASK_NOT_OPEN", () => {
+    expect(canNudgeTask(held({ status: "COMPLETED" }), MINE)).toBe(false);
+    expect(canNudgeTask(held({ status: "ARCHIVED" }), MINE)).toBe(false);
+  });
+
+  it("takes a task in progress, which is the endpoint's other open status", () => {
+    expect(canNudgeTask(held({ status: "IN_PROGRESS" }), MINE)).toBe(true);
+  });
+
+  it("draws the press for a reader it cannot place, the endpoint being the authority", () => {
+    expect(canNudgeTask(held(), null)).toBe(true);
   });
 });

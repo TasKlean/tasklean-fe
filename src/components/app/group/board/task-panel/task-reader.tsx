@@ -13,6 +13,7 @@ import { useCallback, useState, type ReactNode } from "react";
 import { ArchiveTask } from "@/components/app/group/board/task-panel/archive-task";
 import { CompleteButton } from "@/components/app/group/board/task-panel/complete-button/complete-button";
 import { DeleteTask } from "@/components/app/group/board/task-panel/delete-task";
+import { NudgePress } from "@/components/app/group/board/task-panel/complete-button/nudge-press";
 import type { PanelNotice } from "@/components/app/group/board/task-panel/task-panel.types";
 import { FormNotice } from "@/components/common/form-notice";
 import { SidePanel } from "@/components/common/side-panel/side-panel";
@@ -32,6 +33,9 @@ type TaskReaderProps = {
   // False where there is nothing left to record: a one-off that is done draws
   // no Complete press at all, the Done pill above its name being what says so.
   canComplete: boolean;
+  // Whether somebody else holds it and is still expected to do it, which is
+  // what the footer's own press becomes where it would otherwise be dead.
+  canNudge: boolean;
   // Whose task it is, where that is not the reader: the press is then drawn
   // dead and says so, rather than leading to a refusal.
   heldBy: string | null;
@@ -76,6 +80,7 @@ export function TaskReader({
   closeHref,
   requiresProof,
   canComplete,
+  canNudge,
   heldBy,
   doneFor,
   canSkip,
@@ -134,20 +139,34 @@ export function TaskReader({
             <>
               {taskUid && canComplete ? (
                 <div className="flex min-w-0 flex-1">
-                  <CompleteButton
-                    size="lg"
-                    groupUid={groupUid}
-                    taskUid={taskUid}
-                    requiresProof={requiresProof}
-                    heldBy={heldBy}
-                    doneFor={doneFor}
-                    busy={recording}
-                    canSkip={canSkip}
-                    onBusy={onBusy}
-                    onDetails={onComplete}
-                    onSkip={onSkip}
-                    onNotice={onNotice}
-                  />
+                  {/* The one slot a dead press used to hold: a task somebody
+                      else has cannot be finished here, so the press does the
+                      thing that is left. The header's stays the dead pill,
+                      having no room for a second label beside the name. */}
+                  {canNudge && heldBy ? (
+                    <NudgePress
+                      groupUid={groupUid}
+                      taskUid={taskUid}
+                      heldBy={heldBy}
+                      size="lg"
+                      onNotice={onNotice}
+                    />
+                  ) : (
+                    <CompleteButton
+                      size="lg"
+                      groupUid={groupUid}
+                      taskUid={taskUid}
+                      requiresProof={requiresProof}
+                      heldBy={heldBy}
+                      doneFor={doneFor}
+                      busy={recording}
+                      canSkip={canSkip}
+                      onBusy={onBusy}
+                      onDetails={onComplete}
+                      onSkip={onSkip}
+                      onNotice={onNotice}
+                    />
+                  )}
                 </div>
               ) : null}
 

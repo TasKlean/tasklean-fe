@@ -17,7 +17,7 @@ const NOW = new Date("2026-03-10T09:00:00Z");
 const HREF = "/app/groups/g1?task=t1";
 const EDIT = "/app/groups/g1?task=t1&edit=1";
 
-function row(task: Partial<Task>, canEdit = true, canClaim = false) {
+function row(task: Partial<Task>, canEdit = true, canClaim = false, canNudge = false) {
   return render(
     <ul>
       <TaskRow
@@ -28,6 +28,7 @@ function row(task: Partial<Task>, canEdit = true, canClaim = false) {
         groupUid="g1"
         canEdit={canEdit}
         canClaim={canClaim}
+        canNudge={canNudge}
         canArchive={canEdit}
         now={NOW}
         timeZone={ZONE}
@@ -100,6 +101,31 @@ describe("TaskRow", () => {
     expect(screen.getByText("Status")).toBeInTheDocument();
     expect(screen.getByText("Priority")).toBeInTheDocument();
     expect(screen.getByText("Assigned to")).toBeInTheDocument();
+  });
+});
+
+describe("TaskRow nudging", () => {
+  const ANA = { memberUid: "m2", name: "Ana", lastName: "Kos" };
+
+  it("makes the holder's own chip the press that tells them", () => {
+    row({ assignedTo: ANA }, false, false, true);
+
+    expect(
+      screen.getByRole("button", { name: "Nudge Ana Kos about Mop the floor" }),
+    ).toBeInTheDocument();
+  });
+
+  it("leaves the chip a chip where there is nobody to nudge", () => {
+    row({ assignedTo: ANA });
+
+    expect(screen.queryByRole("button", { name: /^Nudge/ })).toBeNull();
+  });
+
+  it("keeps the claim press where nobody holds it, the two never both being drawn", () => {
+    row({ assignedTo: undefined }, false, true, true);
+
+    expect(screen.getByRole("button", { name: "Claim Mop the floor" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Nudge/ })).toBeNull();
   });
 });
 

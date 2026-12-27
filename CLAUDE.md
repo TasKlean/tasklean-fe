@@ -30,9 +30,10 @@ Deleting is in the editor's footer and in **a row's own menu**, which the three 
 desk and a long press on a phone. **Completing is built**: one press records a round, a view off it
 takes the minutes, a note and a photo, and **the rounds already recorded are a list in the task's
 own facts**, each opening the round it names, and **the newest of them can be taken back**, from
-that round's own panel and from its row. **Skipping, claiming and archiving are built too**: a
-skip is a view off the Complete chevron taking a reason, a claim is the pool chip itself and a row
-in both menus, and archiving confirms in place in the task's footer and in both menus.
+that round's own panel and from its row. **Skipping, claiming, nudging and archiving are built
+too**: a skip is a view off the Complete chevron taking a reason, a claim is the pool chip itself
+and a row in both menus, a nudge is the holder's own chip and the footer press that used to be
+dead, and archiving confirms in place in the task's footer and in both menus.
 
 - `overview/information` holds every field a group has; `overview/members` is the roster an admin
   promotes, demotes and removes from, with leaving at the end. `overview/activity` is the group's
@@ -319,7 +320,9 @@ src/
                        task), task-list (+ no-tasks) drawing either task-row
                        (+ row-press (the element, its long press and its menu),
                        due-digits, due-chip, task-marks (repeat and photo
-                       proof), priority-mark, assignee-chip, claim-chip (that
+                       proof), priority-mark, assignee-chip, nudge-chip (that
+                       chip as the press that tells whoever holds the task),
+                       claim-chip (that
                        chip as the press that takes an unheld task), task-menu
                        (+ menu-rows: view, claim, edit, archive and delete,
                        + .types)) or
@@ -333,9 +336,10 @@ src/
                        press reports), task-reader, task-editor, delete-task,
                        archive-task,
                        complete-button/ (which press this task earns, drawn
-                       one file each: record-form, proof-press, dead-press and
-                       other-ways, the menu that leads to the longer way and to
-                       the skip, over one .styles), complete-form/ (the
+                       one file each: record-form, proof-press, dead-press,
+                       nudge-press (what the dead one becomes where somebody
+                       else holds the task) and other-ways, the menu that leads
+                       to the longer way and to the skip, over one .styles), complete-form/ (the
                        round's own view, + .labels), skip-form/ (the round
                        nobody did, + .labels), round-panel/ (round-panel and round-view: one
                        recorded round, read), undo-round/ (the press that takes
@@ -497,11 +501,13 @@ src/
                        among them, which the board cannot answer), filter/ (URL <-> query <-> endpoint params,
                        the hrefs the board's controls hang off, what the URL
                        asks of the panel, and what those controls offer),
-                       permissions/ (who may change one task),
+                       permissions/ (who may change one task, and who may
+                       nudge whoever holds it),
                        recurrence/ (how often one comes back, in words),
                        status/ (where one has got to, in words),
                        refusals/ (the 403 and the 404 a press runs into, the
-                       four 409s a round does, and what refuses an undo),
+                       four 409s a round does, what refuses an undo, and the
+                       three 409s and the cooldown a nudge meets),
                        view/ (the list-or-cards cookie),
                        write/ (form fields <-> the write body, and the due
                        date's two halves <-> one instant)
@@ -1298,10 +1304,54 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   control is the chip rather than something beside it, and padding it out would move every row's
   last column. **It touches neither the owner nor the status**: a claim moves the
   round in hand, and a repeating task hands it back to its owner when the round is recorded.
+- **Nudging is every member's too, and the holder's own chip is the press.** `POST
+  /api/tasks/{uid}/nudge` takes an empty body and answers with nothing: the task does not change,
+  so **the action revalidates nothing** and the press reports itself. The chip that says who holds
+  a task becomes the press that tells them, the same idea as the pool chip being the press that
+  takes an unheld one, so one cell answers "whose is this" and does the one thing there is to do
+  about it. `NudgeChip` is `ClaimChip`'s shape down to the raised `z-10` and the 36px press, and
+  the two are **never both drawn**: a task is either held or it is not.
+- **Claim and nudge wear two colours the palette has not got.** `--claim` is a violet and
+  `--nudge` a teal, declared in `globals.css` like every other colour and named by role, but
+  deliberately outside DESIGN.md's own range of slate blues, sage and coral: a chip under the
+  pointer must not read as a status, a priority or a label's own tint. The fill is on the chip
+  rather than the press around it, through `group-hover:` and an `AssigneeChip` told which press
+  it sits in, since a background on the button would sit under the chip's own. **Each state's fill
+  and text are written once**, two background utilities in one class list resolving in the
+  stylesheet. The footer's Nudge press wears the same teal, so a nudge is one colour wherever it
+  is offered. Measured: 6.57 and 4.75 on their own text in light, 8.17 both in dark.
+- **A refusal hangs from the edge the chip is against.** `FactRow`'s value column is `justify-end`,
+  so a chip in the open task sits on the panel's own right edge and a 224px line hung from its
+  left ran **62px past it**, which is a horizontal scrollbar under the whole panel. Both chips pass
+  `align="end"` there, where a card's pass `start` and a row's already passed `end`. Measured, both
+  ways.
+- **`canNudgeTask` gates three of the four refusals and cannot gate the fourth.**
+  `TASK_NOT_ASSIGNED`, `TASK_NOT_OPEN` and `TASK_NUDGE_SELF` are all knowable from the task, so the
+  press is simply not drawn. **The cooldown is not**: nothing on a `TaskResponse` says when a task
+  was last nudged, so a drawn press can still be refused and that is the ordinary case rather than
+  a fault. A reader with no membership of their own is offered the press, the worst it can earn
+  being the endpoint saying the task is already theirs.
+- **A nudge's 429 is worded by itself, because the shared line accuses.** Two tiers guard it, ten
+  an hour per person and **one an hour per task**, and neither carries a code, so nothing can tell
+  them apart. `rateLimitMessage` opens "Too many attempts", which is true of an abuse limit and
+  wrong for a cooldown somebody met on their first nudge of the day, so `nudgeRefusalMessage` says
+  only when they may nudge again: one sentence, true of every tier.
+- **A press that has nudged goes quiet, which is what the cooldown has just made true.** The chip
+  keeps its size and wears a tick as a **corner badge**, absolutely positioned, since a cell of its
+  own would widen the chip and shift every row on the board. Measured: 105x36 in all three states.
+  The footer's press goes dead and reads `Nudged Ana`. Both reset on a reload, where the 429 then
+  carries the wording.
+- **The footer's dead press becomes the live one, and it is live at rest.** A task somebody else
+  holds drew a grey `Assigned to Ana` with a lock, which is exactly when a nudge is possible, so
+  that slot now reads `Nudge Ana` in the nudge colour rather than the brand fill. **No hover-only
+  reveal**: a touch screen has no hover, and a control that looks disabled while being pressable
+  cannot be recovered from there. Who holds the task is still said by the `Assigned to` row above
+  it. **The header's press keeps the dead pill**, having no room for a second label beside the
+  name, and a refusal goes to the panel's own notice rather than a line of the press's own.
 - **A trail line exists for all three**, keyed on the action and `TASK`, because the backend files
   a round, a claim and an archive against the task rather than against the row it wrote:
   `TASK_SKIPPED`, `TASK_MISSED`, `TASK_CLAIMED`, `TASK_ASSIGNED`, `TASK_ARCHIVED` and
-  `COMPLETION_UNDONE`.
+  `COMPLETION_UNDONE`. A nudge writes no trail line at all, nothing about the task having moved.
 - **The task's name is one line with the whole of it a press away.** `ClippedName` is the group
   card's own control, moved to `common/`: a 100-character name, or one unbroken word, otherwise
   widened the panel on a phone. The description is the same idea by character count, and **the

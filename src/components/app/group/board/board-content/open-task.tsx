@@ -9,7 +9,7 @@ import { HistoryList } from "@/components/app/group/board/task-panel/task-view/h
 import { TaskView } from "@/components/app/group/board/task-panel/task-view/task-view";
 import type { Category } from "@/lib/labels/categories/categories.types";
 import type { RoundPage } from "@/lib/tasks/completions/completions.types";
-import { canClaimTask } from "@/lib/tasks/permissions/permissions";
+import { canClaimTask, canNudgeTask } from "@/lib/tasks/permissions/permissions";
 import type { Task } from "@/lib/tasks/tasks/tasks.types";
 
 type OpenTaskProps = {
@@ -19,6 +19,9 @@ type OpenTaskProps = {
   history: RoundPage | null;
   categories: Category[];
   groupUid: string;
+  // The reader's own membership, which is what tells a task they hold from one
+  // somebody else does: only the latter may be nudged.
+  myMemberUid: string | null;
   taskHref: string;
   undoneHref: string;
   undoable: boolean;
@@ -32,6 +35,7 @@ export function OpenTask({
   history,
   categories,
   groupUid,
+  myMemberUid,
   taskHref,
   undoneHref,
   undoable,
@@ -44,6 +48,7 @@ export function OpenTask({
       category={categories.find((held) => held.uid === task.categoryUid)}
       groupUid={groupUid}
       canClaim={canClaimTask(task)}
+      canNudge={canNudgeTask(task, myMemberUid)}
       now={now}
       timeZone={timeZone}
       history={

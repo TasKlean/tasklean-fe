@@ -20,7 +20,7 @@ import type {
   TaskQuery,
   WhoChoice,
 } from "@/lib/tasks/filter/filter.types";
-import { canArchiveTask, canUndoRound } from "@/lib/tasks/permissions/permissions";
+import { canArchiveTask, canNudgeTask, canUndoRound } from "@/lib/tasks/permissions/permissions";
 import type { Task } from "@/lib/tasks/tasks/tasks.types";
 import { taskValues } from "@/lib/tasks/write/write";
 import { dayKey } from "@/lib/time/day/day";
@@ -93,6 +93,7 @@ export function BoardPanels({
             history={history}
             categories={categories}
             groupUid={groupUid}
+            myMemberUid={myMemberUid}
             taskHref={hrefs.task}
             undoneHref={hrefs.undone}
             undoable={facts.undoable}
@@ -122,6 +123,7 @@ export function BoardPanels({
       doneFor={facts.doneFor}
       canSkip={facts.skippable}
       canArchive={open ? canArchiveTask(open, myMemberUid, myRole) : false}
+      canNudge={open ? canNudgeTask(open, myMemberUid) : false}
       undone={request.undone}
       path={path}
       query={query}

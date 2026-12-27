@@ -87,6 +87,12 @@
   --color-warning-subtle: var(--warning-subtle);
   --color-warning-subtle-foreground: var(--warning-subtle-foreground);
 
+  /* Not in DESIGN.md: the two presses a chip becomes, and nothing else. */
+  --color-claim: var(--claim);
+  --color-claim-foreground: var(--claim-foreground);
+  --color-nudge: var(--nudge);
+  --color-nudge-foreground: var(--nudge-foreground);
+
   /* `border` divides, `input` outlines a field, `ring` is the focus halo. */
   --color-border: var(--border);
   --color-input: var(--input);
@@ -300,6 +306,16 @@
   --warning-subtle: #fadbd1;
   --warning-subtle-foreground: #7a2f18;
 
+  /* The two presses a member's own chip becomes. Deliberately outside
+   * DESIGN.md's palette, which holds no violet and no teal, so neither can be
+   * mistaken for a status, a priority or a label's own colour. Measured: 6.57
+   * and 4.75 on their own text here, 8.17 both in dark. */
+  --claim: #6d4aa8; /* violet: taking a task on */
+  --claim-foreground: #ffffff;
+
+  --nudge: #17807d; /* teal: telling whoever holds one */
+  --nudge-foreground: #ffffff;
+
   --border: #c2c7cd; /* outline-variant */
   --input: #e1e6d8; /* prose "warm neutral border" */
   --ring: #7aaace; /* prose "Soft Denim" focus */
@@ -385,6 +401,12 @@
     --warning-foreground: #4a1708;
     --warning-subtle: #6d2714;
     --warning-subtle-foreground: #fadbd1;
+
+    --claim: #c7aef0;
+    --claim-foreground: #2a1748;
+
+    --nudge: #7fd2cf;
+    --nudge-foreground: #06302f;
 
     --border: #42474d; /* light's on-surface-variant */
     --input: #42474d;
