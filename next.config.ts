@@ -9,6 +9,21 @@ const nextConfig: NextConfig = {
     // allowing any host would make the optimizer an open image proxy.
     remotePatterns: [{ protocol: "https", hostname: "**.googleusercontent.com" }],
   },
+  /**
+   * Keeps the service worker out of the HTTP cache.
+   *
+   * @returns The one rule. A worker served from cache is a worker that goes on
+   * running after it has been replaced, and the suppression rule inside it is
+   * the kind of thing we will want to be able to correct within the hour.
+   */
+  async headers() {
+    return [
+      {
+        source: "/sw.js",
+        headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }],
+      },
+    ];
+  },
 };
 
 export default nextConfig;

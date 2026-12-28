@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type RenameState = { error: string | null; done?: boolean };
 
@@ -10,10 +10,16 @@ const renameDeviceAction = vi.fn<(previous: unknown, data: FormData) => Promise<
   async () => ({ error: null, done: true }),
 );
 
+const removePushAction = vi.fn(async () => null);
+
 vi.mock("@/app/(app)/app/settings/devices/actions/actions", () => ({
   signOutDeviceAction: vi.fn(),
   removeDeviceAction: vi.fn(),
   renameDeviceAction: (previous: unknown, data: FormData) => renameDeviceAction(previous, data),
+}));
+
+vi.mock("@/app/(app)/actions/actions", () => ({
+  removePushAction: () => removePushAction(),
 }));
 
 import { DeviceRow } from "@/components/app/settings/devices/device-row/device-row";
@@ -24,13 +30,25 @@ const BASE = {
   mobile: false,
   current: false,
   active: true,
+  push: false,
   ipAddress: "203.0.113.9",
   lastUsed: "14 Oct 2026, 21:40",
 };
 
+function browser(permission: NotificationPermission) {
+  vi.stubGlobal("PushManager", class {});
+  vi.stubGlobal("Notification", { permission });
+  vi.stubGlobal("navigator", { serviceWorker: {} });
+}
+
 beforeEach(() => {
   renameDeviceAction.mockClear();
   renameDeviceAction.mockImplementation(async () => ({ error: null, done: true }));
+  removePushAction.mockClear();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe("DeviceRow for a live session", () => {
@@ -172,5 +190,55 @@ describe("DeviceRow with no uid", () => {
 
     expect(screen.getByText("Chrome on Windows")).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("the push mark", () => {
+  it("is drawn only for a device with an address stored", () => {
+    const { rerender } = render(<DeviceRow {...BASE} />);
+
+    expect(screen.queryAllByText("Push notifications on")).toHaveLength(0);
+
+    rerender(<DeviceRow {...BASE} push />);
+
+    expect(screen.getAllByText("Push notifications on").length).toBeGreaterThan(0);
+  });
+
+  it("is still drawn for a signed-out device, which keeps its address", () => {
+    render(<DeviceRow {...BASE} active={false} push />);
+
+    expect(screen.getAllByText("Push notifications on").length).toBeGreaterThan(0);
+    expect(screen.getByText("Signed out")).toBeInTheDocument();
+  });
+
+  it("goes from the reader's own device where the browser no longer permits push", async () => {
+    browser("denied");
+    render(<DeviceRow {...BASE} current push />);
+
+    await waitFor(() => expect(removePushAction).toHaveBeenCalled());
+
+    expect(screen.queryAllByText("Push notifications on")).toHaveLength(0);
+  });
+
+  it("stays on another device, whose browser this one knows nothing about", async () => {
+    browser("denied");
+    render(<DeviceRow {...BASE} push />);
+
+    await waitFor(() =>
+      expect(screen.getAllByText("Push notifications on").length).toBeGreaterThan(0),
+    );
+
+    expect(removePushAction).not.toHaveBeenCalled();
+  });
+
+  it("survives a subscription this browser cannot read, the permission being the test", async () => {
+    browser("granted");
+    render(<DeviceRow {...BASE} current push />);
+
+    await waitFor(() =>
+      expect(screen.getAllByText("Push notifications on").length).toBeGreaterThan(0),
+    );
+
+    expect(removePushAction).not.toHaveBeenCalled();
   });
 });

@@ -33,10 +33,12 @@ import {
 
 export const config = {
   // `/api` excluded: Route Handlers must answer 401, not redirect to HTML.
+  // `sw.js` and the manifest too: both are fetched without a session, and a
+  // worker script answered with a redirect is rejected by the browser outright.
   matcher: [
     // An escaped string, not String.raw: Next reads this export statically, and a
     // tagged template fails the build as an invalid segment config.
-    "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|webp|ico)$).*)",
+    "/((?!api|_next/static|_next/image|favicon\\.ico|sw\\.js|manifest\\.webmanifest|.*\\.(?:png|jpg|jpeg|svg|webp|ico)$).*)",
   ],
 };
 

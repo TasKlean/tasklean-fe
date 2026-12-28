@@ -1,7 +1,8 @@
 # CLAUDE.md
 
-TasKlean frontend: Next.js + TailwindCSS web app consuming the TasKlean REST API. Installing it as
-a PWA is phase 10 and is not built: there is no manifest and no service worker.
+TasKlean frontend: Next.js + TailwindCSS web app consuming the TasKlean REST API. **Push is
+built**, so there is a manifest and a service worker; the rest of the PWA, phase 10's install
+prompt and offline shell, is not.
 
 This file is the reference: what exists, where it lives, and the rules. For the reasoning behind any
 of it, see [PROJECT_BIBLE.md](PROJECT_BIBLE.md).
@@ -79,9 +80,12 @@ enrolling, turning it off and reissuing recovery codes. Every `/api/account/2fa`
 caller.
 
 **Verified against a real backend**: register, verification, password login, password reset, token
-rotation and the whole two-factor section. **Against a stub only**: account, user-settings and
-notification-settings. **Never run**: the group and membership endpoints. Every automated test is
-MSW.
+rotation, the whole two-factor section, and **push end to end**, from the browser's own
+subscription through the queue and the Go sender to a notification on the desktop. **Run against a
+local backend in ordinary use, never audited endpoint by endpoint**: the group, membership, task
+and notification endpoints, the devices list and the `user-settings` read the theme probe makes, so
+a happy path is known to work where a refusal path may never have been seen. **Against a stub
+only**: `/api/account`'s own credential endpoints. Every automated test is MSW.
 
 ## Quick reference
 
@@ -122,6 +126,11 @@ Swagger UI (local only): http://localhost:8080/swagger-ui.html
 `Dockerfile` is a three-stage build (deps, build, runtime) on `node:26-alpine`, running as a
 non-root user and serving `next.config.ts`'s `output: "standalone"` bundle with `node server.js`.
 `.dockerignore` keeps `node_modules`, `.next` and `.git` out of the context.
+
+**`public/` is copied explicitly, and that line is load-bearing.** `output: "standalone"` emits
+`node_modules`, `package.json` and `server.js` and nothing else, so without the copy the service
+worker and the manifest's icons 404 in the image while working perfectly in `next dev`, which is
+push silently not existing anywhere it is deployed.
 
 **The image takes no build arguments, and one image runs anywhere.** A build needs no environment at
 all. `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is never inlined, because its only reader is `getEnv()` in a
@@ -179,17 +188,23 @@ Per GitHub Environment (`Staging`, `Production`): `RENDER_DEPLOY_HOOK`, `RENDER_
 ## Architecture
 
 ```
+public/            the three files the browser or the operating system fetches
+                   by a fixed name: sw.js (push, and no fetch handler at all)
+                   and icon-192/512.png, which the manifest and a notification
+                   are drawn from
 src/
   app/
+    manifest.ts        the installed app, at /manifest.webmanifest
     api/health/        the 200 Render polls; outside Proxy's matcher
     api/image/[uid]/   where one uploaded image is read from: it signs behind
                        the session and redirects to the bucket, so no byte
                        passes through us. Every avatar, and the second address
                        a task picture tries
     (app)/             the signed-in shell: layout.tsx, actions/ (logout, the
-                       theme check the probe calls after each paint, and the
+                       theme check the probe calls after each paint, the
                        bell's four: the badge, a page, and marking one read or
-                       all of them)
+                       all of them, and push's three: the key, and storing or
+                       dropping this device's address)
       app/             everything behind the session
         page.tsx       every group the caller is in, split admin / joined
         groups/        new/ and join/ (page.tsx + actions/ each), and [uid]/:
@@ -263,6 +278,8 @@ src/
                        info-tip (that bubble beside a field's name, opened by a
                        press as well, for a screen with no hover),
                        zone-probe (the browser's own zone, into a cookie),
+                       push-probe (the worker registered and this device's
+                       address re-sent, once per document),
                        theme-probe (the saved theme against the cached one,
                        after the paint rather than in front of it),
                        label-chip (a category or tag, tinted from its own hex),
@@ -407,12 +424,17 @@ src/
                        edit-group-form, invite-code (+ rotate-invite-code),
                        delete-group
       settings/        settings-nav, then one directory per page: appearance/,
+                       (notifications/ also holds push-band/, where push stands
+                       on the device in front of the reader),
                        language/ (locale-select, our dropdown not the
                        platform's), notifications/ (notifications-form/: the
                        draft and its save, then channel-row (the headings and
                        the pair over everything), entity-section, event-row and
                        reset-settings, over one .styles and one .labels),
-                       two-factor/, devices/,
+                       two-factor/, devices/ (device-row/ also holds
+                       device-icon, the icon and its push badge, and
+                       use-stored-push, which answers that badge off the
+                       browser and drops an address it has outlived),
                        password/, connected-accounts/, deactivate/, profile/
     auth/              login-form, register-form, verify-email-form,
                        two-factor-form, google-sign-in, google-button, back-link,
@@ -483,6 +505,12 @@ src/
                        that screen edits and the body a save is built from;
                        member/ (+ .types, refusals/), a group's own two calls;
                        and mutes/, the draft that screen edits)
+    push/              push.ts (the key, and one device's address stored or
+                       dropped), push.types.ts, message/ (what the worker says
+                       to the page, the other copy being in sw.js), support/
+                       (what this browser can do, and why not), subscribe/
+                       (register, ask, subscribe, read, drop), refusals/ (the
+                       404 that is this browser no longer being a device)
     preferences/       preferences.ts (/api/user-settings), theme-cookie.ts,
                        theme-attribute.ts and theme-paint.ts (both client-safe:
                        the value `<html>` carries, and writing it from the
@@ -573,7 +601,7 @@ imports `server-only`**: `config/env`, `api/client`, `api/server`, `api/action-f
 `auth/session`, `auth/device`, `auth/signin/*`, `auth/tokens/refresh`, `auth/two-factor-challenge`,
 `account/`, `audit/audit.ts`, `devices/devices`, `users/`, `groups/groups.ts`, `groups/members`,
 `labels/categories`, `labels/tags`, `stats/stats.ts`, `tasks/tasks`, `tasks/view`,
-`uploads/uploads.ts`,
+`uploads/uploads.ts`, `push/push`,
 `qr/qr-code` (not for a secret: it keeps the encoder out of the browser bundle),
 `notifications/notifications.ts`, `notifications/settings/settings`,
 `notifications/settings/member/member`, `preferences/preferences.ts`,
@@ -593,7 +621,9 @@ the seven notification modules the bell and the settings screen read in the brow
 label modules a row or a picker in the browser reads (`labels/categories.types.ts`,
 `labels/tags.types.ts`, `labels/refusals`, `labels/palette`), and the
 three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploads/put-object`,
-`uploads/image-src`), and `auth/signed-out-channel`, whose two ends are both browser side.
+`uploads/image-src`), the four push modules the probe and the band read
+(`push/push.types.ts`, `push/message`, `push/support`, `push/subscribe`), and
+`auth/signed-out-channel`, whose two ends are both browser side.
 
 ### Styling
 
@@ -1930,6 +1960,9 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 - **Re-read on every open, and nothing at all on the way out.** A panel reopened ten minutes later
   must not show what was true when it was shut, and a press that closes it would otherwise spend the
   endpoint's limit for nothing.
+- **A push the worker swallowed moves the badge at once.** The worker shows nothing while a window
+  is in front of the reader, so it tells the page instead and the bell reads the summary rather than
+  waiting for its next tick.
 - **The badge is polled every 60 seconds, and only while the tab is visible.** Nothing pushes a
   count yet, `GET /summary` is capped at 30 a minute and the cap is shared with every other tab of
   the account, so a hidden tab does nothing and one catch-up read fires when it comes back. **The
@@ -2132,7 +2165,14 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   field it cannot see, so tidying the screen must not clear it. The name is the whole press and the
   switches sit beside it rather than inside it: in a `<summary>` they would toggle the section too.
 - **An event is indented under its section**, which is what says it is one of that section's own
-  rather than another band of the table.
+  rather than another band of the table. **The indent grows from `sm`**, 24px to 36px, a phone
+  having no width to spare: two names wrap at 360 and nine at 320 already.
+- **An open section's own row is framed by a bolder rule above and below it.** The two are the
+  divide rule over the row and the events list's own top border, both recoloured from
+  `border-border/60` to `border-border` and **neither given a width**, so opening a section moves
+  nothing by a pixel. That bottom rule is the one place a section and its events are parted, which
+  is the boundary a card of 29 identical bands otherwise leaves to the indent alone. Both
+  notification screens carry it, being the one frame.
 - **Only the name is the press, and the grid owns the side padding.** Putting it on each kind of row
   instead left a section's own switches 16px right of the ones under it. Measured.
 - **A setting's name is a step under its section's, and that step is `body-sm`.** Both were
@@ -2169,7 +2209,8 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   what came of it.
 - **Nothing on this screen quiets the bell**, which the heading's (i) says: in-app is not a channel
   and the row is written before any of these is read. **Push is on by default and undeliverable
-  until a device allows it**, which the column's own (i) says.
+  until a device allows it**, which the column's own (i) says and which `PushBand` above the card
+  is where a reader does something about.
 - Measured at 320, 360, 390, 768 and 1280: two switch columns throughout, 44px targets, nothing
   scrolling sideways, every name on one line, the two column switches on one line, and every
   bubble inside the pane at every width.
@@ -2245,6 +2286,113 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 - Measured at 320, 360, 390, 768 and 1280: the band is 88 on a phone and 73 from `sm` whether a
   notice is up or not, 44px targets, nothing scrolling sideways, no name cut, and every bubble
   inside the page.
+
+### Push
+
+- **The service worker exists for push and nothing else.** `public/sw.js` has **no `fetch`
+  handler**, deliberately: every page of ours is session-bound and dynamic, so a cached response
+  would be somebody else's screen. That is also what makes `skipWaiting` and `clients.claim` safe
+  here, where they are usually a hazard, and it is what lets a correction to the rule below reach
+  everybody the same day.
+- **`/sw.js` and `/manifest.webmanifest` are excluded from Proxy's matcher**, as `favicon.ico`
+  already was. Both are fetched without a session, and a worker script answered with a redirect is
+  rejected by the browser outright, so without this `register()` fails in a way that reads as
+  "service workers do not work in Next" rather than as an auth boundary.
+- **The worker shows the notification unless a visible client is positively confirmed.** It asks
+  `clients.matchAll` for a window that is both `focused` and `visible`; an empty list, an
+  unreadable client or a throw all mean show it. A redundant buzz is an annoyance, a swallowed one
+  is invisible to everybody including us. Suppressing is only allowed while a client **is** visible,
+  or the browser spends its silent-push allowance and substitutes "this site has been updated in the
+  background".
+- **A suppressed push tells the page**, and `NotificationBell` listens, so the badge moves at once
+  rather than at its next 60-second tick. The message name is written twice on purpose, in
+  `lib/push/message` and in the worker, which cannot import from each other.
+- **The title and the body arrive already translated.** The Go sender renders them per recipient
+  locale, so the worker does no wording and no i18n at all: it shows what it is given, and a payload
+  it cannot read becomes a bare `TasKlean` rather than nothing, `userVisibleOnly` obliging it to
+  show something.
+- **A press is re-resolved against our own origin.** The sender builds absolute URLs from its own
+  `APP_BASE_URL`, so the worker lifts the path out and rebuilds it: a sender configured wrongly
+  cannot send a reader off-site from a notification. `open` goes to `url`, `settings` to
+  `settingsUrl`, and those two ids are the vocabulary both ends agree on.
+- **The address is sent on every start, and nothing remembers whether it had to be.** `PushProbe`
+  sits in the signed-in shell beside the other two, so it runs once per document rather than per
+  navigation, and `PUT /api/devices/{uid}/push-subscription` replaces in place. A memory of ours
+  could not see a subscription the browser had rotated, which is the failure it would have been for.
+- **It re-sends an address the browser already holds and never creates one.** A granted permission
+  with no subscription is exactly what `readPushState` calls off, so subscribing there turns on what
+  the rest of the app reports as off. Turning push off unsubscribes and leaves the permission
+  granted, which is that same state, so the probe used to put push back on at the next document
+  load: measured on the real stack, with the bell reappearing on the devices screen. A browser that
+  dropped its own address keeps the permission and reads as off, which one press fixes.
+- **The probe never asks for permission.** Firefox rejects a request made without a press and Safari
+  allows it only during a click, and a rejection counts as a refusal the browser never asks past
+  again. Only `PushBand`'s press asks.
+- **The subscription is keyed by the device's uid, which costs a list read.** The browser holds
+  `X-Device-Id`, a different namespace, and there is no "my current device" route, so the action
+  reads `GET /api/devices` and takes the row marked `currentDevice`.
+- **`PushBand` is on the notification settings screen, above the card**, because that is where
+  somebody turns the Push column on and expects something to happen. Five states, and **only two
+  carry a press**: `off` and `on`. `blocked` says where to undo it, since the browser cannot be
+  asked again; `needs-install` is an iPhone in a Safari tab; `unsupported` is everything else.
+- **A failed press names which of three things stopped it.** The worker not registering, our own
+  key read answering with none, and the browser refusing are three different places, and only the
+  first is worth reloading for. `subscribeToPush` therefore **throws rather than swallowing**: a
+  `DOMException`'s name is what tells a push service outage from a key the browser would not take,
+  and it is logged rather than shown. **The registration is checked, not merely awaited**, since
+  `serviceWorker.ready` waits for a worker that will never arrive.
+- **`AbortError` is worded apart, because the fix is not a reload.** It is the browser failing to
+  reach its own push service, Google's for every Chromium, so the cause sits outside the page
+  entirely: a connection, a blocker, or a Chromium with push switched off. Telling somebody to
+  reload is the wrong advice, exactly as "try again" is while the backend is down.
+- **Only a browser-level block is a warning.** The other three off-states are a quiet bordered card
+  rather than a `FormNotice`, whose nearest tone is the warning coral: that reads as red in dark,
+  and "Add TasKlean to your Home Screen" in red is a fault being reported rather than a way
+  forward. `on` keeps `success`. Each tone's fill and text are written once in `CARD`.
+- **`needs-install` is a feature test, not a user-agent one.** `navigator.standalone` exists only on
+  iOS, and `false` there means a Safari tab, where push arrives only once the app is on the home
+  screen. Anywhere else the property is absent and the answer is simply no.
+- **A device row marks push as a badge on the device's own icon**, the way a count sits on a bell,
+  so the right-hand end keeps `This device` and `Signed in` alone. `This device`, `Push on` and
+  `Signed in` were three chips wider than the device they named, and a circle beside them was
+  still a third thing in that corner. `DeviceIcon` owns the icon and the badge together, naming
+  itself on hover and in an `sr-only`.
+- **The badge carries its own `relative`, not the tooltip's.** `Tooltip`'s anchor is
+  `pointer-fine:relative`, so on a touch screen the badge would resolve against the page instead.
+- **It sits over the icon's top left corner, and that is the corner with room.** The card's own
+  24px padding is to its left, where to its right are the column's 8px gap and the device's name:
+  a badge hung there overhung 6px plus its 2px ring and touched the name. Measured, four
+  placements on that side, then looked at on both. **It is 18px and grows outward**, so a larger
+  badge spends the padding rather than covering more of the device it marks.
+- **What it marks is the backend's own `pushEnabled`**, which is whether an address is stored and
+  **not** whether a push would arrive: that also needs `activeSession`, logout keeping the address
+  on purpose so signing back in needs no second prompt. The row already dims a signed-out device,
+  and the bell dims with it, so the two compose without merging the flags or inventing wording.
+- **The reader's own row is drawn from the browser, and the stale address is dropped behind it.**
+  A permission revoked in browser settings invalidates the subscription and leaves our row, which
+  nothing else ever notices: the push service answers a revoked address with a 410 and the sender
+  acknowledges and drops it, and the sweeper only reaches a device with no session. So `DeviceIcon`
+  is a client component, `useStoredPush` takes the badge off the current device where the browser no
+  longer permits push and calls `removePushAction` behind it, and the next render reads a backend
+  that agrees. **The permission is read through `useSyncExternalStore`**, whose server snapshot
+  draws what the backend stored: React's own rule refuses `setState` in an effect body, and reading
+  a browser value in render would be a hydration mismatch instead. Nothing is subscribed to, a
+  permission not changing while a page is open. **It reads the permission, never the subscription**: the permission is synchronous
+  and cannot fail, where a subscription read that threw would look like push being off and delete a
+  good address, which is the same hazard as a render-driven write clearing a `photoUid`.
+- **Only this screen checks, because `pushEnabled` has exactly one reader.** A stale row costs a
+  wrong badge and one dead send that is dropped, so the check belongs where the lie is visible
+  rather than in `PushProbe`, which would have put a device list read in front of every document
+  load for every reader who was never asked. Only the current device can be checked at all, a
+  browser knowing about no other.
+- **The manifest's colours are literals**, the one place outside `globals.css` and `layout.tsx`'s
+  own chrome pair: an operating system cannot resolve a CSS variable. The icons are `purpose: "any"`
+  and not maskable, the mark carrying its own rounded field that a maskable crop would cut away.
+- **`public/` holds the worker and the two icons, and that is not the images rule being broken.**
+  That rule bans `public/` for pictures a component renders, which lose their intrinsic size and
+  blur placeholder; a manifest icon and a notification icon are URLs handed to the operating system.
+- **`next.config.ts` keeps `/sw.js` out of the HTTP cache.** A cached worker is one that goes on
+  running after it has been replaced.
 
 ### Images and uploads
 
@@ -2749,6 +2897,12 @@ endpoint: a missing flag signs someone out, so every endpoint carrying it earns 
 - **The setup file loads jest-dom and Testing Library only in a jsdom file**, behind a
   `typeof document` check with a top-level `await import()`. A node file renders nothing, and
   react-dom is the expensive half of that file, paid once per test file.
+- **A test waiting on an event awaits it, never polls for it.** The sign-out broadcast waits on a
+  `BroadcastChannel` round trip, which jsdom delivers asynchronously, and `vi.waitFor` polls: every
+  poll needs CPU, which a suite spawning a worker per file at ~1.5s each cannot promise, so the
+  wait was measured against a wall clock it could lose. It now awaits a promise the listener
+  resolves, and carries a 15s timeout of its own because vitest's default 5s is that same wall
+  clock. Raising the number alone was tried first and only moved the failure rate.
 - **Files run in worker threads, each still isolated** (`pool: "threads"`). Vitest's own hint to
   turn isolation off is refused: the header in `vitest.config.mts` says why.
 - **HTTP is mocked at the network boundary with MSW**, never by stubbing our own modules. Shared

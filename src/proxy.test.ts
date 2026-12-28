@@ -2,7 +2,7 @@ import { SignJWT } from "jose";
 import { HttpResponse, http } from "msw";
 import { NextRequest } from "next/server";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import proxy from "@/proxy";
+import proxy, { config } from "@/proxy";
 import { DEVICE_COOKIE_NAME } from "@/lib/auth/device/device";
 import {
   NONCE_COOKIE_NAME,
@@ -596,5 +596,20 @@ describe("proxy theme cache", () => {
     );
 
     expect(setCookie(response)).not.toContain(THEME_COOKIE_NAME);
+  });
+});
+
+describe("the matcher", () => {
+  const runs = (pathname: string) => new RegExp(`^${config.matcher[0]}$`).test(pathname);
+
+  it("lets the service worker and the manifest past without a session", () => {
+    expect(runs("/sw.js")).toBe(false);
+    expect(runs("/manifest.webmanifest")).toBe(false);
+  });
+
+  it("still guards every signed-in path", () => {
+    expect(runs("/app")).toBe(true);
+    expect(runs("/app/settings/devices")).toBe(true);
+    expect(runs("/app/groups/g1")).toBe(true);
   });
 });

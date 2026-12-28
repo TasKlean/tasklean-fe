@@ -1,7 +1,8 @@
 /**
  * The Server Actions behind the signed-in shell. Logout is here rather than
  * with a route because the header owns it, and the header spans every page, and
- * the theme check and the bell's own four are here for the same reason.
+ * the theme check, the bell's own four and push's three are here for the same
+ * reason: every one of them is asked for by something the shell carries.
  */
 
 "use server";
@@ -28,6 +29,10 @@ import { readTheme, writeTheme } from "@/lib/preferences/theme-cookie/theme-cook
 import { actionFailureMessage } from "@/lib/api/action-failure/action-failure";
 import { pageFailureMessage } from "@/lib/api/page-failure/page-failure";
 import { parseNotificationPage } from "@/lib/validation/forms/notification-page.schema/notification-page.schema";
+import { parsePushSubscription } from "@/lib/validation/forms/push-subscription.schema/push-subscription.schema";
+import { listMyDevices } from "@/lib/devices/devices";
+import { getVapidKey, removePushSubscription, savePushSubscription } from "@/lib/push/push";
+import { pushRefusalMessage } from "@/lib/push/refusals/refusals";
 
 /** Ends the session and returns the visitor to the public site. */
 export async function logoutAction(): Promise<void> {
@@ -136,5 +141,84 @@ export async function markAllNotificationsReadAction(): Promise<NotificationRead
     return { ok: true };
   } catch (error) {
     return { ok: false, message: actionFailureMessage(error) };
+  }
+}
+
+/**
+ * Reads the public key this browser needs before it can subscribe.
+ *
+ * @returns The key, or null where it could not be read, which leaves the press
+ * reporting that push could not be turned on rather than a key-shaped error.
+ */
+export async function vapidKeyAction(): Promise<string | null> {
+  const session = await getSession();
+  if (!session) return null;
+
+  try {
+    return await getVapidKey();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Finds this browser's own device row.
+ *
+ * @returns Its uid, or null. The uid is the server's own name for the row and
+ * is not the `X-Device-Id` we hold, so it can only come from the list, which
+ * marks exactly one row as the caller's current device.
+ */
+async function currentDeviceUid(): Promise<string | null> {
+  const devices = await listMyDevices();
+
+  return devices.find((device) => device.currentDevice === true)?.uid ?? null;
+}
+
+/**
+ * Stores this browser's push address against this device.
+ *
+ * Sent on every start rather than when something is known to have changed: the
+ * endpoint is idempotent, and the alternative is remembering in the browser
+ * what the server holds, which cannot see a subscription the browser rotated.
+ *
+ * @param fields The address, from the browser and so parsed here.
+ * @returns The refusal, or null where it was stored.
+ */
+export async function savePushAction(fields: unknown): Promise<string | null> {
+  const session = await getSession();
+  if (!session) return null;
+
+  const parsed = parsePushSubscription(fields);
+  if (!parsed.ok) return "That push address could not be read.";
+
+  try {
+    const deviceUid = await currentDeviceUid();
+    if (!deviceUid) return "This browser is not one of your devices yet.";
+
+    await savePushSubscription(deviceUid, parsed.values);
+    return null;
+  } catch (error) {
+    return pushRefusalMessage(error) ?? actionFailureMessage(error);
+  }
+}
+
+/**
+ * Drops this browser's stored push address.
+ *
+ * @returns The refusal, or null. It succeeds whether or not one was stored,
+ * the reader having asked for push to be off either way.
+ */
+export async function removePushAction(): Promise<string | null> {
+  const session = await getSession();
+  if (!session) return null;
+
+  try {
+    const deviceUid = await currentDeviceUid();
+    if (!deviceUid) return null;
+
+    await removePushSubscription(deviceUid);
+    return null;
+  } catch (error) {
+    return pushRefusalMessage(error) ?? actionFailureMessage(error);
   }
 }

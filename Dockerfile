@@ -30,8 +30,9 @@ USER nextjs
 # Standalone bundles a minimal server + only the node_modules actually used.
 COPY --from=build --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=build --chown=nextjs:nodejs /app/.next/static ./.next/static
-# No public/ dir yet; uncomment when one is added:
-# COPY --from=build --chown=nextjs:nodejs /app/public ./public
+# Standalone does not bundle public/, and without this the service worker and
+# the manifest icons 404 in the image while working perfectly in dev.
+COPY --from=build --chown=nextjs:nodejs /app/public ./public
 
 EXPOSE 3000
 CMD ["node", "server.js"]

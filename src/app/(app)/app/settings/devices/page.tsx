@@ -49,6 +49,7 @@ export default async function DevicesPage() {
               mobile={isMobileDevice(device)}
               current={device.currentDevice === true}
               active={device.activeSession === true}
+              push={device.pushEnabled === true}
               ipAddress={device.ipAddress ?? null}
               lastUsed={lastSeen(device)}
             />

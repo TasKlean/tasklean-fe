@@ -8,7 +8,6 @@
 
 import type { ReactNode } from "react";
 import { useActionState, useState } from "react";
-import { Monitor, Smartphone } from "lucide-react";
 import {
   type DeviceActionState,
   removeDeviceAction,
@@ -17,6 +16,7 @@ import {
 import { ConfirmRemove } from "@/components/app/settings/devices/device-row/confirm-remove";
 import { DeviceName } from "@/components/app/settings/devices/device-row/device-name";
 import { DeviceActions } from "@/components/app/settings/devices/device-row/device-actions";
+import { DeviceIcon } from "@/components/app/settings/devices/device-row/device-icon";
 
 type DeviceRowProps = {
   // Null when the payload carried no uid, which leaves nothing to act on.
@@ -25,6 +25,10 @@ type DeviceRowProps = {
   mobile: boolean;
   current: boolean;
   active: boolean;
+  // Whether an address is stored, not whether a push arrives: a signed-out
+  // device keeps its address on purpose, and the row's own dimming is what
+  // says the two together mean nothing is reaching it right now.
+  push: boolean;
   ipAddress: string | null;
   lastUsed: string | null;
 };
@@ -38,6 +42,7 @@ export function DeviceRow({
   mobile,
   current,
   active,
+  push,
   ipAddress,
   lastUsed,
 }: Readonly<DeviceRowProps>) {
@@ -45,7 +50,6 @@ export function DeviceRow({
   const [removeState, remove, removing] = useActionState(removeDeviceAction, INITIAL);
   const [confirming, setConfirming] = useState(false);
 
-  const Icon = mobile ? Smartphone : Monitor;
   const busy = signingOut || removing;
   const error = signOutState.error ?? removeState.error;
   // Only the description dims, never the buttons or an error: a dead session is
@@ -82,7 +86,7 @@ export function DeviceRow({
       {/* A box as tall as the name's own button, so the icon centres on the
           name rather than sitting above it. */}
       <span className="flex min-h-11 shrink-0 items-center">
-        <Icon className={`text-muted-foreground size-5 ${dim}`} aria-hidden />
+        <DeviceIcon mobile={mobile} push={push} current={current} dim={dim} />
       </span>
 
       {/* One column beside the icon, so the buttons below line up with the name
@@ -117,7 +121,6 @@ export function DeviceRow({
                 This device
               </span>
             ) : null}
-
             {active ? (
               <span className="text-label-sm bg-muted text-muted-foreground px-space-sm rounded-full py-0.5">
                 Signed in

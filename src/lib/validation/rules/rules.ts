@@ -85,6 +85,12 @@ const INVITE_CODE = /^[A-Z\d]{8}$/;
 // segment. Generous rather than exact, in case that format ever changes.
 export const UID_MAX_LENGTH = 64;
 
+/** The backend's `FieldLimits.PUSH_ENDPOINT`: a push service's own address. */
+export const PUSH_ENDPOINT_MAX_LENGTH = 1000;
+
+/** The backend's `FieldLimits.PUSH_KEY`, which bounds both subscription keys. */
+export const PUSH_KEY_MAX_LENGTH = 255;
+
 // AuditLogQueryRequest's own @Size, so an over-long cursor is refused here
 // rather than coming back as a 400.
 const CURSOR_MAX_LENGTH = 128;

@@ -12,10 +12,11 @@ import { useId, useState } from "react";
 import {
   CELL,
   COUNT,
-  DIVIDE,
+  EVENTS,
   GRID,
   MARK_CELL,
   MARK_CELL_FIRST,
+  OPEN_EDGE,
   SECTION_NAME,
   SECTION_ROW,
   SUMMARY,
@@ -55,7 +56,7 @@ export function MuteSection({
   const state = sectionState(rows, muted);
 
   return (
-    <div>
+    <div className={open ? OPEN_EDGE : ""}>
       <div className={`${GRID} ${SECTION_ROW}`}>
         {/* Only the name is the press, so the switch beside it is reachable:
             inside a <summary> it would toggle the section as well. */}
@@ -94,7 +95,7 @@ export function MuteSection({
         ))}
       </div>
 
-      <ul id={listId} hidden={!open} className={`${DIVIDE} border-border/60 border-t`}>
+      <ul id={listId} hidden={!open} className={EVENTS}>
         {rows.map((row) => (
           <MuteRow
             key={row.event}

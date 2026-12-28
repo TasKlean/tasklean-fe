@@ -3860,6 +3860,200 @@ that cell opening the task: the menus' Claim row is the way in that keeps it. A 
 the chip as an `alert`, a row having no notice slot, and the bubble names its edge for the same
 reason a card's tooltips do.
 
+### Push, and the auth boundary that would have hidden it
+
+**The whole feature was blocked by our own Proxy, in a way that reads as a framework problem.**
+Its matcher excluded `api`, the `_next` static paths, `favicon.ico` and anything ending in an image
+extension; `/sw.js` matched none of those, so it went through the boundary, was not in
+`PUBLIC_PATHS`, and answered a 307 to `/login`. A service worker script answered with a redirect is
+rejected outright, so `register()` fails with nothing about sessions in the message. The same was
+true of `/manifest.webmanifest`, which is fetched without credentials by design. Both are now
+excluded by name, with the dot escaped, which is the one thing the pre-existing `favicon.ico` entry
+does not do.
+
+**The worker caches nothing, and that is load-bearing in three places.** It has no `fetch` handler
+at all: every page here is dynamic and session-bound, so a cached response is somebody else's
+screen. Because nothing is cached, `skipWaiting` and `clients.claim` are safe, where in a caching
+worker they are the classic way to serve an old page from a new worker's cache; and because they
+are safe, a correction to the suppression rule reaches everybody on their next load rather than on
+their next browser restart. That matters for a rule whose inversion is silent.
+
+**Fail open, and the direction is the whole design.** The worker shows the notification unless a
+window is positively confirmed as both focused and visible. An empty client list, a client whose
+state cannot be read, a throw from `matchAll`: every one of those shows it. The cost of being
+wrong one way is a buzz somebody did not need; the cost the other way is a notification nobody
+ever sees, including us, since the sender is told nothing. Suppression is also only permitted
+while a client genuinely is visible, or the browser spends its silent-push allowance and
+eventually substitutes a notification of its own saying the site updated in the background.
+
+**That rule is tested from outside the browser, because the file it lives in cannot be
+typechecked.** ESLint does reach `public/sw.js`, which was worth checking rather than assuming:
+a planted unused variable was reported. Typecheck cannot, its `include` being TS-only and its `lib`
+being `dom` rather than `webworker`, and forcing it would mean two lib sets in one program. So the
+rule is driven instead: the worker is run in a `node:vm` context with a fake `self`, and the three
+mutations that matter (inverted suppression, failing closed on an unreadable client, trusting the
+sender's origin) all fail the suite.
+
+**The sender's URL is re-resolved against our own origin.** It arrives absolute, built from the Go
+service's own `APP_BASE_URL`, so the worker lifts out the path and query and rebuilds against
+`self.location.origin`. A sender pointed at the wrong base cannot then send a reader off-site from
+a notification, and the cost is that hosting the app on a second origin would need this revisited.
+Every path it builds was checked against our router one by one and all five already exist, the
+board's own `?task=` panel included.
+
+### Sending the push address every time, which is the backend's design and not ours
+
+**The first design remembered, and it was wrong.** It kept the endpoint, the account and a date in
+the browser and re-sent only when something had changed or fourteen days had passed, fourteen being
+chosen to sit inside the backend's thirty-day sweep. It would have worked, and it was still the
+wrong shape: it coupled us to a backend configuration value we cannot see, it left a window where
+a device removed elsewhere went on believing push was on, and it bought a saving that does not
+exist. `PushProbe` sits in the signed-in shell, which mounts once per **document**, not per
+navigation, so an hour of in-app clicking is one call either way.
+
+**The decisive argument came from the backend and it is about staleness, not absence.** Any scheme
+that asks "does the server have an address" can only see absence. When a browser rotates its
+subscription the server holds a row, just the wrong one, so the question answers yes, the send is
+skipped, and push is silently dead: the exact failure the scheme existed to prevent, one layer
+down. The endpoint replaces in place and is documented as idempotent, so sending unconditionally is
+both simpler and strictly more correct.
+
+**The effect is that localStorage left the design entirely.** There is nothing to clear on sign-out,
+nothing keyed on the account, and no cache to go stale. The one cost kept is a device list read per
+save, since the address is keyed by the device's **uid** and the browser holds only `X-Device-Id`,
+which is a different namespace with no route that resolves it.
+
+**`pushEnabled` is the row and not deliverability, and the devices screen does not merge the two.**
+Delivery also needs a live refresh token, and logout keeps the address on purpose so that signing
+back in needs no second prompt, which means a signed-out device genuinely does sit in the list with
+an address and receives nothing. Folding that into one flag would make "you turned push off" and
+"you are signed out" indistinguishable, and those want different words. The row already draws
+`Signed in` / `Signed out` and dims a signed-out one, so `Push on` drawn from the raw fact composes
+with it for free: "Signed out, Push on", both dim, reads correctly with no new wording at all.
+
+### Sending an address, never creating one: the bug that turned push back on
+
+**`PushProbe` used to subscribe where the permission had outlived the subscription**, and it was
+written as a kindness: a browser that kept the permission but lost its address is one press from
+working, so the probe did that press for them. No browser API tells those two states apart from the
+one the reader asks for, though. **Turning push off unsubscribes and leaves the permission
+granted**, which is byte for byte the state the probe read as "lost its address", so every document
+load put it straight back. Reported from the real stack: push turned off in Chrome, a notification
+sent from another account, both Chrome and Brave buzzed, and the devices screen drew the bell on
+both rows again.
+
+**The app already held the answer and its two halves disagreed.** `readPushState` defines on as a
+granted permission **and** a subscription, so the probe was turning on exactly the state the rest of
+the app reports as off. One module may not overrule another's reading of the same word, which is
+the shortest way to say the branch was wrong rather than merely unlucky.
+
+**So the probe re-sends and never subscribes.** Little is given up by it, once the browsers are
+read rather than assumed. Chrome keeps a subscription until the permission goes away, and fires
+`pushsubscriptionchange` on a **re-grant** with both subscriptions null; Firefox 137+ and Safari
+name a new one, which `getSubscription` then answers with, so the re-send covers them. The
+thirty-day sweep is the same either way. What is lost is older Firefox, which fires with neither,
+and any browser that drops its address while keeping the permission: there push is genuinely dead,
+`readPushState` answers off, the band says so, and one press fixes it. Honest rather than silent,
+and it takes a `vapidKeyAction` read off that path as well.
+
+**Off cannot be remembered anywhere else, which is why the fix had to be here.** The backend stores
+the row's presence and nothing more, and the row is the thing the probe re-created, so there is no
+server side record of the reader having said no. No web API un-grants a permission either. The
+absence of a subscription is the only durable trace of the choice, so nothing of ours may create one
+without a press.
+
+### The revoked permission nobody reports, and why only one screen looks
+
+**Turning notifications off in browser settings leaves our row behind, and the whole system knows
+and says nothing.** Chrome invalidates the subscription, the next send gets a 410 from the push
+service, and the Go sender acknowledges it into a log line with a comment reading "The API needs no
+telling: its fan-out only reaches a device whose session is live, and such a device re-subscribes on
+its next open". That assumption was `PushProbe`'s own re-subscribe, which is now gone, and the
+subscription sweeper only reaches a device with **no** session, so an active reader's dead row lives
+forever. Observed on the real stack: the warning in the sender's log, the bell still on.
+
+**The fix is scoped to one screen because `pushEnabled` has one reader.** Grepped rather than
+assumed: the devices page, and nothing else. A stale row therefore costs a wrong badge and one dead
+send that is dropped without a retry, so a check on every document load would have bought a device
+list read for every reader who was never asked, in order to correct a picture almost none of them
+look at. The band is unaffected, reading the browser rather than the row.
+
+**The badge is drawn from the browser and the row is corrected behind it.** Deleting from the page
+and refreshing would have shown the wrong badge first and then taken it away, so `DeviceIcon` became
+a client component instead: `useStoredPush` answers the badge off the browser for the current device
+and fires `removePushAction` in the background, which needs no revalidate because the next render
+reads a backend that already agrees. Only the reader's own device can be asked, a browser knowing
+about no other, and that is inherent rather than a shortcoming of where the check sits.
+
+**It reads the permission and never the subscription.** `Notification.permission` is synchronous
+and cannot fail, where `getSubscription` can throw and is caught into a null that `readPushState`
+reports as off. A write driven by a render must not delete a good address on a passing error, which
+is the reason nothing clears a dead `photoUid` either. The cost is that an address outliving its
+subscription while the permission stands is not cleaned up here, which is a state the band already
+draws honestly and one press repairs.
+
+### Asking for permission from a press, and the five states that follow
+
+**A prompt raised on page load does not work, and the attempt is permanent.** Firefox rejects the
+request outright without a user gesture and Safari allows it only during transient activation, and
+a rejection is recorded as a refusal the browser never asks past again. So the screen cannot
+auto-prompt on open however loudly that was asked for: the band is what greets the reader, and the
+press inside it is what raises the real prompt, in every browser, because it comes from a click.
+
+**Five states, and only two of them earn a press.** `off` and `on` are things a reader can change.
+`blocked` cannot be asked past from inside the page at all, so it says where to undo it rather than
+offering a control that would do nothing. `needs-install` is an iPhone or iPad in a Safari tab,
+where push arrives only once the app is on the home screen. `unsupported` is everything else, and
+a press there would be the same dead control.
+
+**Three of the five states are deliberately quiet, which cost the band its `FormNotice`.** The
+tones are `success`, `info` and `error`, and `info` is the warning coral: fine for something that
+merely happened, wrong for a steady state somebody will meet on every visit until they act. In dark
+it reads as red outright, so "Add TasKlean to your Home Screen" arrived as a fault rather than as a
+way forward. Looked at in both schemes, which is the only way that showed. Only a browser-level
+block earns the warning now; `on` keeps `success`, and the rest are a bordered card in the muted
+fill.
+
+**On a desktop a push arrives only while the browser is running, and nothing we write changes
+that.** The socket to the push service belongs to the browser, so a closed Chrome has nothing
+listening. Chrome's "continue running background apps" setting does not help: it keeps a tray
+process for apps and extensions with a background page, which a website's subscription is not.
+Tested, with the setting on. The sender's four-hour TTL is what covers it: FCM holds an undelivered
+message and hands it over on the next launch, which is why reopening the browser delivers the
+backlog at once. Past four hours it is dropped, and the bell row is still there, having been written
+before any channel was considered. A phone is the case where this works closed, the operating system
+holding the connection rather than the browser: Android wakes the browser for a push, and on iOS
+installing is what makes push possible at all, which is the `needs-install` state. **Installing it
+on a desktop changes none of this**, which is the obvious thing to try and the obvious thing to be
+wrong about: Chromium only starts a service worker for a push while the browser is running, so
+closing an installed app that was the last window exits the browser with it. What does work is any
+browser window being open anywhere, since the connection is the browser's rather than the tab's,
+and TasKlean itself need not be open for a notification to arrive.
+
+**An extension can hold the browser open and a web app cannot, which is the whole of why that
+setting does nothing for us.** "Continue running background apps" keeps a tray process alive for
+something declaring the `background` permission, which exists in an **extension** manifest and has
+no counterpart in a web app manifest: ours carries `name`, `icons`, `start_url` and `display`, and
+no permissions array at all. So there is nothing we can ask for in code. The nearest thing is Run on
+OS Login, which is the reader's own right-click on the installed app ("Start app when you sign in")
+or an enterprise policy, never a manifest member, and Chromium says a user gesture will always be
+required. It does not wake a closed browser either: it starts the app at login so one is running. **The band says none of this on purpose**: it is
+true of every push on the web rather than of ours, telling the two platforms apart would mean the
+user-agent sniffing the iOS case is a feature test to avoid, and a caveat under a success notice
+reads as a doubt about whether the thing worked.
+
+**The iOS case is a feature test rather than user-agent sniffing.** `navigator.standalone` is
+defined only on iOS, and `false` there means a Safari tab. Anywhere else the property is absent, so
+the fallback is `unsupported`, which is also the honest answer for Chrome on iOS: only Safari can
+add to the home screen there, so push is genuinely unavailable rather than merely uninstalled.
+
+**The manifest exists for that one case.** Push works on Android and desktop with a worker alone,
+so the manifest was added for iOS and for nothing else: `app/manifest.ts` and two icons, leaving
+the install prompt and the offline shell where phase 10 had them. Its colours are literals because
+an operating system cannot resolve a CSS variable, which is the same reason `layout.tsx` already
+carries its own chrome pair, and the icons are `purpose: "any"` because the mark has its own
+rounded field that a maskable crop would cut the corners off.
+
 ### Nudging: the chip that names the holder is the press that tells them
 
 The backend takes a nudge from any member (`canView`), changes nothing about the task, and answers
@@ -4886,8 +5080,8 @@ gap_ is still open does not get started; the gap gets raised with the backend in
 | 7     | **Categories and tags** ✅ done | `/app/groups/[uid]/labels`: both lists on one screen, with the presses gated per control rather than per section. | Taken **before** phase 5, not after: the backend shipped labels and tasks together, and the task form cannot offer a category or a tag that nothing manages. |
 | 8     | **Calendar view**          | Tasks over `nextDueDate`. | A second view on data phase 5 already fetches: cheap once tasks exist, pointless before. |
 | 9     | **Notifications** ← _in progress_ | The bell beside the avatar: the unread badge, a page of 20 at a time, marking one read or all of them. Both settings screens and the nudge are what remain. | Taken during phase 5, the backend having shipped delivery, a Go sender and a settings contract of three levels. The bell reads what no setting can silence, in-app being no channel. |
-| 10    | **PWA**                    | Manifest, icons, service worker, install prompt, offline shell. | Deliberately late: a capability layered onto a working app, and an offline shell for screens that do not exist yet is wasted work. |
-| 11    | **Push notifications**     | Device registration and the permission flow. The device list landed in phase 3. | Needs the PWA service worker from phase 10. |
+| 10    | **PWA**                    | The install prompt and the offline shell. The manifest, the icons and the worker came with phase 11. | Deliberately late: a capability layered onto a working app, and an offline shell for screens that do not exist yet is wasted work. |
+| 11    | **Push notifications** ✅ done | A manifest, a service worker, the permission flow and the address stored per device. | Taken before phase 10 rather than after: push needs a worker and, on iOS, an installed app, so it brought exactly those two and left the install prompt and the offline shell where they were. |
 | 12    | **Photos** ✅ done | Task photos and completion photo proof. | Unblocked when `UploadPurpose` grew `TASK_PHOTO` and `COMPLETION_PHOTO`, so it shipped inside phase 5 with the form and the round that carry them. |
 | 13    | **The share** ✅ done | `/app/groups/[uid]/stats`: the window's totals, a podium, the ranked list and the titles, off one `task-stats` read. | Taken during phase 5, like phase 7 before it: the endpoint and the rounds behind it already existed, and "who is actually doing this" is the question a household asks the moment the board works. |
 
@@ -4912,6 +5106,12 @@ gap_ is still open does not get started; the gap gets raised with the backend in
 
 Unanswered on purpose. Each gets decided when the work reaches it.
 
+- **Whether a desktop push is worth a companion extension**: deferred, not rejected. A closed
+  browser receives nothing and no web app manifest can ask to stay resident, where an extension
+  declaring the `background` permission can hold a tray process open. So an extension of ours is the
+  only route to a push on a desktop with everything shut, and it is a second artifact to publish,
+  review and keep in step for a case a phone already covers. Left until somebody actually wants it,
+  with Run on OS Login as the answer meanwhile.
 - **Staging API URL**: recorded nowhere in either repo. Blocks `.env.example`'s staging row and
   `metadataBase`. No longer blocks refresh, which was proved in Docker by shortening
   `JWT_EXPIRATION`.

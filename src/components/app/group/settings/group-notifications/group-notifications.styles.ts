@@ -45,7 +45,17 @@ export const EVENT_ROW = "gap-space-xs py-space-xs flex min-w-0 items-center";
 // switch. The floor is what lets its (i) carry a bubble centred on itself.
 // A step under the section it sits in: at `body-md` the two were the same
 // 14px and the indent was all that said which was which.
-export const EVENT_NAME = "text-body-sm text-foreground pl-space-lg min-w-20 break-words";
+export const EVENT_NAME =
+  "text-body-sm text-foreground pl-space-lg sm:pl-space-xl min-w-20 break-words";
+
+// The two rules that frame an open section's own row: the one above it, whose
+// width `divide-y` has already set, and the one under it, which is the events
+// list's own top border. Colour only, so opening a section moves nothing by a
+// pixel, and it is the bold pair that says where a section ends and its events
+// begin.
+export const OPEN_EDGE = "border-t-border";
+
+export const EVENTS = "divide-border/60 border-t-border divide-y border-t";
 
 // `leading-none` so the digits centre on the name beside them.
 export const COUNT = "text-label-sm text-muted-foreground leading-none";

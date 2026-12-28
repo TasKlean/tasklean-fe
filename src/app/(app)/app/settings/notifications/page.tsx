@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { PushBand } from "@/components/app/settings/notifications/push-band/push-band";
 import { NotificationsForm } from "@/components/app/settings/notifications/notifications-form/notifications-form";
 import { SCREEN_NOTE } from "@/components/app/settings/notifications/notifications-form/notifications-form.labels";
 import { BackLink } from "@/components/auth/back-link";
@@ -54,7 +55,11 @@ export default async function NotificationsPage() {
           />
         </>
       ) : (
-        <NotificationsForm settings={settings} heading={heading} />
+        <>
+          <PushBand />
+
+          <NotificationsForm settings={settings} heading={heading} />
+        </>
       )}
     </section>
   );

@@ -14,6 +14,7 @@ import { Bell } from "lucide-react";
 import type { CSSProperties } from "react";
 import { useEffect, useId, useState } from "react";
 import { notificationPageAction, notificationSummaryAction } from "@/app/(app)/actions/actions";
+import { onPushSwallowed } from "@/lib/push/subscribe/subscribe";
 import {
   BADGE,
   CARET,
@@ -70,11 +71,15 @@ export function NotificationBell({ initialUnread, timeZone }: Readonly<Notificat
     // One catch-up read when the tab comes back, since every tick that fired
     // while it was hidden did nothing.
     document.addEventListener("visibilitychange", onVisible);
+    // The worker showed nothing because this tab is in front of the reader, so
+    // the count has to move now rather than at the next tick.
+    const stopListening = onPushSwallowed(onVisible);
 
     return () => {
       dropped = true;
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
+      stopListening();
     };
   }, []);
 

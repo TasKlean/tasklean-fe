@@ -25,6 +25,10 @@ export type MyDevice = {
   lastUsed?: string;
   activeSession?: boolean;
   currentDevice?: boolean;
+  // Whether a push address is stored for this device. Not whether a push would
+  // arrive: that also needs `activeSession`, logout keeping the address on
+  // purpose so signing back in needs no second prompt.
+  pushEnabled?: boolean;
   dateCreated?: string;
 };
 

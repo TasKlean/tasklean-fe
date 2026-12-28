@@ -15,8 +15,9 @@ import { CHANNEL_WORDS } from "@/lib/notifications/names/names";
 import {
   CELL,
   COUNT,
-  DIVIDE,
+  EVENTS,
   GRID,
+  OPEN_EDGE,
   SECTION_NAME,
   SECTION_ROW,
   SUMMARY,
@@ -50,7 +51,7 @@ export function EntitySection({
   const section = entityName(entity);
 
   return (
-    <div>
+    <div className={open ? OPEN_EDGE : ""}>
       <div className={`${GRID} ${SECTION_ROW}`}>
         {/* Only the name is the press, so the switches beside it are reachable:
             inside a <summary> they would toggle the section as well. */}
@@ -87,7 +88,7 @@ export function EntitySection({
         })}
       </div>
 
-      <ul id={listId} hidden={!open} className={`${DIVIDE} border-border/60 border-t`}>
+      <ul id={listId} hidden={!open} className={EVENTS}>
         {rows.map((row) => (
           <EventRow
             key={row.event}
