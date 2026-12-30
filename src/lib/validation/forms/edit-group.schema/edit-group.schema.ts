@@ -16,13 +16,25 @@ import {
   groupNameRule,
   optionalTextRule,
   optionalUidRule,
+  timeZoneRule,
 } from "@/lib/validation/rules/rules";
 
-export const editGroupSchema = z.object({
+// What a reader actually types, which is also what the component validates as
+// it goes. The two fields below it are hidden ones the form echoes back.
+const typedFields = {
   name: groupNameRule,
   description: groupDescriptionRule,
+};
+
+export const editGroupSchema = z.object({
+  ...typedFields,
   photoUid: optionalUidRule("That picture cannot be used."),
+  // The group's own, echoed by a hidden field rather than read from the
+  // browser: an admin editing a name from abroad must not move the clock.
+  timeZone: timeZoneRule("That time zone cannot be used."),
 });
+
+const typedSchema = z.object(typedFields);
 
 // Lenient, so even a rejected submission echoes back into the fields.
 export const editGroupEchoSchema = z.object({
@@ -34,7 +46,7 @@ export type EditGroupFields = z.infer<typeof editGroupSchema>;
 
 export type EditGroupErrors = Partial<Record<keyof EditGroupFields, string>>;
 
-export type EditGroupValues = Omit<EditGroupFields, "photoUid">;
+export type EditGroupValues = z.infer<typeof typedSchema>;
 
 /** Parses the details a group was saved with. */
 export function parseEditGroup(input: unknown): Parsed<EditGroupFields> {
@@ -44,8 +56,9 @@ export function parseEditGroup(input: unknown): Parsed<EditGroupFields> {
 /**
  * Pulls the rejected details back out, so a submit without JS loses nothing.
  *
- * The picture is not among them: it is a hidden field the form rebuilds from
- * what is staged, and a uid is nothing a reader could retype.
+ * Neither hidden field is among them: the form rebuilds the picture from what
+ * is staged and the zone from the group, and neither is anything a reader
+ * could retype.
  */
 export function echoEditGroup(input: unknown): EditGroupValues {
   const result = z.safeParse(editGroupEchoSchema, input);
@@ -57,8 +70,14 @@ export function echoEditGroup(input: unknown): EditGroupValues {
   };
 }
 
-/** Returns a message per invalid field, for live feedback in the form. */
+/**
+ * Returns a message per invalid field, for live feedback in the form.
+ *
+ * Runs the typed fields alone: the picture and the zone are hidden ones the
+ * component never holds, and a required rule would report a field with nowhere
+ * to show it.
+ */
 export function validateEditGroup(fields: EditGroupValues): EditGroupErrors {
-  const result = parseEditGroup(fields);
+  const result = parseWith(typedSchema, fields);
   return result.ok ? {} : result.errors;
 }

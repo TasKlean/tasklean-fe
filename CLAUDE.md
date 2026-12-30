@@ -67,7 +67,7 @@ Account, the first group: first, middle and last name plus an uploaded avatar, s
 save reseals the session, so the header's greeting and avatar follow it. The email address is not
 editable anywhere. Deactivation is a group of its own at the end.
 
-**The bell and both settings screens are built; only the nudge press is not.** The bell reads the
+**The bell, both settings screens and the nudge are built.** The bell reads the
 unread count, opens a panel of 20 at a time behind a Load more press, marks one read or all of
 them, and narrows to the unread. **The account's settings screen is the new contract**: the 25 configurable
 events in four collapsible sections, a switch per event per channel, a switch over each section and
@@ -201,7 +201,7 @@ src/
                        passes through us. Every avatar, and the second address
                        a task picture tries
     (app)/             the signed-in shell: layout.tsx, actions/ (logout, the
-                       theme check the probe calls after each paint, the
+                       settings check the probe makes after each paint, the
                        bell's four: the badge, a page, and marking one read or
                        all of them, and push's three: the key, and storing or
                        dropping this device's address)
@@ -280,7 +280,8 @@ src/
                        zone-probe (the browser's own zone, into a cookie),
                        push-probe (the worker registered and this device's
                        address re-sent, once per document),
-                       theme-probe (the saved theme against the cached one,
+                       settings-probe (the saved theme against the cached
+                       one, and the account's zone kept current,
                        after the paint rather than in front of it),
                        label-chip (a category or tag, tinted from its own hex),
                        label-tint (that hex on its way into CSS, with the
@@ -881,6 +882,13 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 
 ### Groups
 
+- **Every group write carries the household's clock, and only one of them may choose it.**
+  `GroupRequest.timeZone` is required on create and update alike, the body being the whole group.
+  Creating reads `tasklean_tz` **server-side**, since the browser's own `Intl` leaves the field
+  empty with no JavaScript and the backend refuses that; editing echoes the group's own through a
+  hidden field, never the browser's, or an admin renaming a group from abroad moves the clock for
+  everybody. A group whose read carried no zone draws `LoadError` rather than guessing one:
+  guessing moves the household, and an empty one fails at the backend with no field to show it on.
 - **A group screen reads its uid from the route, never from state.** `/app/groups/[uid]` is the
   authority, `GET /api/groups/{uid}` answers with `myRole`, and there is no active-group cookie to
   go stale.
@@ -2619,8 +2627,8 @@ layout.
 - **Sign-in caches the theme as well as the avatar.** `startSession` reads `/api/user-settings` and
   writes `tasklean_theme`, always, so a browser never keeps painting the theme of whoever used it
   last. The API stays the authority.
-- **The browser keeps that cache honest, after the paint rather than before it.** `ThemeProbe` sits
-  in the signed-in shell and calls `syncThemeAction`, which reads `/api/user-settings`, compares it
+- **The browser keeps that cache honest, after the paint rather than before it.** `SettingsProbe`
+  sits in the signed-in shell and calls `syncSettingsAction`, which reads `/api/user-settings`, compares it
   against the cookie and answers with the theme **only where they disagree**; the probe then writes
   `data-theme` on `<html>` itself, since no re-render of a route below it can. Proxy used to re-read
   on every document request, which put one serial API call in front of the render of every hard page
@@ -2628,6 +2636,14 @@ layout.
   another device is now corrected a round trip late instead of being right on arrival. A failed read
   keeps the cached colour. **No trust window**: one was tried and it swallowed the case the cache
   exists for.
+- **The account carries a zone of its own, and the probe keeps it current.** `/api/user-settings`
+  holds `timeZone` and `tzDeviceFixed`, and the PUT is a whole-document replace that sets both from
+  what arrives, so a save omitting them **clears the zone and un-pins it**. Every caller therefore
+  sends all four. `SettingsProbe` rides on the read it already makes: where the flag is false and
+  the stored zone differs from the browser's live one, it PUTs the browser's, echoing theme and
+  locale because both are required. **The stored zone is not a choice on its own**, only the last
+  one seen, so nothing reads it without the flag beside it. It takes the browser's **live** zone
+  rather than the cookie's, which on a first document is still the fallback.
 - **The reader's zone is a cookie the browser writes, `tasklean_tz`.** Nothing on the server knows a
   zone: no API field holds one and no request header carries one. `ZoneProbe` sits in the signed-in
   layout, writes the cookie when it differs from the one there and refreshes once, so a first document

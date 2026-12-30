@@ -5,6 +5,7 @@
  */
 
 import * as z from "zod/mini";
+import { isTimeZone } from "@/lib/time/zone/zone";
 import {
   isGuessable,
   PASSWORD_MAX_LENGTH,
@@ -84,6 +85,9 @@ const INVITE_CODE = /^[A-Z\d]{8}$/;
 // A uid is a UUID, and this bounds a hidden field before it becomes a path
 // segment. Generous rather than exact, in case that format ever changes.
 export const UID_MAX_LENGTH = 64;
+
+/** The backend's `FieldLimits.TIME_ZONE`, which bounds an IANA zone name. */
+export const TIME_ZONE_MAX_LENGTH = 64;
 
 /** The backend's `FieldLimits.PUSH_ENDPOINT`: a push service's own address. */
 export const PUSH_ENDPOINT_MAX_LENGTH = 1000;
@@ -231,6 +235,22 @@ export const deviceNameRule = z
   );
 
 /** A uid posted by a hidden field, which arrives as a string like any input. */
+/**
+ * An IANA zone name a form posts, such as a group's own clock.
+ *
+ * Bounded and checked against `Intl` rather than merely trimmed: the backend
+ * refuses a name its own `ZoneId` cannot resolve, and a hidden field carrying
+ * a stale one would fail there with nothing on screen to explain it.
+ */
+export const timeZoneRule = (invalid: string) =>
+  z
+    .string({ error: invalid })
+    .check(
+      z.trim(),
+      z.maxLength(TIME_ZONE_MAX_LENGTH, invalid),
+      z.refine(isTimeZone, { error: invalid }),
+    );
+
 export const uidRule = (missing: string) =>
   z
     .string({ error: missing })

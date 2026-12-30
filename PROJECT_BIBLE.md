@@ -1385,6 +1385,50 @@ It requires `email`, which is not editable anywhere, so the form carries the sto
 the session rather than the form: only the subject may write a picture, so an admin editing another
 account must omit the field.
 
+### The account's document grew a zone, and omitting a field clears it
+
+`PUT /api/user-settings` sets every field from what arrives, so the two the backend added,
+`timeZone` and `tzDeviceFixed`, are cleared by a save that leaves them out. Both are optional on
+the wire, so there is no 400 to notice: changing the theme or the language simply wiped a zone
+somebody had set. Every caller now sends all four, which costs nothing, both screens already
+spreading the read they made.
+
+**The stored zone is not a preference on its own.** With `tzDeviceFixed` false it is only the last
+zone this account was seen on, kept current so the notification sender always has a real one to
+render in. Reading `timeZone` without the flag beside it would therefore treat a drive-by value as
+a choice, which is why the two are documented as a pair and never used apart.
+
+**Keeping it current rides on the read the probe already makes.** The alternative was recording it
+at sign-in, which would have touched all four token endpoints, three of them public, for a value
+that goes stale the moment somebody travels. So `SettingsProbe` compares the stored zone against
+the browser's **live** one and PUTs only where the flag is false and the two differ. Live rather
+than the cookie's, because on a first document `tasklean_tz` has not been written yet and reads as
+the UTC fallback, which would store UTC for everybody whose first page load this is.
+
+### A group's clock is required on every write, and only one caller may choose it
+
+`GroupRequest.timeZone` is `@NotBlank` on create and update alike, the body being the whole group.
+That makes it a hard break rather than a feature: without it, creating a group and editing a name,
+a description or a picture are all 400s.
+
+**Creating reads the cookie, not `Intl`.** The create form works with no JavaScript, so a hidden
+field the browser fills would post empty and be refused. `readTimeZone()` is already server-side
+and already validates through `Intl`, and its UTC fallback is only reachable on the very first
+document, before `ZoneProbe` has written anything.
+
+**Editing echoes, and must never resolve.** An admin renaming a group from abroad would otherwise
+move the whole household's clock, which is the one thing a rename must not do. It is a hidden field
+beside `photoUid`, which is there for the same whole-replace reason.
+
+**A group whose read carried no zone draws `LoadError`.** The column is `NOT NULL`, so this should
+not happen, but the two alternatives are both worse: guessing moves the household, and posting an
+empty string fails at the backend with no field on screen to attach the message to. The precedent
+is the group's own notification settings, which refuses to guess a missing `myMemberUid`.
+
+**The echoed field is not a field a reader types, so the schema is split.** `validateEditGroup`
+runs on the component's live state, and a required `timeZone` would have reported an error against
+a control that does not exist. The typed fields validate live; the full schema parses the post.
+
 ### The theme is the account's, and the cookie is this browser's copy of it
 
 `GET`/`PUT /api/user-settings` store a theme and a language per user, so the choice follows the
@@ -1416,8 +1460,8 @@ Next began rendering at all.** Measured on staging, that is around 150ms in fron
 one more request against a 0.1 CPU backend, and it sat above all the work done to stop layouts
 blocking their own children. The scheme was right on arrival and the page was late.
 
-**So the check moved after the paint, and the browser corrects it.** `ThemeProbe` sits in the
-signed-in shell and calls `syncThemeAction`, which reads `/api/user-settings`, compares it against
+**So the check moved after the paint, and the browser corrects it.** `SettingsProbe` sits in the
+signed-in shell and calls `syncSettingsAction`, which reads `/api/user-settings`, compares it against
 the cookie and answers with the theme only where the two disagree. The probe then writes
 `data-theme` on `<html>` directly. The frequency is unchanged, since the probe mounts once per
 document exactly as Proxy read once per document, and a soft navigation does not remount the shell.
@@ -2101,8 +2145,11 @@ that spec is marked `required`, so a generator would emit optional everything an
 hand regardless, while losing the comments that say *why* a field is absent. `inviteCode` is the
 example: its absence is a permission, not a missing value.
 
-**One schema serves creating a group and editing one**, because `POST /api/groups` and
-`PUT /api/groups/{uid}` take the same body. The same reason disable and recovery-codes share one.
+**The two take the same body, but no longer the same schema.** `POST /api/groups` and
+`PUT /api/groups/{uid}` share one DTO, and our two schemas were once the same shape for that
+reason. The zone split them: creating resolves it server-side from the cookie, so it is never a
+form field there, while editing echoes the group's own through a hidden one the schema must bound.
+Disable and recovery-codes still share a schema, which is the pattern this was an instance of.
 
 ### The shell carries the group, the header carries which one
 
@@ -4828,7 +4875,7 @@ The full catalog is the spec. This is what a _client_ needs that the spec can't 
 | Task stats        | `/api/groups/{uid}/task-stats` | Member-only. `dateFrom` and `dateTo` bind `OffsetDateTime`, so both carry an offset and `dateTo` is **exclusive**; sending neither asks for the current **UTC** week. Counts `DONE` rounds attributed to somebody, windowed on when they were recorded rather than when they were due, minutes falling back to the task's own estimate and then to zero. Archived and deleted tasks still count. Answers every active member, a former one who worked in the window, and the totals, sorted by minutes then membership uid. `to` on or before `from` is a `400` carrying no code. |
 | Categories / Tags | `/api/categories`, `/api/tags` | Listed from the group's path, addressed by their own `uid`. Duplicate name in a group is a `409`. |
 | Notifications     | `/api/notifications`           | Read-only plus `PATCH /{id}/read`. All GETs need `?userId=`. `/unread/count` is cheap enough to poll for a badge. |
-| User settings     | `/api/user-settings`           | The caller's own theme and language. `GET` answers the defaults (`SYSTEM`, `EN`) when nothing was saved, so there is no empty state. `PUT` is a **full replace** and `@NotNull` on both fields, so a screen editing one sends the other back unchanged. |
+| User settings     | `/api/user-settings`           | The caller's own theme, language and zone. `GET` answers the defaults (`SYSTEM`, `EN`) when nothing was saved, so there is no empty state. `PUT` is a **full replace**, `@NotNull` on theme and locale and setting `timeZone` and `tzDeviceFixed` from whatever arrives, so a screen editing one field sends all four back or clears the two it left out. |
 | Notification settings | `/api/notification-settings` | The caller's own, account-wide. `GET` answers the saved channel and entity overrides, nulls and all, plus every configurable event **resolved** and the quiet hours. `PUT` is a whole-document replace: it rebuilds from what arrives, so a row or an hour left out is cleared, and it answers with the same resolved shape. A non-configurable event or entity is a `400`, as is one quiet hour without the other. Cadence is reported and cannot be written. |
 | Group notification settings | `/api/group-members/{memberUid}/settings` | One membership's muted events. Checked before the account document and carrying no channel, so a mute silences email and push together; the in-app row is written either way. No caller yet. |
 | Devices           | `/api/devices`                 | `GET` is the caller's own devices, scoped by the token; `POST` is push-token registration rather than a settings call. Addressed by `uid`, which is **not** the `X-Device-Id` header: `PATCH /{uid}` renames one, `POST /{uid}/logout` ends that device's sessions, `DELETE /{uid}` removes it, and `DELETE` on the collection removes every one and revokes every session. All three single-device routes answer `404` for a device that is not the caller's or not there. |
@@ -5075,15 +5122,16 @@ gap_ is still open does not get started; the gap gets raised with the backend in
 | **2** | **Auth screens** ✅ done | Register, verify, login, Google sign-in, password reset, logout, and the error and 404 boundaries. | The first flow that exercises phase 1 end to end against a real backend. Refresh was proved against Docker with a shortened token lifetime. CI is what this phase unblocks. |
 | 3     | **Account and settings** ✅ done | `/app/account`, the avatar menu, the grouped settings shell, devices and sessions, password, connected accounts, deactivation, and the appearance, language and notification preferences. | The backend binds sessions to devices, which only pays off once someone can see and revoke them. It also settles the `/app/*` prefix and the account chrome every later screen hangs off. |
 | **4** | **Groups and members** ✅ done | `/app` as the group list split by role, create, join by code, the no-group empty state, the header pill, and the group shell with its rail: overview, tasks, tags and categories, members, settings, leave. Members folded in from phase 6, since the backend shipped both together. | A user with no group has nothing to do, so nothing after this works without it. "Which group am I looking at" is settled: the uid in the URL, with no app-level state. |
-| **5** | **Tasks, the core loop** ← _current_ | The board, its detail panel, create, edit, delete, complete, skip, claim, archive, a task's own history and undoing a round, which `DELETE /api/task-completions/{uid}` made possible. Claiming goes through `POST /api/tasks/{uid}/claim`, so `PUT /api/tasks/{uid}/assignee` still has no caller: the form's whole-state PUT is how a round is handed to somebody else. | This is the product. The app is useful at the end of this phase and not before. The filters went to the backend and the URL, so **React Query did not earn its place**: there is no client cache to invalidate. |
+| **5** | **Tasks, the core loop** ✅ done | The board, its detail panel, create, edit, delete, complete, skip, claim, archive, a task's own history and undoing a round, which `DELETE /api/task-completions/{uid}` made possible. Claiming goes through `POST /api/tasks/{uid}/claim`, so `PUT /api/tasks/{uid}/assignee` still has no caller: the form's whole-state PUT is how a round is handed to somebody else. | This is the product. The app is useful at the end of this phase and not before. The filters went to the backend and the URL, so **React Query did not earn its place**: there is no client cache to invalidate. |
 | 6     | ~~**Members and roles**~~  | Folded into phase 4: the roster, invite, role change, remove and the last-admin handling ship with the groups work. | It was only separate because a member's display name could not be resolved; the membership now carries its user. |
 | 7     | **Categories and tags** ✅ done | `/app/groups/[uid]/labels`: both lists on one screen, with the presses gated per control rather than per section. | Taken **before** phase 5, not after: the backend shipped labels and tasks together, and the task form cannot offer a category or a tag that nothing manages. |
-| 8     | **Calendar view**          | Tasks over `nextDueDate`. | A second view on data phase 5 already fetches: cheap once tasks exist, pointless before. |
-| 9     | **Notifications** ← _in progress_ | The bell beside the avatar: the unread badge, a page of 20 at a time, marking one read or all of them. Both settings screens and the nudge are what remain. | Taken during phase 5, the backend having shipped delivery, a Go sender and a settings contract of three levels. The bell reads what no setting can silence, in-app being no channel. |
+| 8     | ~~**Calendar view**~~      | Dropped. Tasks over `nextDueDate`, never started. | A board of lanes answers "what is going on" better than a month grid does for a household, so phase 14 took its place. |
+| 9     | **Notifications** ✅ done | The bell beside the avatar: the unread badge, a page of 20 at a time, marking one read or all of them, a row's own menu, and the scope mark. Both settings screens and the nudge landed with it. **Quiet hours is the one thing left out**: the backend stores it and we echo it untouched, there being no control yet. | Taken during phase 5, the backend having shipped delivery, a Go sender and a settings contract of three levels. The bell reads what no setting can silence, in-app being no channel. |
 | 10    | **PWA**                    | The install prompt and the offline shell. The manifest, the icons and the worker came with phase 11. | Deliberately late: a capability layered onto a working app, and an offline shell for screens that do not exist yet is wasted work. |
 | 11    | **Push notifications** ✅ done | A manifest, a service worker, the permission flow and the address stored per device. | Taken before phase 10 rather than after: push needs a worker and, on iOS, an installed app, so it brought exactly those two and left the install prompt and the offline shell where they were. |
 | 12    | **Photos** ✅ done | Task photos and completion photo proof. | Unblocked when `UploadPurpose` grew `TASK_PHOTO` and `COMPLETION_PHOTO`, so it shipped inside phase 5 with the form and the round that carry them. |
 | 13    | **The share** ✅ done | `/app/groups/[uid]/stats`: the window's totals, a podium, the ranked list and the titles, off one `task-stats` read. | Taken during phase 5, like phase 7 before it: the endpoint and the rounds behind it already existed, and "who is actually doing this" is the question a household asks the moment the board works. |
+| 14    | **Board view**             | A third layout beside the list and the cards: tasks in lanes. Not designed yet, deliberately. | **Last on purpose.** It is a layout over data phase 5 already fetches, so nothing is blocked by waiting, and the fundamentals come first: time zones above all, a board of lanes reading a due date in the wrong zone being wrong in a way a list is not. |
 
 **Cross-cutting work**, slotted where it earns its place rather than done up front:
 
@@ -5119,8 +5167,6 @@ Unanswered on purpose. Each gets decided when the work reaches it.
   it needs `PUT` allowed from our origin with `Content-Type` among the allowed headers, or every
   upload is blocked before it leaves. Nothing in this repo can grant it. Local works; neither deployed
   environment has been tried. **The browser now GETs from the bucket as well, and that adds nothing
-  to this**: an `<img>` carrying no `crossorigin` is a no-CORS request, which the browser paints
-  whatever the bucket says, redirect or not. Only the PUT, which is a real `fetch`, needs the policy. **The browser now GETs from the bucket as well, and that adds nothing
   to this**: an `<img>` carrying no `crossorigin` is a no-CORS request, which the browser paints
   whatever the bucket says, redirect or not. Only the PUT, which is a real `fetch`, needs the policy.
 - **A real breached-password check**: `isGuessable` carries 24 common passwords, which stops the

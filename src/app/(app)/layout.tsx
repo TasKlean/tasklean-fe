@@ -7,7 +7,7 @@
 import { AppHeader } from "@/components/app/chrome/app-header/app-header";
 import { SignedOutListener } from "@/components/common/signed-out-listener/signed-out-listener";
 import { PushProbe } from "@/components/common/push-probe/push-probe";
-import { ThemeProbe } from "@/components/common/theme-probe/theme-probe";
+import { SettingsProbe } from "@/components/common/settings-probe/settings-probe";
 import { ZoneProbe } from "@/components/common/zone-probe/zone-probe";
 import { getSession } from "@/lib/auth/session/session";
 import { getMyGroups } from "@/lib/groups/groups";
@@ -77,7 +77,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
       {/* Checks the theme cookie against the account's, after the paint rather
           than in front of it, which is where Proxy used to do it. */}
-      <ThemeProbe />
+      <SettingsProbe />
 
       <PushProbe />
 

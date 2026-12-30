@@ -12,8 +12,15 @@ vi.mock("@/lib/auth/session/session", () => ({
   }),
 }));
 
+const zoneCookie = { value: "Europe/Ljubljana" };
+
 vi.mock("next/headers", () => ({
-  cookies: async () => ({ get: (name: string) => ({ name, value: "dev-1" }) }),
+  cookies: async () => ({
+    get: (name: string) => ({
+      name,
+      value: name === "tasklean_tz" ? zoneCookie.value : "dev-1",
+    }),
+  }),
   headers: async () => new Headers({ "user-agent": "Vitest UA" }),
 }));
 
@@ -41,6 +48,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   revalidatePath.mockClear();
+  zoneCookie.value = "Europe/Ljubljana";
 });
 
 function form(fields: Record<string, string>): FormData {
@@ -78,8 +86,22 @@ describe("createGroupAction", () => {
       createGroupAction(EMPTY, form({ name: " Flat 12 ", description: " Upstairs " })),
     ).rejects.toThrow("REDIRECT:/app/groups/g1");
 
-    expect(seen.body).toEqual({ name: "Flat 12", description: "Upstairs" });
+    expect(seen.body).toEqual({
+      name: "Flat 12",
+      description: "Upstairs",
+      timeZone: "Europe/Ljubljana",
+    });
     expect(revalidatePath).toHaveBeenCalledWith("/app");
+  });
+
+  it("falls back to UTC where this browser has not reported a zone yet", async () => {
+    const seen: { body?: unknown } = {};
+    zoneCookie.value = "";
+    server.use(createHandler({ uid: "g1" }, 200, seen));
+
+    await expect(createGroupAction(EMPTY, form({ name: "Flat 12" }))).rejects.toThrow("REDIRECT:");
+
+    expect(seen.body).toMatchObject({ timeZone: "UTC" });
   });
 
   it("goes to the list when the response carried no uid, since the group exists", async () => {

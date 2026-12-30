@@ -8,6 +8,7 @@ import "server-only";
 import { request } from "@/lib/api/client/client";
 import { serverApi } from "@/lib/api/server/server";
 import type { DeviceHeaders } from "@/lib/auth/device/device";
+import { isTimeZone } from "@/lib/time/zone/zone";
 import {
   asLocale,
   asTheme,
@@ -19,7 +20,14 @@ const PATH = "/api/user-settings";
 
 /** Narrows a response into a complete pair, defaulting anything unusable. */
 function toPreferences(response: PreferencesResponse | undefined): Preferences {
-  return { theme: asTheme(response?.theme), locale: asLocale(response?.locale) };
+  return {
+    theme: asTheme(response?.theme),
+    locale: asLocale(response?.locale),
+    // Absent stays absent rather than falling back: no zone recorded is what
+    // sends a notification to the group's clock, which UTC would not.
+    timeZone: isTimeZone(response?.timeZone) ? response.timeZone : undefined,
+    tzDeviceFixed: response?.tzDeviceFixed === true,
+  };
 }
 
 /**

@@ -19,6 +19,9 @@ export type Group = {
   // An upload's uid, read through `/api/image/[uid]`: the bucket is private,
   // so a group has never carried an address anything could fetch.
   photoUid?: string;
+  // The group's own clock, which every due date it holds is read on. Rides on
+  // the detail read and on the list, so no screen pays a second call for it.
+  timeZone?: string;
   inviteCode?: string;
   // Whatever the backend's enum holds, narrowed where it is read: a role we do
   // not recognise must not pass for an admin.
@@ -64,9 +67,13 @@ export type GroupMember = {
   removedBy?: GroupMemberUser;
 };
 
+// `timeZone` is required on both writes, the body being the whole group: a
+// save that is not a zone change has to carry the one the group already holds,
+// or an admin editing a name from abroad moves the household's clock.
 export type CreateGroupRequest = {
   name: string;
   description?: string;
+  timeZone: string;
 };
 
 // A full replace: an omitted `photoUid` clears the picture, so a save that is

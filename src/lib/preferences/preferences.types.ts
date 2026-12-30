@@ -17,19 +17,29 @@ export type AppLocale = (typeof LOCALES)[number];
 export type Preferences = {
   theme: Theme;
   locale: AppLocale;
+  // The clock this account reads timestamps in. Absent means none is recorded,
+  // which a notification answers with the group's zone instead.
+  timeZone?: string;
+  // Whether `timeZone` was chosen. False means it is merely the last zone this
+  // account was seen on, which the probe keeps current, so neither field says
+  // anything on its own.
+  tzDeviceFixed: boolean;
 };
 
-// Nothing is marked `required` in openapi.json and both fields are enums, so a
-// response is narrowed rather than trusted.
+// Nothing is marked `required` in openapi.json and the first two are enums, so
+// a response is narrowed rather than trusted.
 export type PreferencesResponse = {
   theme?: string;
   locale?: string;
+  timeZone?: string;
+  tzDeviceFixed?: boolean;
 };
 
 /** Mirrors the backend's own defaults, which a read falls back to. */
 export const DEFAULT_PREFERENCES: Preferences = {
   theme: "SYSTEM",
   locale: "EN",
+  tzDeviceFixed: false,
 };
 
 /** Narrows an unrecognised theme to the default rather than trusting it. */

@@ -4,14 +4,14 @@ import { render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Theme } from "@/lib/preferences/preferences.types";
 
-const syncThemeAction = vi.fn<() => Promise<Theme | null>>(async () => null);
+const syncSettingsAction = vi.fn<() => Promise<Theme | null>>(async () => null);
 
-vi.mock("@/app/(app)/actions/actions", () => ({ syncThemeAction: () => syncThemeAction() }));
+vi.mock("@/app/(app)/actions/actions", () => ({ syncSettingsAction: () => syncSettingsAction() }));
 
-import { ThemeProbe } from "@/components/common/theme-probe/theme-probe";
+import { SettingsProbe } from "@/components/common/settings-probe/settings-probe";
 
 beforeEach(() => {
-  syncThemeAction.mockClear();
+  syncSettingsAction.mockClear();
   document.documentElement.dataset.theme = "light";
 });
 
@@ -19,39 +19,39 @@ afterEach(() => {
   delete document.documentElement.dataset.theme;
 });
 
-describe("ThemeProbe", () => {
+describe("SettingsProbe", () => {
   it("paints the theme the account turns out to be on", async () => {
-    syncThemeAction.mockResolvedValueOnce("DARK");
+    syncSettingsAction.mockResolvedValueOnce("DARK");
 
-    render(<ThemeProbe />);
+    render(<SettingsProbe />);
 
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe("dark"));
   });
 
   it("leaves the painted scheme alone where the cache already agrees", async () => {
-    render(<ThemeProbe />);
+    render(<SettingsProbe />);
 
-    await waitFor(() => expect(syncThemeAction).toHaveBeenCalled());
+    await waitFor(() => expect(syncSettingsAction).toHaveBeenCalled());
     expect(document.documentElement.dataset.theme).toBe("light");
   });
 
   it("keeps the cached colour when the read fails", async () => {
-    syncThemeAction.mockRejectedValueOnce(new Error("offline"));
+    syncSettingsAction.mockRejectedValueOnce(new Error("offline"));
 
-    render(<ThemeProbe />);
+    render(<SettingsProbe />);
 
-    await waitFor(() => expect(syncThemeAction).toHaveBeenCalled());
+    await waitFor(() => expect(syncSettingsAction).toHaveBeenCalled());
     expect(document.documentElement.dataset.theme).toBe("light");
   });
 
   it("asks once per document", async () => {
-    render(<ThemeProbe />);
+    render(<SettingsProbe />);
 
-    await waitFor(() => expect(syncThemeAction).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(syncSettingsAction).toHaveBeenCalledTimes(1));
   });
 
   it("renders nothing", () => {
-    const { container } = render(<ThemeProbe />);
+    const { container } = render(<SettingsProbe />);
 
     expect(container).toBeEmptyDOMElement();
   });

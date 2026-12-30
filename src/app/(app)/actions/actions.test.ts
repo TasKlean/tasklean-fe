@@ -26,7 +26,11 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "user-agent": "Vitest UA" }),
 }));
 
-import { logoutAction, notificationPageAction, syncThemeAction } from "@/app/(app)/actions/actions";
+import {
+  logoutAction,
+  notificationPageAction,
+  syncSettingsAction,
+} from "@/app/(app)/actions/actions";
 import { THEME_COOKIE_NAME } from "@/lib/preferences/theme-cookie/theme-cookie";
 
 const BASE = "http://api.test";
@@ -112,13 +116,25 @@ describe("logoutAction device binding", () => {
   });
 });
 
-describe("syncThemeAction", () => {
-  function settings(counter: { calls: number }, theme = "DARK", status = 200) {
+describe("syncSettingsAction", () => {
+  function settings(
+    counter: { calls: number },
+    theme = "DARK",
+    status = 200,
+    zone?: { timeZone?: string; tzDeviceFixed?: boolean },
+  ) {
     return http.get(`${BASE}/api/user-settings`, () => {
       counter.calls += 1;
       return status === 200
-        ? HttpResponse.json({ success: true, data: { theme, locale: "EN" } })
+        ? HttpResponse.json({ success: true, data: { theme, locale: "EN", ...zone } })
         : HttpResponse.json({ success: false, message: "No." }, { status });
+    });
+  }
+
+  function saves(seen: { body?: unknown }) {
+    return http.put(`${BASE}/api/user-settings`, async ({ request }) => {
+      seen.body = await request.json();
+      return HttpResponse.json({ success: true, data: seen.body });
     });
   }
 
@@ -126,7 +142,7 @@ describe("syncThemeAction", () => {
     jar.set(THEME_COOKIE_NAME, "LIGHT");
     server.use(settings({ calls: 0 }, "DARK"));
 
-    await expect(syncThemeAction()).resolves.toBe("DARK");
+    await expect(syncSettingsAction()).resolves.toBe("DARK");
     expect(jar.get(THEME_COOKIE_NAME)).toBe("DARK");
   });
 
@@ -134,14 +150,14 @@ describe("syncThemeAction", () => {
     jar.set(THEME_COOKIE_NAME, "DARK");
     server.use(settings({ calls: 0 }, "DARK"));
 
-    await expect(syncThemeAction()).resolves.toBeNull();
+    await expect(syncSettingsAction()).resolves.toBeNull();
   });
 
   it("keeps the cached theme when the read fails", async () => {
     jar.set(THEME_COOKIE_NAME, "LIGHT");
     server.use(settings({ calls: 0 }, "DARK", 500));
 
-    await expect(syncThemeAction()).resolves.toBeNull();
+    await expect(syncSettingsAction()).resolves.toBeNull();
     expect(jar.get(THEME_COOKIE_NAME)).toBe("LIGHT");
   });
 
@@ -150,8 +166,68 @@ describe("syncThemeAction", () => {
     getSession.mockImplementationOnce(async () => null);
     server.use(settings(counter));
 
-    await expect(syncThemeAction()).resolves.toBeNull();
+    await expect(syncSettingsAction()).resolves.toBeNull();
     expect(counter.calls).toBe(0);
+  });
+
+  it("stores the browser's zone for an account that has not pinned one", async () => {
+    const seen: { body?: unknown } = {};
+    jar.set(THEME_COOKIE_NAME, "DARK");
+    server.use(
+      settings({ calls: 0 }, "DARK", 200, { timeZone: "UTC", tzDeviceFixed: false }),
+      saves(seen),
+    );
+
+    await syncSettingsAction("Europe/Ljubljana");
+
+    expect(seen.body).toEqual({
+      theme: "DARK",
+      locale: "EN",
+      timeZone: "Europe/Ljubljana",
+      tzDeviceFixed: false,
+    });
+  });
+
+  it("leaves a pinned zone alone", async () => {
+    const seen: { body?: unknown } = {};
+    jar.set(THEME_COOKIE_NAME, "DARK");
+    server.use(
+      settings({ calls: 0 }, "DARK", 200, { timeZone: "Pacific/Auckland", tzDeviceFixed: true }),
+      saves(seen),
+    );
+
+    await syncSettingsAction("Europe/Ljubljana");
+
+    expect(seen.body).toBeUndefined();
+  });
+
+  it("writes nothing where the stored zone already matches", async () => {
+    const seen: { body?: unknown } = {};
+    jar.set(THEME_COOKIE_NAME, "DARK");
+    server.use(
+      settings({ calls: 0 }, "DARK", 200, {
+        timeZone: "Europe/Ljubljana",
+        tzDeviceFixed: false,
+      }),
+      saves(seen),
+    );
+
+    await syncSettingsAction("Europe/Ljubljana");
+
+    expect(seen.body).toBeUndefined();
+  });
+
+  it("writes nothing where the browser could not resolve a zone", async () => {
+    const seen: { body?: unknown } = {};
+    jar.set(THEME_COOKIE_NAME, "DARK");
+    server.use(
+      settings({ calls: 0 }, "DARK", 200, { timeZone: "UTC", tzDeviceFixed: false }),
+      saves(seen),
+    );
+
+    await syncSettingsAction(undefined);
+
+    expect(seen.body).toBeUndefined();
   });
 });
 

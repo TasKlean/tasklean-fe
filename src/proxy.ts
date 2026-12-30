@@ -142,7 +142,7 @@ function deviceHeadersFor(request: NextRequest, deviceId: string): DeviceHeaders
  * Builds the pass-through response for a path a visitor may stay on.
  *
  * Nothing here calls the API. The theme cache used to be re-read at this point,
- * which put one call in front of the render of every hard page load; `ThemeProbe`
+ * which put one call in front of the render of every hard page load; `SettingsProbe`
  * checks it after the paint instead.
  *
  * @returns One carrying a nonce where a Google widget needs one, and a plain

@@ -8,40 +8,63 @@ import {
 describe("parseEditGroup", () => {
   it("trims every field, so nothing is stored with pasted whitespace around it", () => {
     expect(
-      parseEditGroup({ name: "  Flat 12 ", description: " Upstairs  ", photoUid: " up-1 " }),
+      parseEditGroup({
+        name: "  Flat 12 ",
+        description: " Upstairs  ",
+        photoUid: " up-1 ",
+        timeZone: "Europe/Ljubljana",
+      }),
     ).toEqual({
       ok: true,
-      values: { name: "Flat 12", description: "Upstairs", photoUid: "up-1" },
+      values: {
+        name: "Flat 12",
+        description: "Upstairs",
+        photoUid: "up-1",
+        timeZone: "Europe/Ljubljana",
+      },
     });
   });
 
   it("drops a blank picture rather than posting one, which the backend answers 400 for", () => {
-    expect(parseEditGroup({ name: "Flat 12", photoUid: "" })).toEqual({
+    expect(parseEditGroup({ name: "Flat 12", photoUid: "", timeZone: "Europe/Ljubljana" })).toEqual(
+      {
+        ok: true,
+        values: { name: "Flat 12", timeZone: "Europe/Ljubljana" },
+      },
+    );
+    expect(
+      parseEditGroup({ name: "Flat 12", photoUid: "   ", timeZone: "Europe/Ljubljana" }),
+    ).toEqual({
       ok: true,
-      values: { name: "Flat 12" },
-    });
-    expect(parseEditGroup({ name: "Flat 12", photoUid: "   " })).toEqual({
-      ok: true,
-      values: { name: "Flat 12" },
+      values: { name: "Flat 12", timeZone: "Europe/Ljubljana" },
     });
   });
 
   it("takes a save with no picture at all, which is how one is removed", () => {
-    expect(parseEditGroup({ name: "Flat 12" })).toEqual({
+    expect(parseEditGroup({ name: "Flat 12", timeZone: "Europe/Ljubljana" })).toEqual({
       ok: true,
-      values: { name: "Flat 12" },
+      values: { name: "Flat 12", timeZone: "Europe/Ljubljana" },
+    });
+  });
+
+  it("refuses a zone no browser could resolve", () => {
+    expect(parseEditGroup({ name: "Flat 12", timeZone: "Mars/Olympus" })).toEqual({
+      ok: false,
+      errors: { timeZone: "That time zone cannot be used." },
     });
   });
 
   it("asks for a name when the field holds only spaces", () => {
-    expect(parseEditGroup({ name: "   " })).toEqual({
+    expect(parseEditGroup({ name: "   ", timeZone: "Europe/Ljubljana" })).toEqual({
       ok: false,
       errors: { name: "Enter a name for the group." },
     });
   });
 
   it("refuses a uid too long to be one", () => {
-    expect(parseEditGroup({ name: "Flat 12", photoUid: "u".repeat(65) })).toEqual({
+    expect(
+      parseEditGroup({ name: "Flat 12", photoUid: "u".repeat(65), timeZone: "Europe/Ljubljana" }),
+    ).toEqual({
       ok: false,
       errors: { photoUid: "That picture cannot be used." },
     });

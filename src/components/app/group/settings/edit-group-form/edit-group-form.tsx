@@ -39,6 +39,7 @@ type EditGroupFormProps = {
   // The picture the group holds now, which a save has to carry again unless it
   // is being replaced or taken away.
   photoUid: string | null;
+  timeZone: string;
 };
 
 const INITIAL: GroupDetailsState = { error: null, saved: false };
@@ -49,6 +50,7 @@ export function EditGroupForm({
   name,
   description,
   photoUid,
+  timeZone,
 }: Readonly<EditGroupFormProps>) {
   // `saving` is read rather than left to `useFormStatus`: the dispatch below
   // happens after an await, so the submit event it would be attributed to is gone.
@@ -118,6 +120,10 @@ export function EditGroupForm({
         {/* Posted so a browser without JavaScript keeps the picture it has:
             an omitted uid is what takes one away. */}
         {kept ? <input type="hidden" name="photoUid" value={kept} /> : null}
+
+        {/* The group's own clock, echoed because the body is a whole-group
+            replace. Never the browser's: an admin abroad would move it. */}
+        <input type="hidden" name="timeZone" value={timeZone} />
 
         <TextField
           label="Group name"

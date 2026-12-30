@@ -187,9 +187,17 @@ describe("createGroup", () => {
       }),
     );
 
-    const group = await createGroup({ name: "Flat 12", description: "The upstairs place" });
+    const group = await createGroup({
+      name: "Flat 12",
+      description: "The upstairs place",
+      timeZone: "Europe/Ljubljana",
+    });
 
-    expect(seen.body).toEqual({ name: "Flat 12", description: "The upstairs place" });
+    expect(seen.body).toEqual({
+      name: "Flat 12",
+      description: "The upstairs place",
+      timeZone: "Europe/Ljubljana",
+    });
     expect(group.inviteCode).toBe("A1B2C3D4");
   });
 });
@@ -235,10 +243,10 @@ describe("updateGroup", () => {
       }),
     );
 
-    await updateGroup("g1", { name: "Flat 13" });
+    await updateGroup("g1", { name: "Flat 13", timeZone: "Europe/Ljubljana" });
 
     expect(seen.method).toBe("PUT");
-    expect(seen.body).toEqual({ name: "Flat 13" });
+    expect(seen.body).toEqual({ name: "Flat 13", timeZone: "Europe/Ljubljana" });
   });
 });
 

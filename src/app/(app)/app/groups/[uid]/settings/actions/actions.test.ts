@@ -59,6 +59,7 @@ describe("updateGroupDetailsAction", () => {
         name: "  Flat 4  ",
         description: " Ours ",
         photoUid: "  up-1 ",
+        timeZone: "Europe/Ljubljana",
       }),
     );
 
@@ -66,6 +67,7 @@ describe("updateGroupDetailsAction", () => {
       name: "Flat 4",
       description: "Ours",
       photoUid: "up-1",
+      timeZone: "Europe/Ljubljana",
     });
     expect(state).toEqual({ error: null, saved: true });
   });
@@ -93,7 +95,7 @@ describe("updateGroupDetailsAction", () => {
 
     const state = await updateGroupDetailsAction(
       EMPTY_DETAILS,
-      form({ groupUid: "g1", name: "Flat 4", description: "" }),
+      form({ groupUid: "g1", name: "Flat 4", description: "", timeZone: "Europe/Ljubljana" }),
     );
 
     expect(state).toEqual({

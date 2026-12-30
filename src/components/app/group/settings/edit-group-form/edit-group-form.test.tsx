@@ -40,7 +40,13 @@ vi.mock("@/app/(app)/uploads/actions/actions", () => ({ requestUploadAction }));
 
 import { EditGroupForm } from "@/components/app/group/settings/edit-group-form/edit-group-form";
 
-const BASE = { groupUid: "g1", name: "Flat 4", description: "Ours", photoUid: null };
+const BASE = {
+  groupUid: "g1",
+  name: "Flat 4",
+  description: "Ours",
+  photoUid: null,
+  timeZone: "Europe/Ljubljana",
+};
 const PICKED = new File([new Uint8Array([1, 2])], "kitchen.jpg", { type: "image/jpeg" });
 const RESIZED = { size: 48_000, type: "image/webp" } as Blob;
 
@@ -98,6 +104,17 @@ describe("EditGroupForm", () => {
 
     expect(posted()?.get("groupUid")).toBe("g1");
     expect(posted()?.get("name")).toBe("Flat 5");
+  });
+
+  it("posts the group's own time zone, not this browser's", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<EditGroupForm {...BASE} timeZone="Pacific/Auckland" />);
+
+    await user.clear(screen.getByLabelText("Group name"));
+    await user.type(screen.getByLabelText("Group name"), "Flat 5");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(posted()?.get("timeZone")).toBe("Pacific/Auckland");
   });
 
   it("does not submit a group with no name", async () => {

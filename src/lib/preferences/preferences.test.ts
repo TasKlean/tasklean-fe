@@ -38,19 +38,46 @@ describe("getPreferences", () => {
   it("returns the pair the backend reports", async () => {
     server.use(answer({ theme: "DARK", locale: "SL" }));
 
-    await expect(getPreferences()).resolves.toEqual({ theme: "DARK", locale: "SL" });
+    await expect(getPreferences()).resolves.toEqual({
+      theme: "DARK",
+      locale: "SL",
+      timeZone: undefined,
+      tzDeviceFixed: false,
+    });
   });
 
   it("falls back to the defaults for values it does not recognise", async () => {
     server.use(answer({ theme: "MIDNIGHT", locale: "fr" }));
 
-    await expect(getPreferences()).resolves.toEqual({ theme: "SYSTEM", locale: "EN" });
+    await expect(getPreferences()).resolves.toEqual({
+      theme: "SYSTEM",
+      locale: "EN",
+      timeZone: undefined,
+      tzDeviceFixed: false,
+    });
+  });
+
+  it("keeps a zone nobody recorded absent rather than falling back to UTC", async () => {
+    server.use(answer({ theme: "DARK", locale: "EN", tzDeviceFixed: false }));
+
+    await expect(getPreferences()).resolves.toMatchObject({ timeZone: undefined });
+  });
+
+  it("drops a zone the browser could not resolve", async () => {
+    server.use(answer({ theme: "DARK", locale: "EN", timeZone: "Mars/Olympus" }));
+
+    await expect(getPreferences()).resolves.toMatchObject({ timeZone: undefined });
   });
 
   it("falls back to the defaults when the payload carries neither field", async () => {
     server.use(answer({}));
 
-    await expect(getPreferences()).resolves.toEqual({ theme: "SYSTEM", locale: "EN" });
+    await expect(getPreferences()).resolves.toEqual({
+      theme: "SYSTEM",
+      locale: "EN",
+      timeZone: undefined,
+      tzDeviceFixed: false,
+    });
   });
 
   it("ends the session on a 401", async () => {
@@ -71,12 +98,16 @@ describe("savePreferences", () => {
       }),
     );
 
-    await expect(savePreferences({ theme: "LIGHT", locale: "DE" })).resolves.toEqual({
+    const sent = {
       theme: "LIGHT",
       locale: "DE",
-    });
+      timeZone: "Europe/Ljubljana",
+      tzDeviceFixed: true,
+    } as const;
+
+    await expect(savePreferences(sent)).resolves.toEqual(sent);
     expect(seen.method).toBe("PUT");
-    expect(seen.body).toEqual({ theme: "LIGHT", locale: "DE" });
+    expect(seen.body).toEqual(sent);
   });
 });
 
@@ -94,7 +125,12 @@ describe("fetchPreferences", () => {
       }),
     );
 
-    await expect(fetchPreferences("at-fresh")).resolves.toEqual({ theme: "LIGHT", locale: "EN" });
+    await expect(fetchPreferences("at-fresh")).resolves.toEqual({
+      theme: "LIGHT",
+      locale: "EN",
+      timeZone: undefined,
+      tzDeviceFixed: false,
+    });
     expect(authorization).toBe("Bearer at-fresh");
   });
 });

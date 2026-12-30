@@ -24,7 +24,7 @@ import type {
   NotificationReadResult,
   NotificationSummary,
 } from "@/lib/notifications/notifications.types";
-import { getPreferences } from "@/lib/preferences/preferences";
+import { getPreferences, savePreferences } from "@/lib/preferences/preferences";
 import { readTheme, writeTheme } from "@/lib/preferences/theme-cookie/theme-cookie";
 import { actionFailureMessage } from "@/lib/api/action-failure/action-failure";
 import { pageFailureMessage } from "@/lib/api/page-failure/page-failure";
@@ -51,10 +51,10 @@ export async function logoutAction(): Promise<void> {
 }
 
 /**
- * Checks the cached theme against the account's own and corrects the cache.
+ * Corrects this browser's cached theme, and keeps the account's zone current.
  *
- * The API is the authority and the cookie is a cache, so a scheme chosen on
- * another device has to arrive somehow. This runs after the page is painted
+ * One read serves both. The API is the authority and the cookie is a cache, so
+ * a scheme chosen on another device has to arrive somehow. This runs after the page is painted
  * rather than in front of it, which is why it answers with the theme instead of
  * relying on a re-render: `data-theme` sits on <html>, which no re-render of a
  * route below it can touch.
@@ -63,16 +63,25 @@ export async function logoutAction(): Promise<void> {
  * with, and null where they agree or the read failed. A failure keeps the cached
  * colour: it must cost a correction, never the page.
  */
-export async function syncThemeAction(): Promise<Theme | null> {
+export async function syncSettingsAction(browserZone?: string): Promise<Theme | null> {
   const session = await getSession();
   if (!session) return null;
 
   try {
-    const { theme } = await getPreferences();
-    if (theme === (await readTheme())) return null;
+    const saved = await getPreferences();
 
-    await writeTheme(theme);
-    return theme;
+    // Only for an account that never pinned one, and only when it has moved:
+    // the sender needs a real zone, and the flag is what says it was chosen.
+    if (browserZone && !saved.tzDeviceFixed && saved.timeZone !== browserZone) {
+      // The whole document, theme and locale being required: a PUT of the zone
+      // alone is refused rather than quietly clearing them.
+      await savePreferences({ ...saved, timeZone: browserZone });
+    }
+
+    if (saved.theme === (await readTheme())) return null;
+
+    await writeTheme(saved.theme);
+    return saved.theme;
   } catch {
     return null;
   }
