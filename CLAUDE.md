@@ -415,7 +415,11 @@ src/
                        three wear, and trend-chip, which way the rounds went),
                        podium (+ lone-leader), share-list
                        (+ share-row, former-block), title-cards, no-stats
-      group/settings/  settings-section (+ a bare mode, for a section whose
+      group/settings/  zone-field/ (the household's clock: zone-select, our own
+                       button and searchable panel over 418 rows, the press that
+                       takes this browser's, and the one question a change asks,
+                       with what it does worked out beside it, over one .labels),
+                       settings-section (+ a bare mode, for a section whose
                        children are already a card, and a slot for a control on
                        its heading's row), group-preferences,
                        group-notifications/ (group-notifications, the draft and
@@ -546,7 +550,10 @@ src/
                        in words), day/ (a day's name, its key, the clock, the
                        date in digits, a day key spelled out, and the instant a
                        wall time reads in one zone), zone/ (the zone cookie's name and shape, and
-                       zone-cookie.ts, the read)
+                       zone-cookie.ts, the read), zone-options/ (every zone a
+                       group may be set to, by region and labelled, with
+                       zone-renames for the cities ICU still calls by their
+                       old name)
     uploads/           uploads.ts (the presigns), uploads.types.ts (caps the
                        browser reads too), put-object/ (the browser's PUT),
                        image-src/ (our route, or the bucket itself
@@ -644,6 +651,16 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   `swatch-*` tokens never flip (the picker shows a scheme rather than wearing it), nor do the four
   `google-*` brand colours, nor the two `scrim-*` ones, since a picture in the lightbox is read
   against a dark surround in either scheme.
+- **A rounded thing inside another takes the outer radius less the padding between them.** Two
+  rounded rectangles only stay parallel where their corner arcs share a centre, so anything else
+  makes the gap pinch or bulge at the four corners a reader's eye goes to. Measured on a 12px panel
+  with 4px of padding: a 4px row leaves a gap running 2.34 to 4.00px and a 12px one 4.00 to 5.66,
+  where 8px holds 4.00 all the way round. **The scale has no 20px or 10px step**, so where the sum
+  lands between two tokens the child takes the nearest **below** it, which is always the smaller
+  error: a menu row inside a `rounded-xl` panel wants 20 and wears `rounded-lg`. **`rounded-full` is
+  exempt**, a pill's radius being capped at half its height, and so is any child far enough inside
+  that it never approaches a corner. `rounded-base` is the step this rule most often lands on,
+  and the one the scale had that nothing was using.
 - **The scrollbar's gutter is always reserved**, through `scrollbar-gutter: stable` on `html` in
   `globals.css`. A scrollbar that arrives with the content narrows every centred page by half its
   width and every padded one by all of it: opening a section of the notification settings moved
@@ -882,13 +899,56 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 
 ### Groups
 
-- **Every group write carries the household's clock, and only one of them may choose it.**
+- **Every group write carries the household's clock, and only one control may change it.**
   `GroupRequest.timeZone` is required on create and update alike, the body being the whole group.
   Creating reads `tasklean_tz` **server-side**, since the browser's own `Intl` leaves the field
-  empty with no JavaScript and the backend refuses that; editing echoes the group's own through a
-  hidden field, never the browser's, or an admin renaming a group from abroad moves the clock for
-  everybody. A group whose read carried no zone draws `LoadError` rather than guessing one:
-  guessing moves the household, and an empty one fails at the backend with no field to show it on.
+  empty with no JavaScript and the backend refuses that; editing posts whatever `ZoneField` holds,
+  which starts on the group's own, never the browser's, or an admin renaming a group from abroad
+  moves the clock for everybody. A group whose read carried no zone draws `LoadError` rather than
+  guessing one: guessing moves the household, and an empty one fails at the backend with no field
+  to show it on.
+- **The zone is a picker of ours with a search box, and a native `<select>` was tried first.**
+  `ZoneSelect` is a button wearing the text fields' own paint, opening a panel that holds a search
+  field and the regions under it. Focus moves into the search and stays there, `aria-activedescendant`
+  driving the `role="listbox"` below, and **the value posts through a hidden input**, so a form with
+  no JavaScript still carries the zone the group already holds and only changing it needs
+  JavaScript, which is the picture field's own standing on this form. The search matches the IANA
+  name as well as the label, so a reader typing `Kiev` still finds Kyiv. **It opens on the zone
+  already held** rather than at the top, and keeps the active row in view, 418 rows being useless
+  to arrow through otherwise.
+- **`zone-options` builds those rows** from `Intl.supportedValuesOf`, a subset of what the
+  backend's `ZoneId` accepts, so nothing offered can be refused; grouped by region, labelled
+  `Ljubljana (UTC+01:00)`, and memoised per day, building all 418 costing some 80ms where an offset
+  only moves when the clocks do. `zone-renames` corrects the handful ICU still names by their old
+  city, Kyiv and Nuuk among them, as a **label** only: the value stored stays the name the browser
+  gave.
+- **It sits after the group's name, not before it.** It was first while it was a hidden field,
+  which cost nothing; a visible control there puts the clock in front of the thing being renamed.
+- **The browser's own zone is one press, which is what makes 418 bearable.** `Use my zone
+  (Ljubljana (UTC+01:00))` sits under the picker and is drawn only where the field does not already
+  hold it, so the common path is one press and the list is the exception. The value comes from the
+  cookie through the page rather than from `Intl` in the component, so it renders on the server
+  like everything else on that form.
+- **A zone change asks one question, and keeping the times is the default.** `keepTaskTimes` is
+  read only where the zone moved, so the control appears only then and a hidden `true` rides
+  otherwise. **The backend's own default is the opposite** and is never relied on: an absent flag
+  rewrites every task to keep its moment, where the common change is an admin correcting a
+  household the migration left on UTC, for whom a task typed as 20:00 means 20:00. `keepTimesRule`
+  reads it, `flagRule` being unable to: that one takes the string `"false"` as true.
+- **That question is a track of two, which is what the app's other either/ors are.** Real radios
+  under the paint on `task-form.styles`' own `TRACK`, exactly as `PriorityPills` is, rather than a
+  stacked radio list nothing else on a form uses. The segments carry two words each and **the
+  consequence is worked out beside them instead**: `20:00` put through the two zones actually
+  picked, so a reader sees `becomes 08:00` rather than being told times shift by the difference.
+  It is an `<output>`, being computed from the segment above it, and it names the day where the
+  move takes one. The instant it is worked at comes down from the page like every other
+  zone-aware call.
+- **It asks about due times, not about overdue tasks.** `keepMoments` reads
+  `findDatedOpenInGroup(..., OPEN)` and then drops anything with no `dueTime`, so what moves is
+  every open task carrying a time, whether or not it has gone by, and a task due on a day with no
+  time never moves at all. **Nothing it moves writes a trail entry of its own**: the group's entry
+  records `keepTaskTimes`, so the trail says why the times changed rather than listing 200 tasks,
+  and a task itself never says it was moved.
 - **A group screen reads its uid from the route, never from state.** `/app/groups/[uid]` is the
   authority, `GET /api/groups/{uid}` answers with `myRole`, and there is no active-group cookie to
   go stale.
@@ -2931,6 +2991,9 @@ endpoint: a missing flag signs someone out, so every endpoint carrying it earns 
   they exist to catch.
 - **jsdom implements no `ResizeObserver`**, so `vitest.setup.ts` stubs it, inside the jsdom branch.
   The stub never fires, so a measured size stays absent.
+- **jsdom implements no scrolling**, so `scrollIntoView` is stubbed in the same branch: a list
+  keeping its active row in view throws on the first arrow key. Where it scrolled to is the
+  browser's to check, as layout is.
 - **jsdom implements no modal dialog either**, so `showModal` and `close` are stubbed in the same
   branch, tracking `open` and nothing else. The focus trap, the inert page and Escape are the
   browser's own and are checked there, as layout is.

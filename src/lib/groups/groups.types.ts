@@ -80,6 +80,9 @@ export type CreateGroupRequest = {
 // not a removal has to carry the uid the group already holds.
 export type UpdateGroupRequest = CreateGroupRequest & {
   photoUid?: string;
+  // Whether a zone change keeps the times tasks read at. Ignored where the
+  // zone did not move, and on create, a new group holding no tasks.
+  keepTaskTimes?: boolean;
 };
 
 export type JoinGroupRequest = {

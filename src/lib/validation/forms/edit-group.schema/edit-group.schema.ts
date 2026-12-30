@@ -14,6 +14,7 @@ import { parseWith, type Parsed } from "@/lib/validation/parse/parse";
 import {
   groupDescriptionRule,
   groupNameRule,
+  keepTimesRule,
   optionalTextRule,
   optionalUidRule,
   timeZoneRule,
@@ -29,9 +30,11 @@ const typedFields = {
 export const editGroupSchema = z.object({
   ...typedFields,
   photoUid: optionalUidRule("That picture cannot be used."),
-  // The group's own, echoed by a hidden field rather than read from the
-  // browser: an admin editing a name from abroad must not move the clock.
+  // Whatever `ZoneField` holds, posted through its hidden input. It starts on
+  // the group's own, never the browser's, which only one press may change.
   timeZone: timeZoneRule("That time zone cannot be used."),
+  // Only read where the zone actually moved; the backend ignores it otherwise.
+  keepTaskTimes: keepTimesRule,
 });
 
 const typedSchema = z.object(typedFields);

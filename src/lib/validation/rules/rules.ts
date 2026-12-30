@@ -491,6 +491,19 @@ export const flagRule = z.pipe(
   z.transform((value) => value === true || (typeof value === "string" && value !== "")),
 );
 
+/**
+ * Whether a zone change should keep the times tasks already read at.
+ *
+ * Anything but an explicit no means yes, which is deliberate: the common change
+ * is an admin correcting a household wrongly set to UTC, where keeping the
+ * times is what they meant. `flagRule` cannot serve, reading the string
+ * `"false"` as true like every other non-empty value a tickbox could post.
+ */
+export const keepTimesRule = z.pipe(
+  z.optional(z.union([z.string(), z.boolean()])),
+  z.transform((value) => value !== false && value !== "false"),
+);
+
 /** One of the two roles a membership can hold. */
 export const groupRoleRule = z.enum(GROUP_ROLES, { error: "Pick a role." });
 

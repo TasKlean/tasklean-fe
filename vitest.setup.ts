@@ -21,6 +21,11 @@ if (typeof document !== "undefined") {
     disconnect() {}
   };
 
+  // jsdom implements no scrolling at all, so a list that keeps its active row
+  // in view throws on the first arrow key. Where it scrolled to is the
+  // browser's to check, as layout is.
+  Element.prototype.scrollIntoView ??= () => {};
+
   // jsdom implements no modal dialog, so a lightbox throws on its first press.
   // Only `open` is tracked: the trap, the inert page and Escape are the browser's.
   HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) {

@@ -12,7 +12,7 @@ type MockTaskProps = {
 /** Renders one row of the sample task list. */
 export function MockTask({ title, who, note, done = false }: Readonly<MockTaskProps>) {
   return (
-    <li className="bg-background gap-space-sm p-space-sm flex items-center rounded-md">
+    <li className="bg-background gap-space-sm p-space-sm rounded-base flex items-center">
       <span
         className={`flex size-6 shrink-0 items-center justify-center rounded-full ${
           done ? "bg-success text-success-foreground" : "border-border border-2"

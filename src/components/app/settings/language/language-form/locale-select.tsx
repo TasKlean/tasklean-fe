@@ -29,7 +29,7 @@ const TRIGGER =
   "bg-card border-input text-body-md text-foreground focus-visible:ring-ring px-space-sm gap-space-sm flex min-h-11 w-full items-center justify-between rounded-md border text-left focus-visible:ring-2 focus-visible:outline-none";
 
 const OPTION =
-  "px-space-sm gap-space-sm text-body-md text-foreground flex min-h-11 items-center justify-between rounded-sm text-left";
+  "px-space-sm gap-space-sm text-body-md text-foreground flex min-h-11 items-center justify-between rounded-base text-left";
 
 /** Renders the language field and its own dropdown. */
 export function LocaleSelect({ label, name, value, onChange }: Readonly<LocaleSelectProps>) {

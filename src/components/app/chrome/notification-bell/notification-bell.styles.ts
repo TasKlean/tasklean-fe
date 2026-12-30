@@ -61,7 +61,7 @@ export const ROW_MENU_PANEL =
   "bg-card border-border/60 shadow-level-3 p-space-xs gap-space-xs fixed z-50 flex w-max min-w-48 max-w-[calc(100vw-2rem)] flex-col rounded-xl border";
 
 export const MENU_ROW =
-  "text-label-md text-foreground hover:bg-muted focus-visible:ring-ring gap-space-sm px-space-sm flex min-h-11 w-full items-center rounded-md text-left transition-colors focus-visible:ring-2 focus-visible:outline-none";
+  "text-label-md text-foreground hover:bg-muted focus-visible:ring-ring gap-space-sm px-space-sm flex min-h-11 w-full items-center rounded-lg text-left transition-colors focus-visible:ring-2 focus-visible:outline-none";
 
 export const MENU_ICON = "text-muted-foreground size-4 shrink-0";
 

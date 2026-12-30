@@ -1429,6 +1429,111 @@ is the group's own notification settings, which refuses to guess a missing `myMe
 runs on the component's live state, and a required `timeZone` would have reported an error against
 a control that does not exist. The typed fields validate live; the full schema parses the post.
 
+### Concentric radii, and the step nothing was using
+
+A rounded child inside a rounded parent reads wrong unless `inner = outer - padding`. The reason is
+geometric: the two corner arcs only stay parallel where they share a centre, so any other inner
+radius makes the gap between them vary exactly at the corners, which is where the eye checks a
+border for evenness. Walked numerically on a 12px panel with 4px padding, the gap runs 2.34-4.00px
+for a 4px child, 4.00-5.66 for a 12px one, and a flat 4.00 for 8px.
+
+**The scale is 4 / 8 / 12 / 16 / 24, so the sum often lands between two steps.** 24 less 4 is 20 and
+12 less 2 is 10, and neither exists. Rather than grow the scale for one rule, a child takes the
+nearest step **below** the ideal, which is always the smaller error, and the residual is recorded
+rather than hidden: a menu row in a `rounded-xl` panel is 1.66px out and cannot be better without a
+20px token DESIGN.md does not have.
+
+**`rounded-base`, the 8px step, had never been used anywhere**, with the app jumping 4 to 12. That
+is most of why nested panels drifted: the correct answer for the commonest case, a 12px panel with
+4px of padding, was a token nobody reached for.
+
+Two exemptions are worth stating, because they cover most of the app. **A pill is exempt**: its
+radius is capped at half its height, so a `rounded-full` child of a `rounded-full` parent is
+concentric for free, which is what the segmented tracks rely on. **A child that never approaches a
+corner is exempt too**: at 24px of padding inside a 24px radius nothing reads as concentric, so the
+rule is moot rather than broken.
+
+### 418 zones, and why the list is not shorter
+
+The backend publishes no list at all: it stores a `VARCHAR(64)` and checks membership in
+`ZoneId.getAvailableZoneIds()`, so producing the options is entirely ours. It also refuses an
+offset outright, and says why in `TimeZoneValidator`: an offset cannot say when the clocks change,
+which is the defect a stored zone exists to fix.
+
+**A shorter list was measured and rejected, twice.** The obvious shortcut is to offer offsets
+rather than cities, since so many read alike. **They only read alike today.** 46 zones report
+UTC+01:00 in January; by July 13 of them are still +1 and the other 33 have gone to +2. So a
+Ljubljana household that picked a `(UTC+01:00)` row naming some other city has a one-hour error for
+half the year, and nothing on the screen would ever say why.
+
+Grouping by the winter and summer pair instead collapses 418 to 57, which survives a year and not a
+decade: Mexico dropped DST in 2022, Chile moves its dates, Morocco shifts for Ramadan. It also
+means electing one city per bucket, so the stored value visibly disagrees with where the household
+lives. A zone is a set of rules reaching backwards and forwards; an offset is a reading taken on
+one day.
+
+**So the list stays whole and the common path never opens it.** The browser already knows the
+answer, so `Use my zone` is one press under the picker and the 418 are an escape hatch. The whole
+grouped, labelled list is 25.5KB raw and 4.6KB gzipped on one admin-only page, which is less than
+an icon.
+
+**A native `<select>` was built first, and replaced.** It was chosen for three reasons, and only
+one of them survived contact. Free type-ahead over 418 rows was the real argument, and a search box
+simply beats it: native type-ahead matches from the start of a label, so Ljubljana needs `l-j-u`
+typed quickly, where a box finds it from any fragment and shows what matched. Correct screen-reader
+handling of a long list is real, but it is work rather than risk, `LocaleSelect` already running the
+listbox contract. Saving with no JavaScript is the weakest: the picture field on this same form is
+already JavaScript-only, and a hidden input keeps the group's own zone posted, so a no-JS save still
+works and only changing the zone does not.
+
+The cost was flagged when it was chosen, that it would not look like our other dropdowns, and that
+cost is the open list: the panel is the OS's and no stylesheet of ours reaches it. **Restyling the
+closed field was tried and was not enough**, because what stands out is the part we cannot touch.
+
+So `ZoneSelect` is ours at both ends: the trigger wears the text fields' paint, and the panel holds
+a search field over a `role="listbox"` grouped by region. The search reads the IANA name as well as
+the label, so Kiev finds Kyiv, which the native list could not do either. It opens on the zone
+already held and scrolls that row into view, since arrowing through 418 rows is useless otherwise.
+
+**The labels correct ICU, the values do not.** `Intl.supportedValuesOf` returns canonical names,
+and ICU's canon still says `Europe/Kiev` and `America/Godthab`, so a Ukrainian admin searching for
+Kyiv would find nothing. `zone-renames` fixes eleven of those as display text only; the value
+posted stays the name the browser gave, which Java accepts either way, so nothing depends on our
+map being complete.
+
+### A zone change keeps the times, and the backend's default is the other way
+
+`keepTaskTimes` asks what should happen to tasks already due, and the two outcomes are the same as
+they always were: `true` keeps the times they read at, absent keeps the moments and shifts every
+displayed time. **Only the mechanism inverted** when due dates became civil values: keeping the
+times used to need a rewrite and now needs nothing, so the work moved to the other branch. The flag
+itself did not flip, which is worth stating because a handoff said it had.
+
+**We never rely on the absent default.** V46 left every group on UTC, so the overwhelmingly common
+change is an admin correcting that, and for them a task typed as 20:00 means 20:00 on the clock
+they are setting. Shifting all of them by the offset is the opposite of the correction. So the form
+sends `true` unless the admin says otherwise, through a hidden field while the zone has not moved
+and a radio pair once it has.
+
+`flagRule` could not serve: it reads any non-empty string as true, so the radio posting `"false"`
+would have come through as yes. `keepTimesRule` reads an explicit no and treats everything else,
+absence included, as yes.
+
+**The question is asked as a track, and answered by arithmetic.** A stacked pair of radios with a
+sentence each was tried first and read as a form nothing else in the app looks like, and its wording
+had to carry the whole consequence: "every task's time shifts by the difference" is true and tells
+a reader nothing they can picture. So the choice is two words on a track, the shape `PriorityPills`
+and the view picker already use, and the consequence is **computed** beside it from the two zones
+actually picked: `20:00` becomes `08:00`, and where the move crosses midnight it says so. That is
+the one thing prose could not do, because the answer depends on the pair.
+
+**It is about due times, not about tasks already overdue**, which an earlier label got wrong. The
+shift reads `findDatedOpenInGroup(..., OPEN)` and drops anything without a `dueTime`, so it touches
+every open task carrying a time and nothing else: a task due on a day with no time never moves, and
+a completed or archived one never moves. **No task it moves records the move.** Only the group's
+own entry carries `keepTaskTimes`, which is the right trade at 200 tasks, but it means a wrong
+answer here leaves no evidence on the task itself.
+
 ### The theme is the account's, and the cookie is this browser's copy of it
 
 `GET`/`PUT /api/user-settings` store a theme and a language per user, so the choice follows the

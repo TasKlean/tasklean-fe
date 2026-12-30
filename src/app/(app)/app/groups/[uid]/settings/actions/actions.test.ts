@@ -68,6 +68,7 @@ describe("updateGroupDetailsAction", () => {
       description: "Ours",
       photoUid: "up-1",
       timeZone: "Europe/Ljubljana",
+      keepTaskTimes: true,
     });
     expect(state).toEqual({ error: null, saved: true });
   });

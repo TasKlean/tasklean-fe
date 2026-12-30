@@ -40,12 +40,30 @@ vi.mock("@/app/(app)/uploads/actions/actions", () => ({ requestUploadAction }));
 
 import { EditGroupForm } from "@/components/app/group/settings/edit-group-form/edit-group-form";
 
+const REGIONS = [
+  {
+    region: "Europe",
+    options: [
+      { value: "Europe/Ljubljana", label: "Ljubljana (UTC+01:00)" },
+      { value: "Europe/London", label: "London (UTC+00:00)" },
+    ],
+  },
+  {
+    region: "Pacific",
+    options: [{ value: "Pacific/Auckland", label: "Auckland (UTC+13:00)" }],
+  },
+];
+
 const BASE = {
   groupUid: "g1",
   name: "Flat 4",
   description: "Ours",
   photoUid: null,
   timeZone: "Europe/Ljubljana",
+  regions: REGIONS,
+  browserZone: "Europe/Ljubljana",
+  browserLabel: "Ljubljana (UTC+01:00)",
+  now: new Date("2027-01-20T12:00:00Z"),
 };
 const PICKED = new File([new Uint8Array([1, 2])], "kitchen.jpg", { type: "image/jpeg" });
 const RESIZED = { size: 48_000, type: "image/webp" } as Blob;

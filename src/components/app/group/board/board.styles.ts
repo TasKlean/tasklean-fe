@@ -86,7 +86,7 @@ export const CARD_DIVIDER = "bg-border/60 h-5 w-px shrink-0";
 // 32px a half, under the app's 44px floor as the filter panel's pills are,
 // and the pair inside its shell measures 73 by 36.
 export const CARD_ACTION =
-  "text-foreground focus-visible:ring-ring flex size-8 shrink-0 items-center justify-center rounded-sm transition-colors focus-visible:ring-2 focus-visible:outline-none";
+  "text-foreground focus-visible:ring-ring flex size-8 shrink-0 items-center justify-center rounded-base transition-colors focus-visible:ring-2 focus-visible:outline-none";
 
 // Written whole either way: a resting half and an open one both set a
 // background, which two utilities in one class list would leave the

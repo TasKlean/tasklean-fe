@@ -18,6 +18,8 @@ import {
   updateGroupDetailsAction,
   type GroupDetailsState,
 } from "@/app/(app)/app/groups/[uid]/settings/actions/actions";
+import { ZoneField } from "@/components/app/group/settings/zone-field/zone-field";
+import type { ZoneRegion } from "@/lib/time/zone-options/zone-options";
 import { FormNotice } from "@/components/common/form-notice";
 import { ImagePicker } from "@/components/common/image-picker/image-picker";
 import { SubmitButton } from "@/components/common/submit-button";
@@ -40,6 +42,10 @@ type EditGroupFormProps = {
   // is being replaced or taken away.
   photoUid: string | null;
   timeZone: string;
+  regions: ZoneRegion[];
+  browserZone: string | null;
+  browserLabel: string | null;
+  now: Date;
 };
 
 const INITIAL: GroupDetailsState = { error: null, saved: false };
@@ -51,6 +57,10 @@ export function EditGroupForm({
   description,
   photoUid,
   timeZone,
+  regions,
+  browserZone,
+  browserLabel,
+  now,
 }: Readonly<EditGroupFormProps>) {
   // `saving` is read rather than left to `useFormStatus`: the dispatch below
   // happens after an await, so the submit event it would be attributed to is gone.
@@ -121,10 +131,6 @@ export function EditGroupForm({
             an omitted uid is what takes one away. */}
         {kept ? <input type="hidden" name="photoUid" value={kept} /> : null}
 
-        {/* The group's own clock, echoed because the body is a whole-group
-            replace. Never the browser's: an admin abroad would move it. */}
-        <input type="hidden" name="timeZone" value={timeZone} />
-
         <TextField
           label="Group name"
           name="name"
@@ -138,6 +144,16 @@ export function EditGroupForm({
           }}
           onBlur={() => setTouched(true)}
           error={nameShown}
+        />
+
+        {/* The group's own clock, which the body carries on every save because
+            it is a whole-group replace, and which only this field may change. */}
+        <ZoneField
+          regions={regions}
+          current={timeZone}
+          browserZone={browserZone}
+          browserLabel={browserLabel}
+          now={now}
         />
 
         <TextArea
