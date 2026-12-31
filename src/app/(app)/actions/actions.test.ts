@@ -31,6 +31,7 @@ import {
   notificationPageAction,
   syncSettingsAction,
 } from "@/app/(app)/actions/actions";
+import { ZONE_COOKIE_NAME } from "@/lib/time/zone/zone";
 import { THEME_COOKIE_NAME } from "@/lib/preferences/theme-cookie/theme-cookie";
 
 const BASE = "http://api.test";
@@ -142,7 +143,7 @@ describe("syncSettingsAction", () => {
     jar.set(THEME_COOKIE_NAME, "LIGHT");
     server.use(settings({ calls: 0 }, "DARK"));
 
-    await expect(syncSettingsAction()).resolves.toBe("DARK");
+    await expect(syncSettingsAction()).resolves.toMatchObject({ theme: "DARK" });
     expect(jar.get(THEME_COOKIE_NAME)).toBe("DARK");
   });
 
@@ -150,14 +151,14 @@ describe("syncSettingsAction", () => {
     jar.set(THEME_COOKIE_NAME, "DARK");
     server.use(settings({ calls: 0 }, "DARK"));
 
-    await expect(syncSettingsAction()).resolves.toBeNull();
+    await expect(syncSettingsAction()).resolves.toEqual({ theme: null, zone: null });
   });
 
   it("keeps the cached theme when the read fails", async () => {
     jar.set(THEME_COOKIE_NAME, "LIGHT");
     server.use(settings({ calls: 0 }, "DARK", 500));
 
-    await expect(syncSettingsAction()).resolves.toBeNull();
+    await expect(syncSettingsAction()).resolves.toEqual({ theme: null, zone: null });
     expect(jar.get(THEME_COOKIE_NAME)).toBe("LIGHT");
   });
 
@@ -166,7 +167,7 @@ describe("syncSettingsAction", () => {
     getSession.mockImplementationOnce(async () => null);
     server.use(settings(counter));
 
-    await expect(syncSettingsAction()).resolves.toBeNull();
+    await expect(syncSettingsAction()).resolves.toEqual({ theme: null, zone: null });
     expect(counter.calls).toBe(0);
   });
 
@@ -186,6 +187,46 @@ describe("syncSettingsAction", () => {
       timeZone: "Europe/Ljubljana",
       tzDeviceFixed: false,
     });
+  });
+
+  it("answers with the zone a reader pinned, so the page is drawn on it", async () => {
+    jar.set(THEME_COOKIE_NAME, "DARK");
+    jar.set(ZONE_COOKIE_NAME, "Europe/Ljubljana");
+    server.use(
+      settings({ calls: 0 }, "DARK", 200, { timeZone: "Pacific/Auckland", tzDeviceFixed: true }),
+    );
+
+    await expect(syncSettingsAction("Europe/Ljubljana")).resolves.toEqual({
+      theme: null,
+      zone: "Pacific/Auckland",
+    });
+    expect(jar.get(ZONE_COOKIE_NAME)).toBe("Pacific/Auckland");
+  });
+
+  it("answers with nothing where the zone cookie already agrees", async () => {
+    jar.set(THEME_COOKIE_NAME, "DARK");
+    jar.set(ZONE_COOKIE_NAME, "Pacific/Auckland");
+    server.use(
+      settings({ calls: 0 }, "DARK", 200, { timeZone: "Pacific/Auckland", tzDeviceFixed: true }),
+    );
+
+    await expect(syncSettingsAction("Europe/Ljubljana")).resolves.toEqual({
+      theme: null,
+      zone: null,
+    });
+  });
+
+  it("falls back to this browser where nothing is pinned", async () => {
+    jar.set(THEME_COOKIE_NAME, "DARK");
+    jar.set(ZONE_COOKIE_NAME, "UTC");
+    server.use(
+      settings({ calls: 0 }, "DARK", 200, { timeZone: "Europe/Ljubljana", tzDeviceFixed: false }),
+    );
+
+    await expect(syncSettingsAction("Europe/Ljubljana")).resolves.toMatchObject({
+      zone: "Europe/Ljubljana",
+    });
+    expect(jar.get(ZONE_COOKIE_NAME)).toBe("Europe/Ljubljana");
   });
 
   it("leaves a pinned zone alone", async () => {

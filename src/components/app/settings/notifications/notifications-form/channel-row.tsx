@@ -1,27 +1,28 @@
 /**
- * The top of the card: the two column headings with the tally of what each
- * switch is over, then the switch itself.
+ * The top of the card: what the table is, the two column headings with the
+ * tally of what each switch is over, then the switch itself.
  *
- * One grid of two rows, with the notice spanning both: as a row of its own it
- * was taller than the switch beside it, so the whole band grew by its height
- * the moment a switch moved, which is the shifting it was put here to stop.
+ * One grid of two rows, with the title spanning both, so the words name the
+ * column the switches line up under rather than floating over the card.
  */
 
 "use client";
 
 import { NotificationSwitch } from "@/components/common/notification-switch/notification-switch";
-import { PUSH_NOTE } from "@/components/app/settings/notifications/notifications-form/notifications-form.labels";
-import { CHANNEL_WORDS } from "@/lib/notifications/names/names";
 import {
+  PUSH_NOTE,
+  SCREEN_NOTE,
+} from "@/components/app/settings/notifications/notifications-form/notifications-form.labels";
+import { CHANNEL_WORDS, EVENTS_TITLE } from "@/lib/notifications/names/names";
+import {
+  CARD_TITLE,
   GRID,
   HEAD,
   HEAD_CELL,
-  STATUS,
   SWITCH_CELL,
   TALLY_BESIDE,
   TALLY_UNDER,
 } from "@/components/app/settings/notifications/notifications-form/notifications-form.styles";
-import { FormNotice } from "@/components/common/form-notice";
 import { InfoTip } from "@/components/common/info-tip/info-tip";
 import { countOn, nextParent, parentState } from "@/lib/notifications/settings/grid/grid";
 import {
@@ -32,10 +33,6 @@ import {
 
 type ChannelRowProps = {
   draft: EventSetting[];
-  // What the save is up to, drawn in the space beside the switches rather than
-  // above the card, where it moved every row down as it appeared. Still a
-  // `FormNotice`, so it is toned and announced like every other answer.
-  status: { words: string; tone: "info" | "success" } | null;
   disabled: boolean;
   onSetChannel: (channel: NotificationChannel, on: boolean) => void;
 };
@@ -51,11 +48,16 @@ function tallyOf(draft: EventSetting[], channel: NotificationChannel): string {
 }
 
 /** Renders the headings, the tallies and the switch that sets a column. */
-export function ChannelRow({ draft, status, disabled, onSetChannel }: Readonly<ChannelRowProps>) {
+export function ChannelRow({ draft, disabled, onSetChannel }: Readonly<ChannelRowProps>) {
+  // `relative` is load-bearing: the title's bubble hangs from this row, and
+  // with nothing positioned above it it resolves against the page instead and
+  // lands off the top of it, which reads as an empty bubble.
   return (
-    <div className={GRID}>
-      <span className={STATUS}>
-        {status ? <FormNotice tone={status.tone}>{status.words}</FormNotice> : null}
+    <div className={`${GRID} relative`}>
+      <span className={CARD_TITLE}>
+        {EVENTS_TITLE}
+
+        <InfoTip label={EVENTS_TITLE} text={SCREEN_NOTE} place="right" />
       </span>
 
       {NOTIFICATION_CHANNELS.map((channel) => (

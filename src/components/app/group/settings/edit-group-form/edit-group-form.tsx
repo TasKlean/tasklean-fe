@@ -21,6 +21,7 @@ import {
 import { ZoneField } from "@/components/app/group/settings/zone-field/zone-field";
 import type { ZoneRegion } from "@/lib/time/zone-options/zone-options";
 import { FormNotice } from "@/components/common/form-notice";
+import { SAVED, SaveStatus } from "@/components/common/save-status/save-status";
 import { ImagePicker } from "@/components/common/image-picker/image-picker";
 import { SubmitButton } from "@/components/common/submit-button";
 import { TextArea } from "@/components/common/text-area/text-area";
@@ -71,6 +72,13 @@ export function EditGroupForm({
   const [edited, setEdited] = useState(false);
   const [removed, setRemoved] = useState(false);
   const [handled, setHandled] = useState<GroupDetailsState>(state);
+  // Counted rather than flagged, and against `edited`, which clears on every
+  // answer: a refused save leaves the changes as unsaved as it found them, and
+  // an answer arriving over a keystroke must not report that one saved.
+  const [changes, setChanges] = useState(0);
+  const [sent, setSent] = useState(0);
+  const [savedAt, setSavedAt] = useState(0);
+  const dirty = changes !== savedAt;
   const image = useImageUpload({ purpose: "GROUP_PHOTO", targetUid: groupUid });
 
   const errors = validateEditGroup(fields);
@@ -81,6 +89,7 @@ export function EditGroupForm({
   if (handled !== state) {
     setHandled(state);
     setEdited(false);
+    if (state.saved) setSavedAt(sent);
   }
 
   const refused = edited ? undefined : state.fieldErrors;
@@ -95,6 +104,7 @@ export function EditGroupForm({
     // Always: the save cannot start until the bytes are in the bucket, so the
     // form is dispatched by hand further down rather than by the browser.
     event.preventDefault();
+    setSent(changes);
     const data = new FormData(event.currentTarget);
 
     setSubmitted(true);
@@ -122,7 +132,8 @@ export function EditGroupForm({
     // as one card's control.
     <div className="gap-space-md flex max-w-2xl flex-col">
       {state.error ? <FormNotice tone="error">{state.error}</FormNotice> : null}
-      {state.saved && !edited ? <FormNotice tone="success">Group details saved.</FormNotice> : null}
+
+      <SaveStatus dirty={dirty} saved={state.saved ? SAVED : null} />
 
       <form onSubmit={handleSubmit} className="gap-space-md flex flex-col" noValidate>
         <input type="hidden" name="groupUid" value={groupUid} />
@@ -140,6 +151,7 @@ export function EditGroupForm({
           value={fields.name}
           onChange={(event) => {
             setEdited(true);
+            setChanges((n) => n + 1);
             setFields({ ...fields, name: event.target.value });
           }}
           onBlur={() => setTouched(true)}
@@ -154,6 +166,9 @@ export function EditGroupForm({
           browserZone={browserZone}
           browserLabel={browserLabel}
           now={now}
+          onChange={() => {
+            setChanges((n) => n + 1);
+          }}
         />
 
         <TextArea
@@ -166,6 +181,7 @@ export function EditGroupForm({
           value={fields.description ?? ""}
           onChange={(event) => {
             setEdited(true);
+            setChanges((n) => n + 1);
             setFields({ ...fields, description: event.target.value });
           }}
           error={errors.description ?? refused?.description}
@@ -179,11 +195,13 @@ export function EditGroupForm({
           failure={image.failure}
           onPick={(file, region) => {
             setEdited(true);
+            setChanges((n) => n + 1);
             setRemoved(false);
             void image.stage(file, region);
           }}
           onRemove={() => {
             setEdited(true);
+            setChanges((n) => n + 1);
             setRemoved(true);
             image.clear();
           }}
@@ -192,7 +210,7 @@ export function EditGroupForm({
         <div className="flex">
           {/* Both halves: the picker reports the upload and the action reports
               the save, and the press covers them with no gap between. */}
-          <SubmitButton pendingLabel="Saving…" busy={image.busy || saving}>
+          <SubmitButton pendingLabel="Saving…" busy={image.busy || saving} disabled={!dirty}>
             Save changes
           </SubmitButton>
         </div>

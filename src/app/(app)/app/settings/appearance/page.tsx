@@ -27,28 +27,32 @@ export default async function AppearancePage() {
     failure = error.message;
   }
 
+  const heading = (
+    <div key="heading" className="gap-space-xs flex min-w-0 flex-1 flex-col">
+      <h2 className="text-headline-sm text-foreground">Appearance</h2>
+      <p className="text-body-md text-muted-foreground">
+        Choose what theme you will use. Applies on all devices this account uses.
+      </p>
+    </div>
+  );
+
   return (
     <section className="gap-space-md flex flex-col">
-      <div className="gap-space-xs flex flex-col">
-        <div className="flex items-center lg:hidden">
-          <BackLink href="/app/settings" label="Back to settings" />
-        </div>
-
-        <h2 className="text-headline-sm text-foreground">Appearance</h2>
-        <p className="text-body-md text-muted-foreground">
-          Choose what theme you will use. Applies on all devices this account uses.
-        </p>
+      <div className="flex items-center lg:hidden">
+        <BackLink href="/app/settings" label="Back to settings" />
       </div>
 
       {failure || !preferences ? (
-        <LoadError
-          title="We could not load your appearance."
-          message={failure ?? "Please try again."}
-        />
+        <>
+          {heading}
+
+          <LoadError
+            title="We could not load your appearance."
+            message={failure ?? "Please try again."}
+          />
+        </>
       ) : (
-        <div className="bg-card border-border/60 p-space-lg rounded-xl border">
-          <AppearanceForm theme={preferences.theme} />
-        </div>
+        <AppearanceForm theme={preferences.theme} heading={heading} />
       )}
     </section>
   );

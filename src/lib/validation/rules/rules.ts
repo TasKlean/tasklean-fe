@@ -251,6 +251,18 @@ export const timeZoneRule = (invalid: string) =>
       z.refine(isTimeZone, { error: invalid }),
     );
 
+/**
+ * Whether a zone was chosen rather than merely seen on this device.
+ *
+ * Absent reads as no, which is the opposite of `keepTimesRule` beside it and
+ * the reason neither can serve the other: following the device is the default,
+ * so the pin is the thing that has to be said.
+ */
+export const zonePinnedRule = z.pipe(
+  z.optional(z.union([z.string(), z.boolean()])),
+  z.transform((value) => value === true || value === "true"),
+);
+
 export const uidRule = (missing: string) =>
   z
     .string({ error: missing })

@@ -16,6 +16,8 @@ vi.mock("@/app/(app)/app/settings/appearance/actions", () => ({
 
 import { AppearanceForm } from "@/components/app/settings/appearance/appearance-form/appearance-form";
 
+const HEADING = <h2 key="h">Appearance</h2>;
+
 beforeEach(() => {
   saveAppearanceAction.mockClear();
   saveAppearanceAction.mockImplementation(async () => ({ error: null, done: true }));
@@ -27,7 +29,7 @@ afterEach(() => {
 
 describe("AppearanceForm", () => {
   it("offers every scheme and marks the saved one", () => {
-    render(<AppearanceForm theme="SYSTEM" />);
+    render(<AppearanceForm heading={HEADING} theme="SYSTEM" />);
 
     expect(screen.getByRole("button", { name: /System/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: /Dark/ })).toHaveAttribute("aria-pressed", "false");
@@ -36,7 +38,7 @@ describe("AppearanceForm", () => {
 
   it("sends the scheme that was pressed", async () => {
     const user = userEvent.setup({ delay: null });
-    render(<AppearanceForm theme="SYSTEM" />);
+    render(<AppearanceForm heading={HEADING} theme="SYSTEM" />);
 
     await user.click(screen.getByRole("button", { name: /Dark/ }));
 
@@ -47,7 +49,7 @@ describe("AppearanceForm", () => {
 
   it("repaints the page without waiting for the answer", async () => {
     const user = userEvent.setup({ delay: null });
-    render(<AppearanceForm theme="SYSTEM" />);
+    render(<AppearanceForm heading={HEADING} theme="SYSTEM" />);
 
     await user.click(screen.getByRole("button", { name: /Light/ }));
 
@@ -56,7 +58,7 @@ describe("AppearanceForm", () => {
 
   it("leaves the attribute off for the device's own setting", async () => {
     const user = userEvent.setup({ delay: null });
-    render(<AppearanceForm theme="DARK" />);
+    render(<AppearanceForm heading={HEADING} theme="DARK" />);
     document.documentElement.dataset.theme = "dark";
 
     await user.click(screen.getByRole("button", { name: /System/ }));
@@ -66,17 +68,17 @@ describe("AppearanceForm", () => {
 
   it("confirms a save", async () => {
     const user = userEvent.setup({ delay: null });
-    render(<AppearanceForm theme="SYSTEM" />);
+    render(<AppearanceForm heading={HEADING} theme="SYSTEM" />);
 
     await user.click(screen.getByRole("button", { name: /Dark/ }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Your appearance is saved.");
+    expect(await screen.findByRole("status")).toHaveTextContent(/saved/i);
   });
 
   it("puts the saved scheme back when the save is refused", async () => {
     saveAppearanceAction.mockImplementation(async () => ({ error: "The server said no." }));
     const user = userEvent.setup({ delay: null });
-    render(<AppearanceForm theme="LIGHT" />);
+    render(<AppearanceForm heading={HEADING} theme="LIGHT" />);
     document.documentElement.dataset.theme = "light";
 
     await user.click(screen.getByRole("button", { name: /Dark/ }));

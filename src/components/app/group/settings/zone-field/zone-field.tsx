@@ -12,7 +12,7 @@
 
 import { useState } from "react";
 import { InfoTip } from "@/components/common/info-tip/info-tip";
-import { ZoneSelect } from "@/components/app/group/settings/zone-field/zone-select";
+import { ZoneSelect } from "@/components/common/zone-select/zone-select";
 import { ZONE_FIELD } from "@/components/app/group/settings/zone-field/zone-field.labels";
 import {
   SEGMENT,
@@ -32,6 +32,9 @@ type ZoneFieldProps = {
   // The instant the example is worked out at, passed down like every other
   // zone-aware call rather than read here.
   now: Date;
+  // Told when the zone moves, the field holding its own value: the form around
+  // it has no other way of knowing it has something to save.
+  onChange?: () => void;
 };
 
 export function ZoneField({
@@ -40,8 +43,15 @@ export function ZoneField({
   browserZone,
   browserLabel,
   now,
+  onChange,
 }: Readonly<ZoneFieldProps>) {
   const [zone, setZone] = useState(current);
+
+  /** Takes a zone and tells the form around it. */
+  function pick(picked: string) {
+    setZone(picked);
+    onChange?.();
+  }
   const moved = zone !== current;
 
   return (
@@ -58,13 +68,13 @@ export function ZoneField({
         name="timeZone"
         regions={regions}
         value={zone}
-        onChange={setZone}
+        onChange={pick}
       />
 
       {browserZone && browserLabel && zone !== browserZone ? (
         <button
           type="button"
-          onClick={() => setZone(browserZone)}
+          onClick={() => pick(browserZone)}
           className="text-label-md text-primary hover:text-primary/80 ms-4 self-start underline underline-offset-4"
         >
           Use my zone ({browserLabel})

@@ -14,18 +14,16 @@ import {
 } from "@/app/(app)/app/settings/notifications/actions/actions";
 import { ChannelRow } from "@/components/app/settings/notifications/notifications-form/channel-row";
 import { EntitySection } from "@/components/app/settings/notifications/notifications-form/entity-section";
-import {
-  RESET_NOTE,
-  SAVED_NOTE,
-  UNSAVED_NOTE,
-} from "@/components/app/settings/notifications/notifications-form/notifications-form.labels";
+import { RESET_NOTE } from "@/components/app/settings/notifications/notifications-form/notifications-form.labels";
 import {
   CARD,
   DIVIDE,
   TOP_SAVE,
 } from "@/components/app/settings/notifications/notifications-form/notifications-form.styles";
 import { ResetSettings } from "@/components/app/settings/notifications/notifications-form/reset-settings";
+import { QuietHoursCard } from "@/components/app/settings/notifications/notifications-form/quiet-hours-card";
 import { FormNotice } from "@/components/common/form-notice";
+import { SaveStatus, SAVED } from "@/components/common/save-status/save-status";
 import { SubmitButton } from "@/components/common/submit-button";
 import {
   entitiesOf,
@@ -44,26 +42,13 @@ type NotificationsFormProps = {
   heading: ReactNode;
 };
 
-type NotificationStatus = { words: string; tone: "info" | "success" } | null;
-
 const INITIAL: NotificationSettingsState = { error: null };
-
-/**
- * Picks the notice the top row carries.
- *
- * @returns The unsaved reminder while the draft differs, what the last save
- * did once it does not, and nothing where neither applies.
- */
-function statusOf(dirty: boolean, done: string | null): NotificationStatus {
-  if (dirty) return { words: UNSAVED_NOTE, tone: "info" };
-  if (done) return { words: done, tone: "success" };
-  return null;
-}
 
 /** Renders every section, its switches, and the save they all share. */
 export function NotificationsForm({ settings, heading }: Readonly<NotificationsFormProps>) {
   const [state, formAction, pending] = useActionState(saveNotificationSettingsAction, INITIAL);
   const [draft, setDraft] = useState(settings.events);
+  const [hours, setHours] = useState(settings.quietHours);
   const [handled, setHandled] = useState(state);
 
   const saved = state.settings ?? settings;
@@ -72,24 +57,27 @@ export function NotificationsForm({ settings, heading }: Readonly<NotificationsF
   // refused save keeps the draft, so nothing is lost before a retry.
   if (handled !== state) {
     setHandled(state);
-    if (state.settings) setDraft(state.settings.events);
+
+    if (state.settings) {
+      setDraft(state.settings.events);
+      setHours(state.settings.quietHours);
+    }
   }
 
-  const dirty = !sameGrid(saved.events, draft);
-  const done =
-    state.done && !state.error ? (state.done === "reset" ? RESET_NOTE : SAVED_NOTE) : null;
-
-  // The reminder wins while something is unsaved: what a save did is history
-  // the moment the draft moves on from it.
-  const status = statusOf(dirty, done);
+  const dirty =
+    !sameGrid(saved.events, draft) ||
+    saved.quietHours.start !== hours.start ||
+    saved.quietHours.end !== hours.end;
+  const done = state.done && !state.error ? (state.done === "reset" ? RESET_NOTE : SAVED) : null;
 
   /** Sends the action an empty document, which is how the backend stores the defaults. */
   function onReset() {
     const payload = new FormData();
     payload.set("intent", "reset");
-    // The PUT rebuilds the whole document, so what is not sent is cleared.
-    payload.set("quietHoursStart", saved.quietHours.start ?? "");
-    payload.set("quietHoursEnd", saved.quietHours.end ?? "");
+    // The PUT rebuilds the whole document, so what is not sent is cleared. The
+    // press is about the grid, so the hours on screen ride across it.
+    payload.set("quietHoursStart", hours.start ?? "");
+    payload.set("quietHoursEnd", hours.end ?? "");
 
     startTransition(() => formAction(payload));
   }
@@ -110,14 +98,20 @@ export function NotificationsForm({ settings, heading }: Readonly<NotificationsF
         <div className="gap-space-sm flex items-center">
           {heading}
 
-          <button
-            type="submit"
-            disabled={pending || !dirty}
-            aria-busy={pending}
-            className={TOP_SAVE}
-          >
-            {pending ? "Saving" : "Save changes"}
-          </button>
+          {/* One group at the right-hand end: two auto margins in one row
+              would split the space between them instead. */}
+          <div className="gap-space-sm ml-auto flex shrink-0 items-center">
+            <SaveStatus dirty={dirty} saved={done} />
+
+            <button
+              type="submit"
+              disabled={pending || !dirty}
+              aria-busy={pending}
+              className={TOP_SAVE}
+            >
+              {pending ? "Saving" : "Save changes"}
+            </button>
+          </div>
         </div>
 
         {/* Every row the screen drew. A box that is off submits nothing, so one
@@ -127,15 +121,15 @@ export function NotificationsForm({ settings, heading }: Readonly<NotificationsF
           <input key={row.event} type="hidden" name="event" value={row.event} />
         ))}
 
-        <input type="hidden" name="quietHoursStart" value={saved.quietHours.start ?? ""} />
-        <input type="hidden" name="quietHoursEnd" value={saved.quietHours.end ?? ""} />
+        {/* First, and its own card: it is a rule over every row in the table
+            below rather than another row of it. */}
+        <QuietHoursCard hours={hours} disabled={pending} onChange={setHours} />
 
-        {/* One card, so the screen reads as a single table: the channel row
-            and the four sections are bands of it rather than stacked cards. */}
+        {/* One card for the table, so the channel row and the four sections
+            read as bands of it rather than as stacked cards. */}
         <div className={`${CARD} ${DIVIDE}`}>
           <ChannelRow
             draft={draft}
-            status={status}
             disabled={pending}
             onSetChannel={(channel, on) => setDraft(setChannel(draft, channel, on))}
           />

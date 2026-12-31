@@ -8,7 +8,6 @@ import { AppHeader } from "@/components/app/chrome/app-header/app-header";
 import { SignedOutListener } from "@/components/common/signed-out-listener/signed-out-listener";
 import { PushProbe } from "@/components/common/push-probe/push-probe";
 import { SettingsProbe } from "@/components/common/settings-probe/settings-probe";
-import { ZoneProbe } from "@/components/common/zone-probe/zone-probe";
 import { getSession } from "@/lib/auth/session/session";
 import { getMyGroups } from "@/lib/groups/groups";
 import type { MyGroup } from "@/lib/groups/groups.types";
@@ -73,7 +72,6 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
       {/* Writes the zone cookie every signed-in page is drawn from. Here rather
           than on the one screen that reads it, so the cookie is already there. */}
-      <ZoneProbe />
 
       {/* Checks the theme cookie against the account's, after the paint rather
           than in front of it, which is where Proxy used to do it. */}

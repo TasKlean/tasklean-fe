@@ -43,7 +43,7 @@ function offsetOf(zone: string, at: Date): string {
  * The region is the group's heading, so it is dropped from the row itself, and
  * a stale canonical name is corrected: the browser still calls Kyiv `Kiev`.
  */
-function labelOf(zone: string, at: Date): string {
+export function zoneLabel(zone: string, at: Date): string {
   const renamed = ZONE_RENAMES[zone];
   const city = renamed ?? zone.split("/").slice(1).join(" / ").replaceAll("_", " ");
 
@@ -67,7 +67,7 @@ export function zoneRegions(at: Date): ZoneRegion[] {
     const region = value.split("/")[0];
     const rows = byRegion.get(region) ?? [];
 
-    rows.push({ value, label: labelOf(value, at) });
+    rows.push({ value, label: zoneLabel(value, at) });
     byRegion.set(region, rows);
   }
 

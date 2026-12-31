@@ -8,6 +8,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { Check, Loader2 } from "lucide-react";
 import {
   type AppearanceActionState,
@@ -16,9 +17,14 @@ import {
 import { paintTheme } from "@/lib/preferences/theme-paint/theme-paint";
 import { ThemePreview } from "@/components/app/settings/appearance/theme-preview/theme-preview";
 import { FormNotice } from "@/components/common/form-notice";
+import { SAVED, SaveStatus } from "@/components/common/save-status/save-status";
+import { SETTINGS_CARD } from "@/components/app/settings/settings.styles";
 import { THEMES, type Theme } from "@/lib/preferences/preferences.types";
 
 type AppearanceFormProps = {
+  // The screen's own heading, laid out here so the save status can share
+  // its row rather than cost a row of its own.
+  heading: ReactNode;
   // The saved theme, which the server has already painted the page with.
   theme: Theme;
 };
@@ -32,7 +38,7 @@ const LABELS: Record<Theme, { name: string; hint: string }> = {
 };
 
 /** Renders the three schemes and reports how saving one went. */
-export function AppearanceForm({ theme }: Readonly<AppearanceFormProps>) {
+export function AppearanceForm({ theme, heading }: Readonly<AppearanceFormProps>) {
   const [state, formAction, pending] = useActionState(saveAppearanceAction, INITIAL);
   const [picked, setPicked] = useState<Theme | null>(null);
 
@@ -48,9 +54,18 @@ export function AppearanceForm({ theme }: Readonly<AppearanceFormProps>) {
     <div className="gap-space-md flex flex-col">
       {state.error ? <FormNotice tone="error">{state.error}</FormNotice> : null}
 
-      {state.done ? <FormNotice tone="success">Your appearance is saved.</FormNotice> : null}
+      {/* Never unsaved: each swatch is a submit, so the press is the save. */}
+      {/* On the title's own row, at its right-hand end: a line of its own
+          under the heading cost 44px of empty space on every visit. */}
+      <div className="gap-space-sm flex items-start">
+        {heading}
 
-      <form action={formAction}>
+        <div className="shrink-0 pt-1">
+          <SaveStatus dirty={false} saved={state.done ? SAVED : null} />
+        </div>
+      </div>
+
+      <form action={formAction} className={SETTINGS_CARD}>
         <fieldset disabled={pending}>
           <legend className="sr-only">Colour scheme</legend>
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -104,12 +104,22 @@ function submitButton(): HTMLButtonElement {
   return found;
 }
 
+async function touch(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByLabelText("Group name"), "!");
+}
+
 describe("EditGroupForm", () => {
   it("starts from the details the group already has", () => {
     render(<EditGroupForm {...BASE} />);
 
     expect(screen.getByLabelText("Group name")).toHaveValue("Flat 4");
     expect(screen.getByLabelText("Description")).toHaveValue("Ours");
+  });
+
+  it("will not save until something changes", () => {
+    render(<EditGroupForm {...BASE} />);
+
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
   });
 
   it("posts the group alongside the details", async () => {
@@ -150,20 +160,47 @@ describe("EditGroupForm", () => {
     const user = userEvent.setup({ delay: null });
     render(<EditGroupForm {...BASE} />);
 
+    await touch(user);
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
-    expect(await screen.findByText("Group details saved.")).toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent(/saved/i);
   });
 
   it("takes the success back once the fields are edited again", async () => {
     const user = userEvent.setup({ delay: null });
     render(<EditGroupForm {...BASE} />);
 
+    await touch(user);
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    await screen.findByText("Group details saved.");
+    await screen.findByText("Saved");
     await user.type(screen.getByLabelText("Group name"), "!");
 
-    expect(screen.queryByText("Group details saved.")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent(/unsaved changes/i);
+  });
+
+  it("keeps the warning where an edit beat the answer back", async () => {
+    const user = userEvent.setup({ delay: null });
+    let answer: (state: { error: null; saved: true }) => void = () => {};
+    updateGroupDetailsAction.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    render(<EditGroupForm {...BASE} />);
+
+    await touch(user);
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await user.type(screen.getByLabelText("Group name"), "?");
+    await act(async () => answer({ error: null, saved: true }));
+
+    expect(screen.getByText(/unsaved changes/i)).toBeInTheDocument();
+  });
+
+  it("warns that a changed zone is unsaved, the field holding its own value", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<EditGroupForm {...BASE} />);
+
+    await user.click(screen.getByLabelText("Time zone"));
+    await user.click(screen.getByRole("option", { name: /^Auckland/ }));
+
+    // By text, not by role: a moved zone draws its own live region beside it.
+    expect(screen.getByText(/unsaved changes/i)).toBeInTheDocument();
   });
 
   it("reads the picture it already has through our own route", () => {
@@ -176,6 +213,7 @@ describe("EditGroupForm", () => {
     const user = userEvent.setup({ delay: null });
     render(<EditGroupForm {...BASE} photoUid="up-1" />);
 
+    await touch(user);
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(posted()?.get("photoUid")).toBe("up-1");
@@ -225,6 +263,7 @@ describe("EditGroupForm", () => {
     const user = userEvent.setup({ delay: null });
     render(<EditGroupForm {...BASE} />);
 
+    await touch(user);
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Only an admin can do that.");
@@ -239,6 +278,7 @@ describe("EditGroupForm", () => {
     const user = userEvent.setup({ delay: null });
     render(<EditGroupForm {...BASE} />);
 
+    await touch(user);
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText("That name is taken.")).toBeInTheDocument();
 
@@ -264,6 +304,6 @@ describe("EditGroupForm", () => {
     expect(submitButton()).toBeDisabled();
 
     answer({ error: null, saved: true });
-    expect(await screen.findByText("Group details saved.")).toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent(/saved/i);
   });
 });

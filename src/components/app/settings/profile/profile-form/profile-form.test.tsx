@@ -39,6 +39,8 @@ vi.mock("@/app/(app)/uploads/actions/actions", () => ({ requestUploadAction }));
 
 import { ProfileForm } from "@/components/app/settings/profile/profile-form/profile-form";
 
+const HEADING = <h2 key="h">Profile</h2>;
+
 const BASE = {
   userUid: "u1",
   name: "Ada",
@@ -82,7 +84,7 @@ function posted(): FormData | undefined {
 
 describe("ProfileForm", () => {
   it("starts from the names the account already has", () => {
-    render(<ProfileForm {...BASE} />);
+    render(<ProfileForm heading={HEADING} {...BASE} />);
 
     expect(screen.getByLabelText("First name")).toHaveValue("Ada");
     expect(screen.getByLabelText("Middle name")).toHaveValue("Byron");
@@ -91,7 +93,7 @@ describe("ProfileForm", () => {
 
   it("posts the uid it already holds, since an omitted one takes the picture away", async () => {
     const user = userEvent.setup({ delay: null });
-    render(<ProfileForm {...BASE} photoUid="up-1" />);
+    render(<ProfileForm heading={HEADING} {...BASE} photoUid="up-1" />);
 
     await user.clear(screen.getByLabelText("First name"));
     await user.type(screen.getByLabelText("First name"), "Augusta");
@@ -104,7 +106,7 @@ describe("ProfileForm", () => {
 
   it("posts no picture at all once it has been taken away", async () => {
     const user = userEvent.setup({ delay: null });
-    render(<ProfileForm {...BASE} photoUid="up-1" />);
+    render(<ProfileForm heading={HEADING} {...BASE} photoUid="up-1" />);
 
     await user.click(screen.getByRole("button", { name: "Remove photo" }));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
@@ -114,7 +116,7 @@ describe("ProfileForm", () => {
 
   it("signs the upload for the reader's own account, never for a group", async () => {
     const user = userEvent.setup({ delay: null });
-    render(<ProfileForm {...BASE} />);
+    render(<ProfileForm heading={HEADING} {...BASE} />);
 
     await pickPhoto(user);
     await user.click(screen.getByRole("button", { name: "Save changes" }));
@@ -127,7 +129,7 @@ describe("ProfileForm", () => {
 
   it("does not submit a profile with no first name", async () => {
     const user = userEvent.setup({ delay: null });
-    render(<ProfileForm {...BASE} />);
+    render(<ProfileForm heading={HEADING} {...BASE} />);
 
     await user.clear(screen.getByLabelText("First name"));
     await user.click(screen.getByRole("button", { name: "Save changes" }));

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PushBand } from "@/components/app/settings/notifications/push-band/push-band";
 import { NotificationsForm } from "@/components/app/settings/notifications/notifications-form/notifications-form";
-import { SCREEN_NOTE } from "@/components/app/settings/notifications/notifications-form/notifications-form.labels";
+import { PAGE_NOTE } from "@/components/app/settings/notifications/notifications-form/notifications-form.labels";
 import { BackLink } from "@/components/auth/back-link";
 import { InfoTip } from "@/components/common/info-tip/info-tip";
 import { LoadError } from "@/components/common/load-error";
@@ -35,7 +35,7 @@ export default async function NotificationsPage() {
   const heading = (
     <div key="heading" className="gap-space-xs flex items-center">
       <h2 className="text-headline-sm text-foreground">Notifications</h2>
-      <InfoTip label="Notifications" text={SCREEN_NOTE} place="under" />
+      <InfoTip label="Notifications" text={PAGE_NOTE} place="right" />
     </div>
   );
 

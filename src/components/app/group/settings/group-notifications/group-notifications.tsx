@@ -27,7 +27,7 @@ import {
   HEAD_CELL_TIP,
   HEAD_WORDS,
   MARK_WORD,
-  STATUS,
+  CARD_TITLE,
   SWITCH_CELL,
   TALLY_BESIDE,
   TALLY_UNDER,
@@ -37,17 +37,16 @@ import {
   ACCOUNT_LEAD,
   ACCOUNT_LINK,
   NOTIFY_NOTE,
-  SAVED_NOTE,
   SCREEN_NOTE,
-  UNSAVED_NOTE,
 } from "@/components/app/group/settings/group-notifications/group-notifications.labels";
 import { MuteSection } from "@/components/app/group/settings/group-notifications/mute-section";
 import { SettingsSection } from "@/components/app/group/settings/settings-section";
 import { FormNotice } from "@/components/common/form-notice";
+import { SAVED, SaveStatus } from "@/components/common/save-status/save-status";
 import { InfoTip } from "@/components/common/info-tip/info-tip";
 import { NotificationSwitch } from "@/components/common/notification-switch/notification-switch";
 import { SubmitButton } from "@/components/common/submit-button";
-import { CHANNEL_WORDS } from "@/lib/notifications/names/names";
+import { CHANNEL_WORDS, EVENTS_TITLE } from "@/lib/notifications/names/names";
 import { entitiesOf, nextParent, rowsOf } from "@/lib/notifications/settings/grid/grid";
 import type { MemberSettings } from "@/lib/notifications/settings/member/member.types";
 import {
@@ -68,23 +67,9 @@ type GroupNotificationsProps = {
   memberUid: string;
 };
 
-type Status = { words: string; tone: "info" | "success" } | null;
-
 const INITIAL: MemberSettingsState = { error: null };
 
 const TITLE = "Notifications";
-
-/**
- * Picks the notice the top row carries.
- *
- * @returns The unsaved reminder while the draft differs, what the last save
- * did once it does not, and nothing where neither applies.
- */
-function statusOf(dirty: boolean, saved: boolean): Status {
-  if (dirty) return { words: UNSAVED_NOTE, tone: "info" };
-  if (saved) return { words: SAVED_NOTE, tone: "success" };
-  return null;
-}
 
 /** Renders every event this group can send, and the silences the reader keeps. */
 export function GroupNotifications({ settings, memberUid }: Readonly<GroupNotificationsProps>) {
@@ -105,7 +90,6 @@ export function GroupNotifications({ settings, memberUid }: Readonly<GroupNotifi
   const dirty = !sameMutes(saved.muted, draft);
   const heard = rows.length - draft.length;
   const everything = sectionState(rows, draft);
-  const status = statusOf(dirty, state.saved === true);
 
   return (
     <form action={formAction} className="gap-space-md mx-auto flex w-full max-w-2xl flex-col">
@@ -122,23 +106,25 @@ export function GroupNotifications({ settings, memberUid }: Readonly<GroupNotifi
         info={SCREEN_NOTE}
         bare
         aside={
-          <button
-            type="submit"
-            disabled={pending || !dirty}
-            aria-busy={pending}
-            className={TOP_SAVE}
-          >
-            {pending ? "Saving" : "Save changes"}
-          </button>
+          <div className="gap-space-sm ml-auto flex shrink-0 items-center">
+            <SaveStatus dirty={dirty} saved={state.saved ? SAVED : null} />
+
+            <button
+              type="submit"
+              disabled={pending || !dirty}
+              aria-busy={pending}
+              className={TOP_SAVE}
+            >
+              {pending ? "Saving" : "Save changes"}
+            </button>
+          </div>
         }
       >
         {state.error ? <FormNotice tone="error">{state.error}</FormNotice> : null}
 
         <div className={`${CARD} ${DIVIDE}`}>
           <div className={GRID}>
-            <span className={STATUS}>
-              {status ? <FormNotice tone={status.tone}>{status.words}</FormNotice> : null}
-            </span>
+            <span className={CARD_TITLE}>{EVENTS_TITLE}</span>
 
             <span className={HEAD_CELL_TIP}>
               <span className={HEAD}>

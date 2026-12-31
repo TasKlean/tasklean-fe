@@ -13,11 +13,14 @@
 
 import type { FormEvent } from "react";
 import { startTransition, useActionState, useState } from "react";
+import type { ReactNode } from "react";
 import {
   updateProfileAction,
   type ProfileState,
 } from "@/app/(app)/app/settings/profile/actions/actions";
 import { FormNotice } from "@/components/common/form-notice";
+import { SAVED, SaveStatus } from "@/components/common/save-status/save-status";
+import { SETTINGS_CARD } from "@/components/app/settings/settings.styles";
 import { ImagePicker } from "@/components/common/image-picker/image-picker";
 import { SubmitButton } from "@/components/common/submit-button";
 import { TextField } from "@/components/common/text-field/text-field";
@@ -30,6 +33,9 @@ import {
 import { NAME_MAX_LENGTH } from "@/lib/validation/rules/rules";
 
 type ProfileFormProps = {
+  // The screen's own heading, laid out here so the save status can share
+  // its row rather than cost a row of its own.
+  heading: ReactNode;
   // The reader's own user uid, which is what an avatar upload is signed for.
   // A group's uid here is a 403 before anything is signed.
   userUid: string;
@@ -50,6 +56,7 @@ export function ProfileForm({
   middleName,
   lastName,
   photoUid,
+  heading,
 }: Readonly<ProfileFormProps>) {
   // `saving` is read rather than left to `useFormStatus`: the dispatch below
   // happens after an await, so the submit event it would be attributed to is gone.
@@ -62,6 +69,13 @@ export function ProfileForm({
   const [edited, setEdited] = useState(false);
   const [removed, setRemoved] = useState(false);
   const [handled, setHandled] = useState<ProfileState>(state);
+  // Counted rather than flagged, and against `edited`, which clears on every
+  // answer: a refused save leaves the changes as unsaved as it found them, and
+  // an answer arriving over a keystroke must not report that one saved.
+  const [changes, setChanges] = useState(0);
+  const [sent, setSent] = useState(0);
+  const [savedAt, setSavedAt] = useState(0);
+  const dirty = changes !== savedAt;
   const image = useImageUpload({ purpose: "USER_PHOTO", targetUid: userUid });
 
   const errors = validateEditProfile(fields);
@@ -72,6 +86,7 @@ export function ProfileForm({
   if (handled !== state) {
     setHandled(state);
     setEdited(false);
+    if (state.saved) setSavedAt(sent);
   }
 
   const refused = edited ? undefined : state.fieldErrors;
@@ -86,6 +101,7 @@ export function ProfileForm({
   function set(field: keyof EditProfileValues) {
     return (event: { target: { value: string } }) => {
       setEdited(true);
+      setChanges((n) => n + 1);
       setFields((was) => ({ ...was, [field]: event.target.value }));
     };
   }
@@ -100,6 +116,7 @@ export function ProfileForm({
     // Always: the save cannot start until the bytes are in the bucket, so the
     // form is dispatched by hand further down rather than by the browser.
     event.preventDefault();
+    setSent(changes);
     const data = new FormData(event.currentTarget);
 
     setSubmitted(true);
@@ -124,9 +141,22 @@ export function ProfileForm({
   return (
     <div className="gap-space-md flex flex-col">
       {state.error ? <FormNotice tone="error">{state.error}</FormNotice> : null}
-      {state.saved && !edited ? <FormNotice tone="success">Profile saved.</FormNotice> : null}
 
-      <form onSubmit={handleSubmit} className="gap-space-md flex flex-col" noValidate>
+      {/* On the title's own row, at its right-hand end: a line of its own
+          under the heading cost 44px of empty space on every visit. */}
+      <div className="gap-space-sm flex items-start">
+        {heading}
+
+        <div className="shrink-0 pt-1">
+          <SaveStatus dirty={dirty} saved={state.saved ? SAVED : null} />
+        </div>
+      </div>
+
+      <form
+        onSubmit={handleSubmit}
+        className={`${SETTINGS_CARD} gap-space-md flex flex-col`}
+        noValidate
+      >
         {/* Posted so a browser without JavaScript keeps the picture it has:
             an omitted uid is what takes one away. */}
         {kept ? <input type="hidden" name="photoUid" value={kept} /> : null}
@@ -177,11 +207,13 @@ export function ProfileForm({
           failure={image.failure}
           onPick={(file, region) => {
             setEdited(true);
+            setChanges((n) => n + 1);
             setRemoved(false);
             void image.stage(file, region);
           }}
           onRemove={() => {
             setEdited(true);
+            setChanges((n) => n + 1);
             setRemoved(true);
             image.clear();
           }}
@@ -190,7 +222,7 @@ export function ProfileForm({
         <div className="flex">
           {/* Both halves: the picker reports the upload and the action reports
               the save, and the press covers them with no gap between. */}
-          <SubmitButton pendingLabel="Saving…" busy={image.busy || saving}>
+          <SubmitButton pendingLabel="Saving…" busy={image.busy || saving} disabled={!dirty}>
             Save changes
           </SubmitButton>
         </div>

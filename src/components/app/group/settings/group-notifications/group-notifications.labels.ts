@@ -14,7 +14,3 @@ export const NOTIFY_NOTE =
 export const ACCOUNT_LINK = "notification settings";
 
 export const ACCOUNT_LEAD = "Change your account";
-
-export const UNSAVED_NOTE = "Unsaved changes";
-
-export const SAVED_NOTE = "Saved";

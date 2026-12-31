@@ -27,26 +27,30 @@ export default async function LanguagePage() {
     failure = error.message;
   }
 
+  const heading = (
+    <div key="heading" className="gap-space-xs flex min-w-0 flex-1 flex-col">
+      <h2 className="text-headline-sm text-foreground">Language</h2>
+      <p className="text-body-md text-muted-foreground">The language your app speaks.</p>
+    </div>
+  );
+
   return (
     <section className="gap-space-md flex flex-col">
-      <div className="gap-space-xs flex flex-col">
-        <div className="flex items-center lg:hidden">
-          <BackLink href="/app/settings" label="Back to settings" />
-        </div>
-
-        <h2 className="text-headline-sm text-foreground">Language</h2>
-        <p className="text-body-md text-muted-foreground">The language your app speaks.</p>
+      <div className="flex items-center lg:hidden">
+        <BackLink href="/app/settings" label="Back to settings" />
       </div>
 
       {failure || !preferences ? (
-        <LoadError
-          title="We could not load your language."
-          message={failure ?? "Please try again."}
-        />
+        <>
+          {heading}
+
+          <LoadError
+            title="We could not load your language."
+            message={failure ?? "Please try again."}
+          />
+        </>
       ) : (
-        <div className="bg-card border-border/60 p-space-lg rounded-xl border">
-          <LanguageForm locale={preferences.locale} />
-        </div>
+        <LanguageForm locale={preferences.locale} heading={heading} />
       )}
     </section>
   );

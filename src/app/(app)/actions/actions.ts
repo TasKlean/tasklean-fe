@@ -25,6 +25,7 @@ import type {
   NotificationSummary,
 } from "@/lib/notifications/notifications.types";
 import { getPreferences, savePreferences } from "@/lib/preferences/preferences";
+import { readTimeZone, writeTimeZone } from "@/lib/time/zone/zone-cookie";
 import { readTheme, writeTheme } from "@/lib/preferences/theme-cookie/theme-cookie";
 import { actionFailureMessage } from "@/lib/api/action-failure/action-failure";
 import { pageFailureMessage } from "@/lib/api/page-failure/page-failure";
@@ -33,6 +34,16 @@ import { parsePushSubscription } from "@/lib/validation/forms/push-subscription.
 import { listMyDevices } from "@/lib/devices/devices";
 import { getVapidKey, removePushSubscription, savePushSubscription } from "@/lib/push/push";
 import { pushRefusalMessage } from "@/lib/push/refusals/refusals";
+
+/** What a settings read found that this browser does not already agree with. */
+export type SettingsSync = {
+  theme: Theme | null;
+  zone: string | null;
+};
+
+// Each half is null where the cookie already agrees, so the probe repaints and
+// refreshes only when something actually moved.
+const NOTHING_MOVED: SettingsSync = { theme: null, zone: null };
 
 /** Ends the session and returns the visitor to the public site. */
 export async function logoutAction(): Promise<void> {
@@ -63,9 +74,9 @@ export async function logoutAction(): Promise<void> {
  * with, and null where they agree or the read failed. A failure keeps the cached
  * colour: it must cost a correction, never the page.
  */
-export async function syncSettingsAction(browserZone?: string): Promise<Theme | null> {
+export async function syncSettingsAction(browserZone?: string): Promise<SettingsSync> {
   const session = await getSession();
-  if (!session) return null;
+  if (!session) return NOTHING_MOVED;
 
   try {
     const saved = await getPreferences();
@@ -78,12 +89,18 @@ export async function syncSettingsAction(browserZone?: string): Promise<Theme | 
       await savePreferences({ ...saved, timeZone: browserZone });
     }
 
-    if (saved.theme === (await readTheme())) return null;
+    // What dates are drawn in: the zone they pinned, or this browser's, which
+    // the PUT above has just told the account about.
+    const wanted = saved.tzDeviceFixed ? saved.timeZone : browserZone;
+    const zone = wanted && wanted !== (await readTimeZone()) ? wanted : null;
+    if (zone) await writeTimeZone(zone);
 
-    await writeTheme(saved.theme);
-    return saved.theme;
+    const theme = saved.theme === (await readTheme()) ? null : saved.theme;
+    if (theme) await writeTheme(theme);
+
+    return { theme, zone };
   } catch {
-    return null;
+    return NOTHING_MOVED;
   }
 }
 

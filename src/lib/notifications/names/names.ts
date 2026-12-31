@@ -12,6 +12,10 @@ import type { NotificationChannel } from "@/lib/notifications/settings/settings.
 
 // What each channel is called. Here rather than with one screen's own copy,
 // because both notification screens read it.
+// What the first column of either settings table lists, read by both so the
+// account's and a group's cannot drift.
+export const EVENTS_TITLE = "Notify me about";
+
 export const CHANNEL_WORDS: Record<NotificationChannel, string> = {
   email: "Email",
   push: "Push",

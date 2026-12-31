@@ -16,14 +16,21 @@ vi.mock("@/app/(app)/app/settings/language/actions", () => ({
 
 import { LanguageForm } from "@/components/app/settings/language/language-form/language-form";
 
+const HEADING = <h2 key="h">Language</h2>;
+
 beforeEach(() => {
   saveLanguageAction.mockClear();
   saveLanguageAction.mockImplementation(async () => ({ error: null, done: true }));
 });
 
+async function pickSlovene(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("combobox"));
+  await user.click(screen.getByRole("option", { name: "Slovenščina" }));
+}
+
 describe("LanguageForm", () => {
   it("shows the saved language without opening", () => {
-    render(<LanguageForm locale="SL" />);
+    render(<LanguageForm heading={HEADING} locale="SL" />);
 
     expect(screen.getByLabelText("Language")).toBe(screen.getByRole("combobox"));
     expect(screen.getByRole("combobox")).toHaveTextContent("Slovenščina");
@@ -33,7 +40,7 @@ describe("LanguageForm", () => {
 
   it("offers each language in its own name, with the saved one selected", async () => {
     const user = userEvent.setup({ delay: null });
-    render(<LanguageForm locale="SL" />);
+    render(<LanguageForm heading={HEADING} locale="SL" />);
 
     await user.click(screen.getByRole("combobox"));
 
@@ -50,7 +57,7 @@ describe("LanguageForm", () => {
 
   it("sends the language that was chosen", async () => {
     const user = userEvent.setup({ delay: null });
-    render(<LanguageForm locale="EN" />);
+    render(<LanguageForm heading={HEADING} locale="EN" />);
 
     await user.click(screen.getByRole("combobox"));
     await user.click(screen.getByRole("option", { name: "Deutsch" }));
@@ -62,7 +69,7 @@ describe("LanguageForm", () => {
 
   it("picks a language from the keyboard alone", async () => {
     const user = userEvent.setup({ delay: null });
-    render(<LanguageForm locale="EN" />);
+    render(<LanguageForm heading={HEADING} locale="EN" />);
 
     await user.tab();
     await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
@@ -73,7 +80,7 @@ describe("LanguageForm", () => {
 
   it("closes on Escape without changing the language", async () => {
     const user = userEvent.setup({ delay: null });
-    render(<LanguageForm locale="EN" />);
+    render(<LanguageForm heading={HEADING} locale="EN" />);
 
     await user.tab();
     await user.keyboard("{ArrowDown}{ArrowDown}{Escape}");
@@ -84,7 +91,7 @@ describe("LanguageForm", () => {
 
   it("keeps the chosen language on screen once the save answers", async () => {
     const user = userEvent.setup({ delay: null });
-    render(<LanguageForm locale="EN" />);
+    render(<LanguageForm heading={HEADING} locale="EN" />);
 
     await user.click(screen.getByRole("combobox"));
     await user.click(screen.getByRole("option", { name: "Deutsch" }));
@@ -96,18 +103,41 @@ describe("LanguageForm", () => {
 
   it("confirms a save", async () => {
     const user = userEvent.setup({ delay: null });
-    render(<LanguageForm locale="EN" />);
+    render(<LanguageForm heading={HEADING} locale="EN" />);
 
+    await pickSlovene(user);
     await user.click(screen.getByRole("button", { name: "Save language" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Your language is saved.");
+    expect(await screen.findByRole("status")).toHaveTextContent(/saved/i);
+  });
+
+  it("will not save until something is picked", () => {
+    render(<LanguageForm heading={HEADING} locale="EN" />);
+
+    expect(screen.getByRole("button", { name: "Save language" })).toBeDisabled();
+  });
+
+  it("says nothing before anything is picked or saved", () => {
+    render(<LanguageForm heading={HEADING} locale="EN" />);
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("warns that a pick is unsaved until the press", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<LanguageForm heading={HEADING} locale="EN" />);
+
+    await pickSlovene(user);
+
+    expect(screen.getByRole("status")).toHaveTextContent(/unsaved changes/i);
   });
 
   it("reports a refused save", async () => {
     saveLanguageAction.mockImplementation(async () => ({ error: "The server said no." }));
     const user = userEvent.setup({ delay: null });
-    render(<LanguageForm locale="EN" />);
+    render(<LanguageForm heading={HEADING} locale="EN" />);
 
+    await pickSlovene(user);
     await user.click(screen.getByRole("button", { name: "Save language" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("The server said no.");

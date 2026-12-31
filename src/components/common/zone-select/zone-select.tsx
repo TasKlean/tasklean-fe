@@ -12,7 +12,6 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { useDisclosure } from "@/hooks/use-disclosure/use-disclosure";
-import { ZONE_SELECT } from "@/components/app/group/settings/zone-field/zone-field.labels";
 import type { ZoneOption, ZoneRegion } from "@/lib/time/zone-options/zone-options";
 
 type ZoneSelectProps = {
@@ -22,6 +21,12 @@ type ZoneSelectProps = {
   value: string;
   onChange: (zone: string) => void;
 };
+
+const ZONE_SELECT = {
+  search: "Search time zones",
+  list: "Time zones",
+  none: "No time zones match that.",
+} as const;
 
 // The text fields on this form, so the closed control is one of them.
 const TRIGGER =

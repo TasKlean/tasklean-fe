@@ -71,9 +71,15 @@ editable anywhere. Deactivation is a group of its own at the end.
 unread count, opens a panel of 20 at a time behind a Load more press, marks one read or all of
 them, and narrows to the unread. **The account's settings screen is the new contract**: the 25 configurable
 events in four collapsible sections, a switch per event per channel, a switch over each section and
-one over the lot, saved in a single press. **The group's is the same frame with one axis**: one
+one over the lot, saved in a single press, with **the quiet hours a card of their own above that
+grid**, sharing the one save. **The group's is the same frame with one axis**: one
 switch per event meaning Notify rather than Mute, the two channel columns beside it read-only, and
 a switch over everything that silences the whole group.
+
+**`/app/settings/time-zone` is the zone every date is drawn in**, last under Preferences: a switch
+between following whatever device you are on and a zone of your own, with the searchable picker
+appearing only for the second. It is the one setting that is both the account's and the browser's,
+`SettingsProbe` writing whichever of the two wins into `tasklean_tz` after each paint.
 
 **Two-factor is complete for the one provider the backend has**: a gated sign-in, the methods list,
 enrolling, turning it off and reissuing recovery codes. Every `/api/account/2fa` endpoint has a
@@ -240,7 +246,9 @@ src/
                        connected-accounts/, deactivate/, activity/ (the
                        account's own trail: page.helpers.ts for the read,
                        actions/ for the page after a cursor), profile/ (your own
-                       name and picture, with actions/ for the save)
+                       name and picture, with actions/ for the save), time-zone/
+                       (the zone every date is drawn in, with actions.ts for the
+                       save that writes the account and the cookie together)
       uploads/actions/ the presign every picker shares, in a segment with no
                        page.tsx, so it is an action rather than a route
     (auth)/            brand panel + form shell, robots noindex. actions.ts is
@@ -277,12 +285,14 @@ src/
                        and the paint both bubbles share),
                        info-tip (that bubble beside a field's name, opened by a
                        press as well, for a screen with no hover),
-                       zone-probe (the browser's own zone, into a cookie),
                        push-probe (the worker registered and this device's
                        address re-sent, once per document),
                        settings-probe (the saved theme against the cached
-                       one, and the account's zone kept current,
-                       after the paint rather than in front of it),
+                       one, and the zone every date is drawn in, written into
+                       the cookie, after the paint rather than in front of it),
+                       save-status (what a form's save is up to, one line),
+                       time-select (a time of day on the half hour, ours),
+                       zone-select (one of 418 zones, searched),
                        label-chip (a category or tag, tinted from its own hex),
                        label-tint (that hex on its way into CSS, with the
                        fallback, for every control that wears one),
@@ -415,10 +425,10 @@ src/
                        three wear, and trend-chip, which way the rounds went),
                        podium (+ lone-leader), share-list
                        (+ share-row, former-block), title-cards, no-stats
-      group/settings/  zone-field/ (the household's clock: zone-select, our own
-                       button and searchable panel over 418 rows, the press that
-                       takes this browser's, and the one question a change asks,
-                       with what it does worked out beside it, over one .labels),
+      group/settings/  zone-field/ (the household's clock, on `ZoneSelect`: the
+                       press that takes this browser's, and the one question a
+                       change asks, with what it does worked out beside it, over
+                       one .labels),
                        settings-section (+ a bare mode, for a section whose
                        children are already a card, and a slot for a control on
                        its heading's row), group-preferences,
@@ -434,8 +444,14 @@ src/
                        language/ (locale-select, our dropdown not the
                        platform's), notifications/ (notifications-form/: the
                        draft and its save, then channel-row (the headings and
-                       the pair over everything), entity-section, event-row and
-                       reset-settings, over one .styles and one .labels),
+                       the pair over everything), entity-section, event-row,
+                       quiet-hours-card (the window above the grid, sharing its
+                       save) and reset-settings, over one .styles and one
+                       .labels),
+                       time-zone/ (this account's own clock: a switch between
+                       following the device and a zone of your own),
+                       settings.styles (the card an account settings form
+                       draws for itself, so the save's line can sit above it),
                        two-factor/, devices/ (device-row/ also holds
                        device-icon, the icon and its push badge, and
                        use-stored-push, which answers that badge off the
@@ -549,10 +565,12 @@ src/
     time/              api-date/ (API timestamps <-> Date), since/ (how long ago,
                        in words), day/ (a day's name, its key, the clock, the
                        date in digits, a day key spelled out, and the instant a
-                       wall time reads in one zone), zone/ (the zone cookie's name and shape, and
-                       zone-cookie.ts, the read), zone-options/ (every zone a
-                       group may be set to, by region and labelled, with
-                       zone-renames for the cities ICU still calls by their
+                       wall time reads in one zone), half-hours/ (every half hour
+                       of the day, as the wire writes them), zone/ (the zone
+                       cookie's name and shape, and zone-cookie.ts, its read and
+                       its write), zone-options/ (every zone a
+                       group or an account may be set to, by region and labelled,
+                       with zone-renames for the cities ICU still calls by their
                        old name)
     uploads/           uploads.ts (the presigns), uploads.types.ts (caps the
                        browser reads too), put-object/ (the browser's PUT),
@@ -563,7 +581,8 @@ src/
     validation/        rules.ts (field-level Zod pieces), parse.ts, forms/ (one
                        <form>.schema.ts each, plus upload-request, audit-page,
                        account-page, round-page, undo-round, notification-page
-                       and task-search, which no form posts),
+                       and task-search, which no form posts; time-zone, which
+                       one does),
                        password/ (policy.ts, strength.ts), code-length.ts,
                        shown/ (which complaint a field shows)
   test/                msw.ts, server-only-stub.ts, password-policy-vectors.json
@@ -613,7 +632,7 @@ imports `server-only`**: `config/env`, `api/client`, `api/server`, `api/action-f
 `qr/qr-code` (not for a secret: it keeps the encoder out of the browser bundle),
 `notifications/notifications.ts`, `notifications/settings/settings`,
 `notifications/settings/member/member`, `preferences/preferences.ts`,
-`preferences/theme-cookie`.
+`preferences/theme-cookie`, `time/zone/zone-cookie`.
 
 It must **not** be imported by anything a client component imports: all of `validation/`,
 `qr/qr-code.types.ts`, `preferences/preferences.types.ts`, `preferences/theme-attribute`,
@@ -764,6 +783,25 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 - **A success notice says what the action did, not what the page now reports.** Setting a first
   password flips `passwordSet` before the notice is read, so the state carries
   `done: "changed" | "set"` rather than a boolean.
+- **A settings form that holds a draft says so on its title's row, through `SaveStatus`.** Six of
+  them: language, appearance, profile, time zone and both notification screens. It is one compact
+  `FormNotice`, the reminder ahead of the answer, and it draws nothing while there is nothing to
+  say. **The form owns the heading** for that reason, taking it as a prop, since a page that
+  wrapped the form could put nothing between the title and the box. The screens that act on the
+  press alone, which is every credential and every device row, carry none: a draft is what the
+  line is about.
+- **A save with nothing to save is a dead press**, on those same six. **A derived flag beats a
+  boolean**: language and the time zone compare the pick against what the action answered with, so
+  a save is a new starting point rather than a flag somebody has to clear. **The two picture forms
+  cannot compare**, holding a staged file, so they count changes instead and clear only what was
+  sent: a flag let an answer arriving over a keystroke report that edit saved and then disable the
+  press that would have saved it. `edited` cannot serve either, clearing on every answer, refusals
+  included.
+- **An action that revalidates nothing has to answer with what it stored.** Language and appearance
+  render from the value they are given, so without it the form compares against a prop a render
+  old and never stops saying there is something unsaved. The time zone is the same with one more
+  turn: writing the cookie re-renders the route, but pinning the zone already held writes no
+  cookie, so nothing came back at all.
 - **Anything an action hands back only once must survive a re-render.** Recovery codes exist nowhere
   else, so the component holding them stays mounted whatever the server then says, the action does
   not revalidate, and dismissing them is its own state. Writing a cookie in an action re-renders the
@@ -2178,22 +2216,31 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 - **Every row the screen drew is carried as its own hidden field.** A box that is off submits
   nothing, so a row off in **both** columns is in neither list: without the field the body would
   leave it out and the backend would fall back to the default and quietly turn its push back on.
-- **The quiet hours ride across untouched, and omitting them clears them.** The PUT rebuilds the
-  document from what arrives and sets both from the request, which also refuses one without the
-  other. Nothing of ours reads or builds one, so `quietHourRule` bounds the value and does not
-  parse it: a format check of ours refusing a legitimate one would wipe what is stored.
+- **The quiet hours are a card of their own above the grid, sharing the one save.** A switch, and
+  the two ends on a row under it once it is on, which `TimeSelect` picks on the half hour. The PUT
+  rebuilds the document from what arrives and sets both from the request, so the card posts both
+  ends or neither and switching it off posts two blanks, which is how a window is cleared. Both
+  refusals carry a code and are headed off in the schema as well: one end without the other, and
+  the two reading the same. **A window may cross midnight**, so 22:00 to 07:00 is the night rather
+  than a backwards range, and nothing of ours compares the pair for order.
+- **The wire's own `LocalTime` is normalised on the way in.** No backend test pins whether it
+  emits `22:00` or `22:00:00`, and the picker matches on the string, so a stored window would have
+  shown nothing picked the day it grew seconds. `quietHourRule` still only bounds the value: a
+  format check of ours refusing a legitimate one would wipe what is stored.
 - **Cadence cannot be built at all.** It is on the response and on no request field, and its enum
   has one value.
 - **A switch is sized by whether it stands for others**, so the pair over everything and a
   section's own are both 44px and a row's is 36. A third size was tried and dropped: three steps
   down a card made a row's switch read as disabled rather than as smaller. The press around each
   stays 44px either way, since the size is what it says rather than what it is pressed by.
-- **What the save is up to is drawn beside the switches, not above the card.** A notice there
-  appeared the moment a switch moved and pushed every row down with it, which is the one thing on
-  this screen a reader is looking at. The column headings leave the space empty, so it goes in it,
-  still a `FormNotice` and so still toned and announced: `info` while something is unsaved, and
-  `success` for what the last save did. **The error keeps its place above the card**, being the one
-  answer that should interrupt.
+- **What the save is up to is a line on the screen's own title row, and it is `SaveStatus`.** A
+  compact `FormNotice`, so it is still toned and announced: `info` while something is unsaved,
+  `success` for what the last save did, and the reminder wins while both are true. It reserves
+  nothing, the `h2` beside it setting the row's height, where a line of its own under the heading
+  cost 44px of empty space on every visit. **It takes the right-hand end**, next to the save where
+  one shares that row and alone below `lg` where the save is hidden: **two auto margins in one row
+  split the free space between them**, so the pair is one right-aligned box rather than two. **The
+  error keeps its place above the card**, being the one answer that should interrupt.
 - **The pair over everything carries a tally per column.** `20/25` is the one thing a switch
   standing for 25 others cannot show, since mixed says only that they disagree. It is `aria-hidden`
   decoration: the switch's own name already says what it is over. **It is written once and placed
@@ -2270,8 +2317,9 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   been down the list; above the heading it cost a whole row, 59px of it. **It is two plain presses
   dispatching the action, not a form**: a form cannot nest in the grid's, and a submit that could
   would be the first in the document, so Enter on a switch would reset rather than save. Revealing
-  its question already needed JavaScript, so a handler costs it nothing it had. It carries the
-  quiet hours like the save does, the PUT clearing what it is not sent.
+  its question already needed JavaScript, so a handler costs it nothing it had. **It covers the
+  grid alone**: it carries the quiet hours the card is holding, which the PUT would otherwise
+  clear, so a reader putting every switch back keeps the window they set.
   **Its question closes when the action answers**, which it is told through the state it is handed
   rather than by watching its own form: the press has done its work, and the notice above says
   what came of it.
@@ -2704,12 +2752,22 @@ layout.
   locale because both are required. **The stored zone is not a choice on its own**, only the last
   one seen, so nothing reads it without the flag beside it. It takes the browser's **live** zone
   rather than the cookie's, which on a first document is still the fallback.
-- **The reader's zone is a cookie the browser writes, `tasklean_tz`.** Nothing on the server knows a
-  zone: no API field holds one and no request header carries one. `ZoneProbe` sits in the signed-in
-  layout, writes the cookie when it differs from the one there and refreshes once, so a first document
-  is drawn in UTC and redrawn. It compares against the cookie, not against what was rendered, and
-  refreshes only if the write landed, or a browser blocking cookies would reload forever.
-  `readTimeZone()` validates through `Intl` before the value reaches a formatter.
+- **The reader's zone is a cookie, `tasklean_tz`, and `SettingsProbe` is the one thing that writes
+  it.** Nothing on the server knows a zone: no API field holds one and no request header carries
+  one. The probe hands the browser's live zone to `syncSettingsAction`, which answers with the zone
+  to draw in, writes it and says so, and the probe refreshes once; a first document is drawn in UTC
+  and redrawn. It compares against the cookie, not against what was rendered, and refreshes only if
+  the write landed, or a browser blocking cookies would reload forever. `readTimeZone()` validates
+  through `Intl` before the value reaches a formatter.
+- **A second probe of its own cannot work, and the loop is why `ZoneProbe` is gone.** It wrote the
+  browser's zone whenever it differed from the cookie, which for a reader who pinned a zone is
+  always: the two probes then overwrote each other document after document, each refreshing. One
+  read already fetched the settings, so the answer and the cookie now come from one place and the
+  pin is the thing that decides.
+- **The account's zone is what the cookie holds once it is pinned.** `tzDeviceFixed` is the switch:
+  false and the browser's own zone wins and is PUT back to the account, true and the stored one is
+  drawn in wherever the reader is. So a zone chosen on `/app/settings/time-zone` reaches every date
+  on every screen, which is the only thing that made the setting worth a control.
 
 ### Devices and the client IP
 

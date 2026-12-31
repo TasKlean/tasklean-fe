@@ -27,37 +27,42 @@ export default async function ProfilePage() {
     failure = error.message;
   }
 
+  const heading = (
+    <div key="heading" className="gap-space-xs flex min-w-0 flex-1 flex-col">
+      <h2 className="text-headline-sm text-foreground">Profile</h2>
+      <p className="text-body-md text-muted-foreground">
+        Your name and picture, as everyone in your groups sees them. Your email address is not a
+        profile field: it is how you sign in.
+      </p>
+    </div>
+  );
+
   return (
     <section className="gap-space-md flex flex-col">
-      <div className="gap-space-xs flex flex-col">
-        <div className="flex items-center lg:hidden">
-          <BackLink href="/app/settings" label="Back to settings" />
-        </div>
-
-        <h2 className="text-headline-sm text-foreground">Profile</h2>
-        <p className="text-body-md text-muted-foreground">
-          Your name and picture, as everyone in your groups sees them. Your email address is not a
-          profile field: it is how you sign in.
-        </p>
+      <div className="flex items-center lg:hidden">
+        <BackLink href="/app/settings" label="Back to settings" />
       </div>
 
       {/* The uid is what an upload is signed for, so without it there is no
           picture to pick and the form stays away. */}
       {failure || !user?.uid ? (
-        <LoadError
-          title="We could not load your profile."
-          message={failure ?? "Please try again."}
-        />
-      ) : (
-        <div className="bg-card border-border/60 p-space-lg rounded-xl border">
-          <ProfileForm
-            userUid={user.uid}
-            name={user.name ?? ""}
-            middleName={user.middleName ?? ""}
-            lastName={user.lastName ?? ""}
-            photoUid={user.photoUid ?? null}
+        <>
+          {heading}
+
+          <LoadError
+            title="We could not load your profile."
+            message={failure ?? "Please try again."}
           />
-        </div>
+        </>
+      ) : (
+        <ProfileForm
+          userUid={user.uid}
+          name={user.name ?? ""}
+          middleName={user.middleName ?? ""}
+          lastName={user.lastName ?? ""}
+          photoUid={user.photoUid ?? null}
+          heading={heading}
+        />
       )}
     </section>
   );

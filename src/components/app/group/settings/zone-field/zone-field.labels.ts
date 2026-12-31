@@ -13,10 +13,3 @@ export const ZONE_FIELD = {
   moved: (to: string, day: string, gap: string) =>
     `A task with its due time set for 20:00 moves to ${to}${day} in the new time zone (${gap}).`,
 } as const;
-
-/** The words the zone picker's own panel is read in. */
-export const ZONE_SELECT = {
-  search: "Search time zones",
-  list: "Time zones",
-  none: "No time zones match that.",
-} as const;

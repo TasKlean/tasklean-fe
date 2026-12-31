@@ -91,10 +91,12 @@ export const TALLY_BESIDE = `${TALLY} hidden sm:inline`;
 // centre on different lines and the figure sits low.
 export const TALLY_UNDER = `${TALLY} pb-space-xs leading-none sm:hidden`;
 
-// Where the save's own notice sits: the space the headings leave, rather than
-// above the card, where it pushed every row down as it appeared. The notice
-// keeps its own paint; this is only the cell it is drawn in.
-export const STATUS = "py-space-xs pr-space-sm row-span-2 block min-w-0";
+// What the table is, in the space the headings leave. The column the switches
+// line up under is what it names, so the words sit in it rather than over the
+// card: the heading above says Notifications, which covers the quiet hours
+// card too.
+export const CARD_TITLE =
+  "gap-space-xs text-label-lg text-foreground pr-space-sm row-span-2 flex min-w-0 items-center";
 
 // The save that shares the heading's row from `lg`. Not `SubmitButton`, which
 // is a full-width pill and reads `useFormStatus`: this one is told what the
@@ -109,3 +111,14 @@ export const QUIET_PRESS =
 
 export const CONFIRM_PRESS =
   "bg-secondary text-secondary-foreground text-label-sm focus-visible:ring-ring px-space-md flex h-11 items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60";
+
+// A card of its own above the table, not a band of it: it is a rule over
+// everything in there rather than another row, and the two share one save.
+export const QUIET_CARD =
+  "bg-card border-border/60 p-space-md gap-space-md flex flex-col rounded-xl border";
+
+export const QUIET_TIMES = "gap-space-sm flex flex-col sm:flex-row sm:items-end";
+
+// The line the save's answer is drawn on. Its height is held whether or not
+// anything is in it, so a switch moving does not push the card down with it.
+export const STATUS_LINE = "flex min-h-7 items-center";

@@ -63,13 +63,28 @@ describe("getNotificationSettings", () => {
     ]);
   });
 
-  it("keeps the quiet hours, which a save has to send back", async () => {
+  it("drops the seconds, which the picker would otherwise find no row for", async () => {
     answers(ANSWER);
 
     expect((await getNotificationSettings()).quietHours).toEqual({
-      start: "22:00:00",
-      end: "07:00:00",
+      start: "22:00",
+      end: "07:00",
     });
+  });
+
+  it("takes a quiet hour that arrives without seconds, nothing pinning which", async () => {
+    answers({ ...ANSWER, quietHoursStart: "22:00", quietHoursEnd: "07:00" });
+
+    expect((await getNotificationSettings()).quietHours).toEqual({
+      start: "22:00",
+      end: "07:00",
+    });
+  });
+
+  it("reads a quiet hour it cannot make sense of as none", async () => {
+    answers({ ...ANSWER, quietHoursStart: "late", quietHoursEnd: "07:00:00" });
+
+    expect((await getNotificationSettings()).quietHours.start).toBeNull();
   });
 
   it("reads absent quiet hours as neither, rather than undefined", async () => {

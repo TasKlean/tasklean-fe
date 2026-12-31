@@ -4,7 +4,7 @@ import { useState } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { ZoneSelect } from "@/components/app/group/settings/zone-field/zone-select";
+import { ZoneSelect } from "@/components/common/zone-select/zone-select";
 
 const REGIONS = [
   {

@@ -1405,6 +1405,58 @@ the browser's **live** one and PUTs only where the flag is false and the two dif
 than the cookie's, because on a first document `tasklean_tz` has not been written yet and reads as
 the UTC fallback, which would store UTC for everybody whose first page load this is.
 
+### One probe owns the zone cookie, because two of them fought
+
+`ZoneProbe` wrote the browser's live zone into `tasklean_tz` whenever the two differed, then
+refreshed. That was right while the cookie was only ever the browser's own. It stopped being right
+the moment an account could pin a zone: for a pinned reader the two **always** differ, so the two
+probes overwrote each other document after document, each refreshing, and the page never settled.
+
+The fix is not a guard, it is that the question has one answer. `SettingsProbe` already read
+`/api/user-settings` on every document, which is where the pin lives, so it now answers with the
+zone to draw in as well as the theme: the stored one where `tzDeviceFixed` is true, the browser's
+otherwise. No new call, no second refresh, and `ZoneProbe` is deleted rather than taught about the
+flag it could not see.
+
+**The refresh is still gated on the cookie having landed**, which was `ZoneProbe`'s own rule and
+survives for its own reason: a browser blocking cookies would otherwise reload for ever.
+
+### What a settings screen says about its own draft
+
+Six forms hold a draft, and each used to answer differently: a success notice here, nothing there,
+a line inside the card on the notification screens that shoved 25 rows down the moment a switch
+moved. `SaveStatus` is the one line, on the screen's own title row.
+
+**It reserves no height.** A line of its own under the heading cost 44px of empty space on every
+visit, which is a permanent price for an occasional message; on a title row the `h2` sets the
+height and the pill fits inside it. It takes the right-hand end, beside the save where one shares
+that row. **Two auto margins in one flex row split the free space between them**, so the pill and
+the save are one right-aligned box rather than two independently pushed children.
+
+**The form owns the heading.** The status is client state and the heading was a Server Component's,
+so a page that wrapped the form could put nothing between the title and the card. Passing the
+heading down was already how the notification screen did it; now all six do.
+
+### A dirty flag cannot be cleared by an answer it did not cover
+
+Gating the save on there being something to save turned up a real defect in the two picture forms.
+A boolean cleared on any successful answer: edit, press save, type one more character before it
+lands, and the answer reported **Saved** over that keystroke and disabled the press that would have
+saved it. The edit was stranded with nothing on screen admitting it.
+
+Counting is what fixes it. Each change bumps a counter, the submit records the counter it sent, and
+a success marks only that one saved; anything typed since leaves the form dirty. The other four
+screens need none of this, comparing their pick against the value the action answered with, which
+is a derived flag that cannot go stale.
+
+**`edited` could not serve either**, though it already tracked every change: it clears on *every*
+answer, refusals included, because its job is the separate rule that a backend complaint stands
+until the field is edited. A refused save would have read as clean.
+
+**The first fix was a ref, and lint was right to refuse it.** The block that reads the answer runs
+during render, where React forbids reading a ref. State is the better answer anyway, since it puts
+these two forms on the same footing as the four that derive theirs.
+
 ### A group's clock is required on every write, and only one caller may choose it
 
 `GroupRequest.timeZone` is `@NotBlank` on create and update alike, the body being the whole group.
@@ -1414,7 +1466,7 @@ a description or a picture are all 400s.
 **Creating reads the cookie, not `Intl`.** The create form works with no JavaScript, so a hidden
 field the browser fills would post empty and be refused. `readTimeZone()` is already server-side
 and already validates through `Intl`, and its UTC fallback is only reachable on the very first
-document, before `ZoneProbe` has written anything.
+document, before `SettingsProbe` has written anything.
 
 **Editing echoes, and must never resolve.** An admin renaming a group from abroad would otherwise
 move the whole household's clock, which is the one thing a rename must not do. It is a hidden field
@@ -1655,12 +1707,23 @@ checkbox that is off submits nothing, so a row off in both columns appears in ne
 the field the save would leave it out, the backend would fall back to the catalog, and its push
 would quietly come back on: the one bug in this design that would look like the backend's.
 
-**The quiet hours ride across untouched because the PUT rebuilds the document from what arrives.**
-Omitting them clears them, and it refuses one half without the other. Nothing on this screen edits
-them, so they are read back out of the response and posted again. The rule that carries them
-deliberately does **not** check their format: no test on either side pins what Jackson serialises a
-`LocalTime` as, and a check of ours refusing a legitimate shape would wipe stored hours rather than
-merely annoy somebody. Bounded, not parsed.
+**The quiet hours are a card above the grid, sharing its one save.** The PUT rebuilds the document
+from what arrives, so the window has to ride on every save whether or not anybody touched it, and
+switching the card off posts two blanks rather than nothing: that is how a window is cleared.
+A card of its own rather than a row of the table, because it is the one control on the screen that
+is not per event and not per channel, and a reader needs to see where it ends and the 25 rows
+begin.
+
+**The two refusals are headed off in the schema as well as at the backend.** One end without the
+other and the two reading the same both come back with a code, and both are reachable by hand, so
+the schema refuses them where a field can be blamed. Order is not among them: the window may cross
+midnight, which is what 22:00 to 07:00 is for, so nothing of ours compares the pair.
+
+**The rule that carries a time still does not check its format**, and the picker is why it now
+matters more rather than less. No test on either side pins what Jackson serialises a `LocalTime`
+as, and the picker matches on the string, so the day it grows seconds a stored window would draw
+as nothing picked. The read normalises to `HH:mm` on the way in; the rule stays bounded, not
+parsed, since a check of ours refusing a legitimate shape would wipe stored hours.
 
 **Cadence is on the response and on no request field at all**, and its enum has one value, so there
 is nothing to build. It is typed on the wire and left alone.
@@ -1714,8 +1777,9 @@ would be the first in the document, which implicit submission picks, so Enter on
 have reset the screen. Two `type="button"` presses calling `formAction` with a payload they build
 answer all of it: never a submit, free to sit where they belong, and one `useActionState` with one
 notice. The cost is that the reset stops working without JavaScript, which is nothing it had:
-revealing its question was already client state. It still carries the quiet hours, since the PUT
-clears what it is not sent whichever branch ran.
+revealing its question was already client state. **It covers the grid alone**: it carries whatever
+window the card is holding, since the PUT clears what it is not sent whichever branch ran, so
+putting every switch back does not silently throw away the hours somebody set.
 
 **Nothing on this screen quiets the bell.** In-app is not a channel, and the row is written before
 any channel is consulted, so a reader who turns everything off still sees the badge. Said once,
@@ -5231,7 +5295,7 @@ gap_ is still open does not get started; the gap gets raised with the backend in
 | 6     | ~~**Members and roles**~~  | Folded into phase 4: the roster, invite, role change, remove and the last-admin handling ship with the groups work. | It was only separate because a member's display name could not be resolved; the membership now carries its user. |
 | 7     | **Categories and tags** ✅ done | `/app/groups/[uid]/labels`: both lists on one screen, with the presses gated per control rather than per section. | Taken **before** phase 5, not after: the backend shipped labels and tasks together, and the task form cannot offer a category or a tag that nothing manages. |
 | 8     | ~~**Calendar view**~~      | Dropped. Tasks over `nextDueDate`, never started. | A board of lanes answers "what is going on" better than a month grid does for a household, so phase 14 took its place. |
-| 9     | **Notifications** ✅ done | The bell beside the avatar: the unread badge, a page of 20 at a time, marking one read or all of them, a row's own menu, and the scope mark. Both settings screens and the nudge landed with it. **Quiet hours is the one thing left out**: the backend stores it and we echo it untouched, there being no control yet. | Taken during phase 5, the backend having shipped delivery, a Go sender and a settings contract of three levels. The bell reads what no setting can silence, in-app being no channel. |
+| 9     | **Notifications** ✅ done | The bell beside the avatar: the unread badge, a page of 20 at a time, marking one read or all of them, a row's own menu, and the scope mark. Both settings screens and the nudge landed with it. **Quiet hours landed afterwards**, with the account's own time zone, which is what gives the window an hour to be read on. | Taken during phase 5, the backend having shipped delivery, a Go sender and a settings contract of three levels. The bell reads what no setting can silence, in-app being no channel. |
 | 10    | **PWA**                    | The install prompt and the offline shell. The manifest, the icons and the worker came with phase 11. | Deliberately late: a capability layered onto a working app, and an offline shell for screens that do not exist yet is wasted work. |
 | 11    | **Push notifications** ✅ done | A manifest, a service worker, the permission flow and the address stored per device. | Taken before phase 10 rather than after: push needs a worker and, on iOS, an installed app, so it brought exactly those two and left the install prompt and the offline shell where they were. |
 | 12    | **Photos** ✅ done | Task photos and completion photo proof. | Unblocked when `UploadPurpose` grew `TASK_PHOTO` and `COMPLETION_PHOTO`, so it shipped inside phase 5 with the form and the round that carry them. |

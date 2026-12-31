@@ -8,6 +8,9 @@ import type { ReactNode } from "react";
 
 type FormNoticeProps = {
   tone: "success" | "info" | "error";
+  // A line rather than a box, for a notice drawn in a reserved slot where a
+  // full one would be taller than the row it sits on.
+  compact?: boolean;
   children: ReactNode;
 };
 
@@ -18,8 +21,13 @@ const TONES = {
 } as const;
 
 /** Renders a form's answer, announced to a screen reader as it appears. */
-export function FormNotice({ tone, children }: Readonly<FormNoticeProps>) {
-  const className = `text-body-md p-space-md gap-space-xs flex items-center rounded-md ${TONES[tone]}`;
+export function FormNotice({ tone, compact, children }: Readonly<FormNoticeProps>) {
+  // `inline-flex` only when compact: a full notice fills the width it is given,
+  // and shrinking every one of them to its words would be a change everywhere.
+  const size = compact
+    ? "text-label-sm px-space-sm py-space-xs inline-flex"
+    : "text-body-md p-space-md flex";
+  const className = `${size} gap-space-xs items-center rounded-md ${TONES[tone]}`;
   const body = (
     <>
       {tone === "success" ? <CheckCircle2 className="size-4 shrink-0" aria-hidden /> : null}

@@ -9,6 +9,7 @@
 
 import {
   Bell,
+  Clock,
   History,
   KeyRound,
   Languages,
@@ -47,6 +48,12 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         label: "Language",
         description: "The language the app speaks",
         icon: Languages,
+      },
+      {
+        href: "/app/settings/time-zone",
+        label: "Time zone",
+        description: "The clock your dates and notifications are read on",
+        icon: Clock,
       },
       {
         href: "/app/settings/notifications",

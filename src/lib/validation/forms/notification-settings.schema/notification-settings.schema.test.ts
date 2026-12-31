@@ -23,9 +23,36 @@ describe("parseNotificationSettings", () => {
   });
 
   it("carries a quiet hour through without reading its format", () => {
-    const parsed = parseNotificationSettings({ ...BASE, quietHoursStart: "22:00:00" });
+    const parsed = parseNotificationSettings({
+      ...BASE,
+      quietHoursStart: "22:00:00",
+      quietHoursEnd: "07:00:00",
+    });
 
     expect(parsed.ok && parsed.values.quietHoursStart).toBe("22:00:00");
+  });
+
+  it("takes no quiet hours at all, which is what most accounts post", () => {
+    const parsed = parseNotificationSettings(BASE);
+
+    expect(parsed.ok).toBe(true);
+  });
+
+  it("refuses one end without the other, which the endpoint refuses too", () => {
+    const parsed = parseNotificationSettings({ ...BASE, quietHoursStart: "22:00" });
+
+    expect(parsed.ok).toBe(false);
+    expect(parsed.ok || parsed.errors.quietHoursEnd).toBeTruthy();
+  });
+
+  it("refuses a window that starts where it ends, which describes nothing", () => {
+    const parsed = parseNotificationSettings({
+      ...BASE,
+      quietHoursStart: "22:00",
+      quietHoursEnd: "22:00",
+    });
+
+    expect(parsed.ok).toBe(false);
   });
 
   it("takes an event the catalog has grown since this was written", () => {

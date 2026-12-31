@@ -110,7 +110,11 @@ export const TALLY_UNDER = `${TALLY} pb-space-xs leading-none sm:hidden`;
 
 // Where the save's own notice sits: the space the headings leave, rather than
 // above the card, where it pushed every row down as it appeared.
-export const STATUS = "py-space-xs pr-space-sm row-span-2 block min-w-0";
+// What the table lists, in the first column. It holds that column across both
+// rows, which is also what makes the switch fall under the Notify heading: a
+// spacer after it pushed the switch into a third row and grew the band.
+export const CARD_TITLE =
+  "text-label-lg text-foreground pr-space-sm row-span-2 flex min-w-0 items-center";
 
 // A tick, a dot or a dash, which is what a column a reader cannot press is
 // drawn as: three shapes rather than one in three strengths.
