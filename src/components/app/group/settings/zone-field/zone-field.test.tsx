@@ -26,8 +26,8 @@ const REGIONS = [
 const BASE = {
   regions: REGIONS,
   current: "Europe/Ljubljana",
-  browserZone: "Europe/Ljubljana",
-  browserLabel: "Ljubljana (UTC+01:00)",
+  readerZone: "Europe/Ljubljana",
+  readerLabel: "Ljubljana (UTC+01:00)",
   now: new Date("2027-01-20T12:00:00Z"),
 };
 
@@ -103,8 +103,44 @@ describe("ZoneField", () => {
     await pick(user, "Europe/Ljubljana");
     await user.click(screen.getByRole("radio", { name: /shift times/i }));
 
+    expect(screen.getByText("A task due at 20:00 reads 08:00 in Ljubljana.")).toBeInTheDocument();
+  });
+
+  it("says what the reader will see, which moves the other way", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<ZoneField {...BASE} />);
+
+    await pick(user, "Europe/London");
+
     expect(
-      screen.getByText(/moves to 08:00 in the new time zone \(12 hours earlier\)/),
+      screen.getByText("A task due at 20:00 still reads 20:00 in London."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("On your own clock it moves to 21:00.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: /shift times/i }));
+
+    expect(screen.getByText("A task due at 20:00 reads 19:00 in London.")).toBeInTheDocument();
+    expect(screen.getByText("On your own clock it still reads 20:00.")).toBeInTheDocument();
+  });
+
+  it("says nothing about the reader's own clock where it is the group's", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<ZoneField {...BASE} current="Pacific/Auckland" />);
+
+    await pick(user, "Europe/Ljubljana");
+
+    expect(screen.queryByText(/your own clock/)).not.toBeInTheDocument();
+  });
+
+  it("names a zone by the city, not by the path the browser still calls it", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<ZoneField {...BASE} />);
+
+    await pick(user, "Asia/Calcutta");
+    await user.click(screen.getByRole("radio", { name: /shift times/i }));
+
+    expect(
+      screen.getByText("A task due at 20:00 reads 00:30 the next day in Kolkata."),
     ).toBeInTheDocument();
   });
 
@@ -124,11 +160,11 @@ describe("ZoneField", () => {
 
     await pick(user, "Europe/Ljubljana");
 
-    expect(screen.getByText(/stays at 20:00/)).toBeInTheDocument();
+    expect(screen.getByText(/still reads 20:00/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("radio", { name: /shift times/i }));
 
-    expect(screen.queryByText(/stays at 20:00/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/still reads 20:00/)).not.toBeInTheDocument();
   });
 
   it("announces the example, being worked out from the segment above it", async () => {
@@ -137,17 +173,7 @@ describe("ZoneField", () => {
 
     await pick(user, "Europe/Ljubljana");
 
-    expect(screen.getByRole("status")).toHaveTextContent(/stays at 20:00/);
-  });
-
-  it("words a gap that is not whole hours, which is why it is said at all", async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<ZoneField {...BASE} />);
-
-    await pick(user, "Asia/Calcutta");
-    await user.click(screen.getByRole("radio", { name: /shift times/i }));
-
-    expect(screen.getByRole("status")).toHaveTextContent(/\(4 hours 30 minutes later\)/);
+    expect(screen.getByRole("status")).toHaveTextContent(/still reads 20:00/);
   });
 
   it("offers this browser's zone as one press where it differs", async () => {
@@ -166,9 +192,7 @@ describe("ZoneField", () => {
   });
 
   it("draws no such press where this browser reported no zone", () => {
-    render(
-      <ZoneField {...BASE} current="Pacific/Auckland" browserZone={null} browserLabel={null} />,
-    );
+    render(<ZoneField {...BASE} current="Pacific/Auckland" readerZone={null} readerLabel={null} />);
 
     expect(screen.queryByRole("button", { name: /use my zone/i })).not.toBeInTheDocument();
   });

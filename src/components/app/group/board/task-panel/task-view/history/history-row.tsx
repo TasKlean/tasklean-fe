@@ -23,7 +23,7 @@ import { minutesLabel } from "@/components/app/group/board/task-panel/task-view/
 import { UndoRound } from "@/components/app/group/board/task-panel/undo-round/undo-round";
 import type { TaskCompletion } from "@/lib/tasks/completions/completions.types";
 import { parseApiDateOrNull } from "@/lib/time/api-date/api-date";
-import { dayLabel, numericDate, timeOfDay } from "@/lib/time/day/day";
+import { dayKey, dayLabel, isDayKey, numericDay, shortDay, timeOfDay } from "@/lib/time/day/day";
 
 type HistoryRowProps = {
   round: TaskCompletion;
@@ -38,6 +38,8 @@ type HistoryRowProps = {
   // agrees with the first and the browser hydrates to what the server drew.
   now: Date;
   timeZone: string;
+  // The household's own clock, which a round's day is named against.
+  groupZone: string;
 };
 
 // Four columns and two lines, the board's own shape: the date, what the round
@@ -75,16 +77,20 @@ export function HistoryRow({
   undoneHref,
   now,
   timeZone,
+  groupZone,
 }: Readonly<HistoryRowProps>) {
   const [asking, setAsking] = useState(false);
 
   const recorded = parseApiDateOrNull(round.dateCompleted ?? round.dateCreated);
-  const due = parseApiDateOrNull(round.dueDate);
+  // The round it was, as the household's own calendar day: a round carries
+  // no time of day, so there is no moment to read on the reader's clock.
+  const due = round.dueDate && isDayKey(round.dueDate) ? round.dueDate : null;
+  const today = dayKey(now, groupZone);
   const said = recorded
     ? `${dayLabel(recorded, now, timeZone)}, ${timeOfDay(recorded, timeZone)}`
     : "Date not recorded";
   const took = round.minutes ? minutesLabel(round.minutes) : null;
-  const name = roundLabel(round, said, due, timeZone);
+  const name = roundLabel(round, said, due ? shortDay(due) : null);
 
   return (
     <div className={ROW}>
@@ -92,9 +98,7 @@ export function HistoryRow({
         <>
           {/* The slot is kept on a round with no date of its own, so every
               pill down the list starts at one edge. */}
-          <span className={`${ROW_DUE} ${DIGITS}`}>
-            {due ? numericDate(due, now, timeZone) : null}
-          </span>
+          <span className={`${ROW_DUE} ${DIGITS}`}>{due ? numericDay(due, today) : null}</span>
 
           <Link href={href} aria-label={name} className={MAIN}>
             <OutcomePill outcome={round.outcome} />

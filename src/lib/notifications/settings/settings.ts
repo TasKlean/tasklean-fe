@@ -7,6 +7,7 @@
 import "server-only";
 
 import { serverApi } from "@/lib/api/server/server";
+import { clockTime } from "@/lib/time/clock/clock";
 import type {
   EventSetting,
   EventSettingResponse,
@@ -29,19 +30,6 @@ function toSetting(response: EventSettingResponse): EventSetting | null {
   };
 }
 
-/**
- * Narrows one end of the quiet hours to the clock the picker offers.
- *
- * The seconds are dropped rather than trusted: nothing pins whether a
- * `LocalTime` arrives as `22:00` or `22:00:00`, and the picker matches on the
- * string, so the one with seconds would silently find no row.
- */
-function toClock(value: string | null | undefined): string | null {
-  const match = /^(\d{2}:\d{2})(:\d{2})?/.exec(value ?? "");
-
-  return match ? match[1] : null;
-}
-
 /** Narrows a response into the rows the screen draws and the hours it echoes. */
 function toSettings(response: NotificationSettingsResponse | undefined): NotificationSettings {
   const rows = Array.isArray(response?.events) ? response.events : [];
@@ -50,8 +38,8 @@ function toSettings(response: NotificationSettingsResponse | undefined): Notific
   return {
     events,
     quietHours: {
-      start: toClock(response?.quietHoursStart),
-      end: toClock(response?.quietHoursEnd),
+      start: clockTime(response?.quietHoursStart),
+      end: clockTime(response?.quietHoursEnd),
     },
   };
 }

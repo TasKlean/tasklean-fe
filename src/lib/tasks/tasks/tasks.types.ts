@@ -47,8 +47,12 @@ export type Task = {
   priority?: TaskPriority;
   status?: TaskStatus;
   recurrenceType?: string;
-  // UTC with no zone marker, like every other timestamp the API answers with.
-  nextDueDate?: string;
+  // The day it is next due, on the household's own clock, as `YYYY-MM-DD`.
+  dueDate?: string;
+  // The time of day on that clock, absent for a task due sometime that day.
+  // `LocalTime` on the wire, so it may carry seconds: read it through
+  // `tasks/due/moment`, which is the one place that normalises the pair.
+  dueTime?: string;
   dateCompleted?: string;
   dateCreated?: string;
   dateUpdated?: string;
@@ -81,9 +85,11 @@ export type TaskWriteRequest = {
   tagNames?: string[];
   assignedToUid?: string;
   defaultAssigneeUid?: string;
-  // Carries an offset, unlike every other date we write: the request binds to
-  // an `OffsetDateTime` where the response answers with a naive one.
-  nextDueDate?: string;
+  // The household's own civil day and time, not an instant: the endpoint binds
+  // a `LocalDate` and a `LocalTime`, so neither carries a zone or an offset. A
+  // time with no day is refused, and a recurring task is refused without one.
+  dueDate?: string;
+  dueTime?: string;
   recurrenceType?: RecurrenceType;
   requiresPhotoProof?: boolean;
   estimatedTimeMinutes?: number;

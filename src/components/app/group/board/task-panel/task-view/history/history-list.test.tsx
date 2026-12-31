@@ -32,7 +32,7 @@ const FIRST: RoundPage = {
       uid: "c9",
       outcome: "DONE",
       dateCompleted: "2026-03-10T09:30:00",
-      dueDate: "2026-03-09T22:59:00",
+      dueDate: "2026-03-09",
       minutes: 30,
       attributedTo: { memberUid: "m2", name: "Maja", lastName: "Novak" },
     },
@@ -53,6 +53,7 @@ function list(first: RoundPage = FIRST, canUndoNewest = false) {
       undoneHref={`${TASK_HREF}&undone=1`}
       now={NOW}
       timeZone={ZONE}
+      groupZone={ZONE}
     />,
   );
 }

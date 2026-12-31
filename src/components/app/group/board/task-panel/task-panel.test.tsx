@@ -37,7 +37,7 @@ function panel(view: React.ReactNode | null, startEditing = false, undone = fals
       startEditing={startEditing}
       groupUid="g1"
       taskUid={view ? "t9" : undefined}
-      values={taskValues(null, ZONE)}
+      values={taskValues(null, ZONE, ZONE)}
       today="2026-03-10"
       photoUid={null}
       categories={[]}

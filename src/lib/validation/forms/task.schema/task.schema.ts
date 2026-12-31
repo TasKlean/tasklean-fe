@@ -30,6 +30,11 @@ import {
 // here: a recurrence is the schedule's anchor and has nothing to count from.
 const NEEDS_DUE_DATE = "A task that repeats needs a date to repeat from.";
 
+// The same shape of refusal: a time of day with no day to sit on says nothing,
+// and the column forbids it. The form clears the time with the day, so this is
+// the backstop for a post made with no JavaScript.
+const TIME_NEEDS_DATE = "A due time needs a due date.";
+
 export const taskSchema = z
   .object({
     name: taskNameRule,
@@ -49,6 +54,10 @@ export const taskSchema = z
   .check(
     z.refine((fields) => fields.recurrenceType === undefined || fields.dueDate !== undefined, {
       error: NEEDS_DUE_DATE,
+      path: ["dueDate"],
+    }),
+    z.refine((fields) => fields.dueTime === undefined || fields.dueDate !== undefined, {
+      error: TIME_NEEDS_DATE,
       path: ["dueDate"],
     }),
   );

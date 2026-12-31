@@ -27,6 +27,8 @@ type OpenTaskProps = {
   undoable: boolean;
   now: Date;
   timeZone: string;
+  // The household's own clock, which a due date is stored on.
+  groupZone: string;
 };
 
 /** Renders one task's facts, with the rounds already recorded under them. */
@@ -41,6 +43,7 @@ export function OpenTask({
   undoable,
   now,
   timeZone,
+  groupZone,
 }: Readonly<OpenTaskProps>) {
   return (
     <TaskView
@@ -51,6 +54,7 @@ export function OpenTask({
       canNudge={canNudgeTask(task, myMemberUid)}
       now={now}
       timeZone={timeZone}
+      groupZone={groupZone}
       history={
         history && task.uid ? (
           <HistoryList
@@ -65,6 +69,7 @@ export function OpenTask({
             undoneHref={undoneHref}
             now={now}
             timeZone={timeZone}
+            groupZone={groupZone}
           />
         ) : null
       }

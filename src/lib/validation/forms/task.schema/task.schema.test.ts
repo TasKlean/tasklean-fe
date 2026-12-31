@@ -19,6 +19,18 @@ describe("parseTask", () => {
       expect(result.errors.dueDate).toBe("A task that repeats needs a date to repeat from.");
   });
 
+  it("refuses a time of day with no day to sit on, which the column forbids", () => {
+    const result = parseTask(posted({ dueTime: "19:00" }));
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errors.dueDate).toBe("A due time needs a due date.");
+  });
+
+  it("allows a day with a time on it, and a day with none", () => {
+    expect(parseTask(posted({ dueDate: "2026-01-15", dueTime: "19:00" })).ok).toBe(true);
+    expect(parseTask(posted({ dueDate: "2026-01-15" })).ok).toBe(true);
+  });
+
   it("allows a repeating task that has one", () => {
     expect(parseTask(posted({ recurrenceType: "WEEKLY", dueDate: "2026-01-15" })).ok).toBe(true);
   });

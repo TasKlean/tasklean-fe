@@ -6,7 +6,6 @@
 import { minutesLabel } from "@/components/app/group/board/task-panel/task-view/task-view.helpers";
 import { outcomeLabel } from "@/lib/tasks/completions/completions.helpers";
 import type { TaskCompletion } from "@/lib/tasks/completions/completions.types";
-import { shortDate } from "@/lib/time/day/day";
 import { fullName } from "@/lib/users/name/name";
 
 /**
@@ -15,17 +14,13 @@ import { fullName } from "@/lib/users/name/name";
  *
  * @param said When the round was recorded, already worded, which the row shows
  * as well.
- * @param due The round this was, or null where none was recorded against one.
+ * @param dueWords The round this was, already dated, or null where none was
+ * recorded against one.
  */
-export function roundLabel(
-  round: TaskCompletion,
-  said: string,
-  due: Date | null,
-  timeZone: string,
-): string {
+export function roundLabel(round: TaskCompletion, said: string, dueWords: string | null): string {
   const pieces = [
     outcomeLabel(round.outcome),
-    due ? `for ${shortDate(due, timeZone)}` : null,
+    dueWords ? `for ${dueWords}` : null,
     said,
     round.minutes ? minutesLabel(round.minutes) : null,
     fullName(round.attributedTo?.name, round.attributedTo?.lastName),

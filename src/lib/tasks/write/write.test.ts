@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { readDue } from "@/lib/tasks/due/moment/moment";
 import { dueFields, taskValues, taskWriteRequest } from "@/lib/tasks/write/write";
 import { parseTask } from "@/lib/validation/forms/task.schema/task.schema";
 import type { TaskFields } from "@/lib/validation/forms/task.schema/task.schema";
 
-const ZONE = "Europe/Ljubljana";
+const GROUP = "Europe/Ljubljana";
+const READER = "Europe/Ljubljana";
+const BEHIND = "America/Denver";
 
 function fields(overrides: Partial<TaskFields> = {}): TaskFields {
   return {
@@ -24,26 +27,73 @@ function fields(overrides: Partial<TaskFields> = {}): TaskFields {
 }
 
 describe("taskWriteRequest", () => {
-  it("sends a date with no time as the end of that day where the reader is", () => {
-    const body = taskWriteRequest(fields({ dueDate: "2026-01-15" }), ZONE);
+  it("sends a day with no time as the day alone, the end of it being the backend's rule", () => {
+    const body = taskWriteRequest(fields({ dueDate: "2026-01-15" }), READER, GROUP);
 
-    expect(body.nextDueDate).toBe("2026-01-15T22:59:00Z");
+    expect(body).toMatchObject({ dueDate: "2026-01-15" });
+    expect(body.dueTime).toBeUndefined();
   });
 
-  it("sends a typed time as that instant, not as the one UTC reads", () => {
-    const body = taskWriteRequest(fields({ dueDate: "2026-01-15", dueTime: "09:00" }), ZONE);
+  it("sends a typed time as the household's own wall clock", () => {
+    const body = taskWriteRequest(
+      fields({ dueDate: "2026-01-15", dueTime: "09:00" }),
+      READER,
+      GROUP,
+    );
 
-    expect(body.nextDueDate).toBe("2026-01-15T08:00:00Z");
+    expect(body).toMatchObject({ dueDate: "2026-01-15", dueTime: "09:00" });
+  });
+
+  it("converts a time typed in another zone onto the household's clock", () => {
+    const body = taskWriteRequest(
+      fields({ dueDate: "2026-01-15", dueTime: "09:00" }),
+      BEHIND,
+      GROUP,
+    );
+
+    expect(body).toMatchObject({ dueDate: "2026-01-15", dueTime: "17:00" });
+  });
+
+  it("carries a conversion that crosses midnight onto the household's next day", () => {
+    const body = taskWriteRequest(
+      fields({ dueDate: "2026-01-15", dueTime: "20:00" }),
+      BEHIND,
+      GROUP,
+    );
+
+    expect(body).toMatchObject({ dueDate: "2026-01-16", dueTime: "04:00" });
   });
 
   it("uses the offset in force on the day itself, not the one in force today", () => {
-    const body = taskWriteRequest(fields({ dueDate: "2026-07-15", dueTime: "09:00" }), ZONE);
+    // The two zones change their clocks on different dates, so in late March
+    // the gap is seven hours where in July it is eight.
+    const march = taskWriteRequest(
+      fields({ dueDate: "2026-03-20", dueTime: "09:00" }),
+      BEHIND,
+      GROUP,
+    );
+    const july = taskWriteRequest(
+      fields({ dueDate: "2026-07-15", dueTime: "09:00" }),
+      BEHIND,
+      GROUP,
+    );
 
-    expect(body.nextDueDate).toBe("2026-07-15T07:00:00Z");
+    expect(march).toMatchObject({ dueDate: "2026-03-20", dueTime: "16:00" });
+    expect(july).toMatchObject({ dueDate: "2026-07-15", dueTime: "17:00" });
   });
 
   it("omits the due date entirely when none was given", () => {
-    expect(taskWriteRequest(fields(), ZONE).nextDueDate).toBeUndefined();
+    const body = taskWriteRequest(fields(), READER, GROUP);
+
+    expect(body.dueDate).toBeUndefined();
+    expect(body.dueTime).toBeUndefined();
+  });
+
+  it("drops a time with no day rather than sending a pair the endpoint refuses", () => {
+    const body = taskWriteRequest(fields({ dueTime: "09:00" }), READER, GROUP);
+
+    expect(body.dueDate).toBeUndefined();
+    expect(body.dueTime).toBeUndefined();
   });
 
   it("carries every field the task will then have, since a save replaces it", () => {
@@ -59,7 +109,8 @@ describe("taskWriteRequest", () => {
         requiresPhotoProof: true,
         photoUid: "upload-1",
       }),
-      ZONE,
+      READER,
+      GROUP,
     );
 
     expect(body).toMatchObject({
@@ -78,36 +129,35 @@ describe("taskWriteRequest", () => {
 });
 
 describe("dueFields", () => {
-  it("reads an instant back as the day and time where the reader is", () => {
-    expect(dueFields(new Date("2026-01-15T08:00:00Z"), ZONE)).toEqual({
+  it("reads a stored moment back on the reader's own clock", () => {
+    expect(dueFields(readDue("2026-01-15", "09:00", GROUP), READER)).toEqual({
       date: "2026-01-15",
       time: "09:00",
     });
+
+    expect(dueFields(readDue("2026-01-15", "09:00", GROUP), BEHIND)).toEqual({
+      date: "2026-01-15",
+      time: "01:00",
+    });
   });
 
-  it("leaves the time blank for the end of a day, which nobody typed", () => {
-    expect(dueFields(new Date("2026-01-15T22:59:00Z"), ZONE)).toEqual({
+  it("keeps a day with no time on the household's own calendar", () => {
+    expect(dueFields(readDue("2026-01-15", undefined, GROUP), BEHIND)).toEqual({
       date: "2026-01-15",
       time: "",
     });
   });
 
-  it("reads a summer instant in summer time", () => {
-    expect(dueFields(new Date("2026-07-15T07:00:00Z"), ZONE)).toEqual({
+  it("reads a summer moment in summer time", () => {
+    expect(dueFields(readDue("2026-07-15", "09:00", GROUP), READER)).toEqual({
       date: "2026-07-15",
       time: "09:00",
     });
   });
 
   it("holds nothing for a task with no due date", () => {
-    expect(dueFields(null, ZONE)).toEqual({ date: "", time: "" });
-  });
-
-  it("round-trips a date with no time back to a blank time", () => {
-    const body = taskWriteRequest(fields({ dueDate: "2026-03-30" }), ZONE);
-
-    expect(dueFields(new Date(body.nextDueDate ?? ""), ZONE)).toEqual({
-      date: "2026-03-30",
+    expect(dueFields(readDue(undefined, undefined, GROUP), READER)).toEqual({
+      date: "",
       time: "",
     });
   });
@@ -115,7 +165,7 @@ describe("dueFields", () => {
 
 describe("taskValues", () => {
   it("empties every field for a task that does not exist yet", () => {
-    expect(taskValues(null, ZONE)).toEqual({
+    expect(taskValues(null, GROUP, READER)).toEqual({
       name: "",
       description: "",
       priority: "",
@@ -141,12 +191,14 @@ describe("taskValues", () => {
         tags: [{ uid: "t-1", name: "weekly" }, { uid: "t-2" }],
         assignedTo: { memberUid: "member-1" },
         defaultAssignee: { memberUid: "member-2" },
-        nextDueDate: "2026-01-15T08:00:00",
+        dueDate: "2026-01-15",
+        dueTime: "09:00",
         recurrenceType: "WEEKLY",
         estimatedTimeMinutes: 30,
         requiresPhotoProof: true,
       },
-      ZONE,
+      GROUP,
+      READER,
     );
 
     expect(values).toEqual({
@@ -166,13 +218,34 @@ describe("taskValues", () => {
   });
 
   it("round-trips a task through the form without moving its due date", () => {
-    const stored = "2026-07-15T07:00:00";
-    const values = taskValues({ name: "Water plants", nextDueDate: stored }, ZONE);
+    for (const reader of [READER, BEHIND]) {
+      const values = taskValues(
+        { name: "Water plants", dueDate: "2026-07-15", dueTime: "09:00" },
+        GROUP,
+        reader,
+      );
+      const parsed = parseTask(values);
+
+      expect(parsed.ok).toBe(true);
+      if (parsed.ok) {
+        expect(taskWriteRequest(parsed.values, reader, GROUP)).toMatchObject({
+          dueDate: "2026-07-15",
+          dueTime: "09:00",
+        });
+      }
+    }
+  });
+
+  it("round-trips a day with no time, which no conversion may put one on", () => {
+    const values = taskValues({ name: "Water plants", dueDate: "2026-03-30" }, GROUP, BEHIND);
     const parsed = parseTask(values);
 
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
-      expect(taskWriteRequest(parsed.values, ZONE).nextDueDate).toBe(`${stored}Z`);
+      const body = taskWriteRequest(parsed.values, BEHIND, GROUP);
+
+      expect(body).toMatchObject({ dueDate: "2026-03-30" });
+      expect(body.dueTime).toBeUndefined();
     }
   });
 });

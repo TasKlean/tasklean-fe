@@ -96,6 +96,9 @@ export default async function AccountActivityPage({
         filter={filter}
         names={{}}
         timeZone={timeZone}
+        // No household to read a value on: the account's own trail carries no
+        // task, so no row of it holds a due date.
+        valueZone={timeZone}
         heading={heading}
         menu={null}
         dates={dates}

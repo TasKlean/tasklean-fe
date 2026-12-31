@@ -33,7 +33,7 @@ export default async function GroupDetailsPage({
 
   // The reader's own, from the cookie rather than `Intl`, so the press below
   // the picker is drawn on the server like everything else on this form.
-  const browserZone = await readTimeZone();
+  const readerZone = await readTimeZone();
   const now = new Date();
   const regions = zoneRegions(now);
 
@@ -56,8 +56,8 @@ export default async function GroupDetailsPage({
         photoUid={group.photoUid ?? null}
         timeZone={group.timeZone}
         regions={regions}
-        browserZone={browserZone}
-        browserLabel={labelFor(regions, browserZone)}
+        readerZone={readerZone}
+        readerLabel={labelFor(regions, readerZone)}
         now={now}
       />
     </SettingsSection>

@@ -6,9 +6,12 @@ import {
   fullTime,
   isDayKey,
   longDate,
+  longDay,
   numericDate,
+  numericDay,
   shiftDays,
   shortDate,
+  shortDay,
   timeOfDay,
 } from "@/lib/time/day/day";
 
@@ -165,5 +168,32 @@ describe("isDayKey", () => {
     expect(isDayKey("2026-13-01")).toBe(false);
     expect(isDayKey("26-02-01")).toBe(false);
     expect(isDayKey("")).toBe(false);
+  });
+});
+
+describe("the calendar-day formatters", () => {
+  // The whole point: a day is three numbers, so no zone may move it. Read in
+  // the reader's own, a day would come out as the one before for anybody west
+  // of UTC and the one after for anybody far enough east.
+  it("dates a day without its year", () => {
+    expect(shortDay("2026-11-20")).toBe("20 Nov");
+    expect(shortDay("2027-01-04")).toBe("4 Jan");
+  });
+
+  it("spells a day out, with the year only where it is another one", () => {
+    expect(longDay("2026-11-20", "2026-11-21")).toBe("20 November");
+    expect(longDay("2027-01-04", "2026-11-21")).toBe("4 January 2027");
+  });
+
+  it("dates a day in digits, with the year only where it is another one", () => {
+    expect(numericDay("2026-11-20", "2026-11-21")).toBe("20/11");
+    expect(numericDay("2027-01-04", "2026-11-21")).toBe("4/1/27");
+  });
+
+  it("moves a day for nobody, whatever the runtime's own zone is", () => {
+    // The suite runs pinned to a zone ahead of UTC, so a day read as an
+    // instant would already be wrong here.
+    expect(shortDay("2026-01-01")).toBe("1 Jan");
+    expect(numericDay("2026-01-01", "2026-01-01")).toBe("1/1");
   });
 });

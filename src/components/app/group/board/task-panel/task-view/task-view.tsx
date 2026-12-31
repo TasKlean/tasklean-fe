@@ -52,6 +52,9 @@ type TaskViewProps = {
   canNudge: boolean;
   now: Date;
   timeZone: string;
+  // The household's own clock, which a due date is stored on: a day with a
+  // time on it converts to the reader's, a day without one does not.
+  groupZone: string;
   // The rounds this task has recorded, read by the page and rendered inside
   // this body because the body is what scrolls.
   history: ReactNode;
@@ -80,9 +83,10 @@ export function TaskView({
   canNudge,
   now,
   timeZone,
+  groupZone,
   history,
 }: Readonly<TaskViewProps>) {
-  const due = dueLabel(task, now, timeZone);
+  const due = dueLabel(task, now, groupZone, timeZone);
   const tags = task.tags ?? [];
   const photo = photoSrc(task.photoSignedUrl, task.photoUid);
   const byline = bylineLabel(task, now, timeZone);

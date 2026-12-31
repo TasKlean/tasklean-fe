@@ -44,8 +44,8 @@ type EditGroupFormProps = {
   photoUid: string | null;
   timeZone: string;
   regions: ZoneRegion[];
-  browserZone: string | null;
-  browserLabel: string | null;
+  readerZone: string | null;
+  readerLabel: string | null;
   now: Date;
 };
 
@@ -59,8 +59,8 @@ export function EditGroupForm({
   photoUid,
   timeZone,
   regions,
-  browserZone,
-  browserLabel,
+  readerZone,
+  readerLabel,
   now,
 }: Readonly<EditGroupFormProps>) {
   // `saving` is read rather than left to `useFormStatus`: the dispatch below
@@ -163,8 +163,8 @@ export function EditGroupForm({
         <ZoneField
           regions={regions}
           current={timeZone}
-          browserZone={browserZone}
-          browserLabel={browserLabel}
+          readerZone={readerZone}
+          readerLabel={readerLabel}
           now={now}
           onChange={() => {
             setChanges((n) => n + 1);

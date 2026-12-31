@@ -9,7 +9,9 @@ import {
 import type { TaskCompletion } from "@/lib/tasks/completions/completions.types";
 import type { Task } from "@/lib/tasks/tasks/tasks.types";
 
-const ZONE = "Europe/Ljubljana";
+const GROUP = "Europe/Ljubljana";
+const READER = "Europe/Ljubljana";
+const BEHIND = "America/Denver";
 
 // Midday, so a day either side is unambiguous in the zone above.
 const NOW = new Date("2026-03-10T11:00:00Z");
@@ -18,10 +20,19 @@ describe("recordedLine", () => {
   it("names the day a repeating task comes round again", () => {
     const completion: TaskCompletion = {
       taskStatus: "TODO",
-      taskNextDueDate: "2026-03-17T09:00:00",
+      taskDueDate: "2026-03-17",
+      taskDueTime: "09:00",
     };
 
-    expect(recordedLine(completion, NOW, ZONE)).toBe(
+    expect(recordedLine(completion, NOW, GROUP, READER)).toBe(
+      "Marked done. It comes round again on 17 Mar.",
+    );
+  });
+
+  it("names a day with no time on the household's own calendar", () => {
+    const completion: TaskCompletion = { taskStatus: "TODO", taskDueDate: "2026-03-17" };
+
+    expect(recordedLine(completion, NOW, GROUP, BEHIND)).toBe(
       "Marked done. It comes round again on 17 Mar.",
     );
   });
@@ -29,33 +40,44 @@ describe("recordedLine", () => {
   it("says tomorrow rather than dating it", () => {
     const completion: TaskCompletion = {
       taskStatus: "TODO",
-      taskNextDueDate: "2026-03-11T09:00:00",
+      taskDueDate: "2026-03-11",
+      taskDueTime: "09:00",
     };
 
-    expect(recordedLine(completion, NOW, ZONE)).toBe("Marked done. It comes round again tomorrow.");
+    expect(recordedLine(completion, NOW, GROUP, READER)).toBe(
+      "Marked done. It comes round again tomorrow.",
+    );
   });
 
   it("says a one-off is finished, which has no next round", () => {
-    const completion: TaskCompletion = { taskStatus: "COMPLETED", taskNextDueDate: undefined };
+    const completion: TaskCompletion = { taskStatus: "COMPLETED", taskDueDate: undefined };
 
-    expect(recordedLine(completion, NOW, ZONE)).toBe("Marked done. This task is finished.");
+    expect(recordedLine(completion, NOW, GROUP, READER)).toBe(
+      "Marked done. This task is finished.",
+    );
   });
 
-  it("reads the next round in the reader's zone, not the server's", () => {
-    // 23:30 UTC is already the 11th in Ljubljana, where a naive read says the
-    // 10th and the line would date a task due tomorrow as due today.
+  it("reads a timed round on the reader's own clock, not the household's", () => {
+    // 01:00 on the 11th where the household is, which is still the 10th for a
+    // reader eight hours behind it.
     const completion: TaskCompletion = {
       taskStatus: "TODO",
-      taskNextDueDate: "2026-03-10T23:30:00",
+      taskDueDate: "2026-03-11",
+      taskDueTime: "01:00",
     };
 
-    expect(recordedLine(completion, NOW, ZONE)).toBe("Marked done. It comes round again tomorrow.");
+    expect(recordedLine(completion, NOW, GROUP, READER)).toBe(
+      "Marked done. It comes round again tomorrow.",
+    );
+    expect(recordedLine(completion, NOW, GROUP, BEHIND)).toBe(
+      "Marked done. It comes round again today.",
+    );
   });
 });
 
 describe("canRecordRound", () => {
   it("offers a repeating task its next round, which is back to TODO", () => {
-    expect(canRecordRound({ status: "TODO", nextDueDate: "2026-03-17T09:00:00" })).toBe(true);
+    expect(canRecordRound({ status: "TODO", dueDate: "2026-03-17" })).toBe(true);
   });
 
   it("offers nothing on a one-off that is done, which stays COMPLETED", () => {
@@ -87,47 +109,47 @@ describe("outcomeLabel", () => {
 
 describe("canSkipRound", () => {
   it("skips a round that is due or overdue", () => {
-    expect(canSkipRound({ nextDueDate: "2026-03-10T08:00:00" }, NOW, ZONE)).toBe(true);
-    expect(canSkipRound({ nextDueDate: "2026-03-01T08:00:00" }, NOW, ZONE)).toBe(true);
+    expect(canSkipRound({ dueDate: "2026-03-10" }, NOW, GROUP)).toBe(true);
+    expect(canSkipRound({ dueDate: "2026-03-01" }, NOW, GROUP)).toBe(true);
   });
 
   it("skips an undated task, which the endpoint lets through", () => {
-    expect(canSkipRound({}, NOW, ZONE)).toBe(true);
+    expect(canSkipRound({}, NOW, GROUP)).toBe(true);
   });
 
   it("refuses a round still ahead, which doing one early is allowed for", () => {
-    expect(canSkipRound({ nextDueDate: "2026-03-11T08:00:00" }, NOW, ZONE)).toBe(false);
+    expect(canSkipRound({ dueDate: "2026-03-11" }, NOW, GROUP)).toBe(false);
   });
 
   it("refuses a task with no round left at all", () => {
-    expect(canSkipRound({ status: "ARCHIVED" }, NOW, ZONE)).toBe(false);
-    expect(canSkipRound({ status: "COMPLETED" }, NOW, ZONE)).toBe(false);
+    expect(canSkipRound({ status: "ARCHIVED" }, NOW, GROUP)).toBe(false);
+    expect(canSkipRound({ status: "COMPLETED" }, NOW, GROUP)).toBe(false);
   });
 });
 
 describe("roundAlreadyDone", () => {
-  const ahead: Task = { status: "TODO", nextDueDate: "2026-03-17T09:00:00" };
+  const ahead: Task = { status: "TODO", dueDate: "2026-03-17" };
   const round = (dueDate: string): TaskCompletion[] => [{ uid: "c1", outcome: "DONE", dueDate }];
 
   it("names the round standing in the way of the next one", () => {
-    expect(roundAlreadyDone(ahead, round("2026-03-14T09:00:00"), NOW, ZONE)).toBe("14 Mar");
+    expect(roundAlreadyDone(ahead, round("2026-03-14"), NOW, GROUP)).toBe("14 Mar");
   });
 
   it("takes a round recorded for today as still in hand", () => {
-    expect(roundAlreadyDone(ahead, round("2026-03-10T22:59:00"), NOW, ZONE)).toBe("10 Mar");
+    expect(roundAlreadyDone(ahead, round("2026-03-10"), NOW, GROUP)).toBe("10 Mar");
   });
 
   it("lets the next round be recorded once that one has passed", () => {
-    expect(roundAlreadyDone(ahead, round("2026-03-09T09:00:00"), NOW, ZONE)).toBeNull();
+    expect(roundAlreadyDone(ahead, round("2026-03-09"), NOW, GROUP)).toBeNull();
   });
 
   it("holds nothing back on a task that is due today", () => {
-    const due: Task = { status: "TODO", nextDueDate: "2026-03-10T22:59:00" };
+    const due: Task = { status: "TODO", dueDate: "2026-03-10" };
 
-    expect(roundAlreadyDone(due, round("2026-03-10T22:59:00"), NOW, ZONE)).toBeNull();
+    expect(roundAlreadyDone(due, round("2026-03-10"), NOW, GROUP)).toBeNull();
   });
 
   it("holds nothing back on a task nobody has recorded", () => {
-    expect(roundAlreadyDone(ahead, [], NOW, ZONE)).toBeNull();
+    expect(roundAlreadyDone(ahead, [], NOW, GROUP)).toBeNull();
   });
 });

@@ -20,15 +20,17 @@ import {
   TRACK,
 } from "@/components/app/group/board/task-panel/task-form/task-form.styles";
 import { dayKey, instantOn, timeOfDay } from "@/lib/time/day/day";
+import { zoneCity } from "@/lib/time/zone-options/zone-options";
 import type { ZoneRegion } from "@/lib/time/zone-options/zone-options";
 
 type ZoneFieldProps = {
   regions: ZoneRegion[];
   // The group's own, which the field starts on and compares against.
   current: string;
-  // This browser's, offered as one press where it differs from the group's.
-  browserZone: string | null;
-  browserLabel: string | null;
+  // The reader's own, which the board draws every due time in: offered as one
+  // press where it differs from the group's, and what the example is read in.
+  readerZone: string | null;
+  readerLabel: string | null;
   // The instant the example is worked out at, passed down like every other
   // zone-aware call rather than read here.
   now: Date;
@@ -40,8 +42,8 @@ type ZoneFieldProps = {
 export function ZoneField({
   regions,
   current,
-  browserZone,
-  browserLabel,
+  readerZone,
+  readerLabel,
   now,
   onChange,
 }: Readonly<ZoneFieldProps>) {
@@ -71,18 +73,18 @@ export function ZoneField({
         onChange={pick}
       />
 
-      {browserZone && browserLabel && zone !== browserZone ? (
+      {readerZone && readerLabel && zone !== readerZone ? (
         <button
           type="button"
-          onClick={() => pick(browserZone)}
+          onClick={() => pick(readerZone)}
           className="text-label-md text-primary hover:text-primary/80 ms-4 self-start underline underline-offset-4"
         >
-          Use my zone ({browserLabel})
+          Use my zone ({readerLabel})
         </button>
       ) : null}
 
       {moved ? (
-        <ZoneMoved from={current} to={zone} now={now} />
+        <ZoneMoved from={current} to={zone} readerZone={readerZone} now={now} />
       ) : (
         <input type="hidden" name="keepTaskTimes" value="true" />
       )}
@@ -93,11 +95,12 @@ export function ZoneField({
 type ZoneMovedProps = {
   from: string;
   to: string;
+  readerZone: string | null;
   now: Date;
 };
 
 /** The one question a zone change asks, with what it does worked out beside it. */
-function ZoneMoved({ from, to, now }: Readonly<ZoneMovedProps>) {
+function ZoneMoved({ from, to, readerZone, now }: Readonly<ZoneMovedProps>) {
   const [keep, setKeep] = useState(true);
 
   return (
@@ -140,41 +143,64 @@ function ZoneMoved({ from, to, now }: Readonly<ZoneMovedProps>) {
             it, so a reader who flips that is told what it now says. */}
         <output className="border-border/60 bg-muted/40 px-space-md py-space-sm text-body-sm text-muted-foreground min-w-0 flex-1 rounded-xl border-2 border-dashed">
           <span className="text-label-sm text-foreground block">Example</span>
-          {keep ? ZONE_FIELD.kept : movedExample(from, to, now)}
+          {example(from, to, readerZone, keep, now).map((line) => (
+            <span key={line} className="block">
+              {line}
+            </span>
+          ))}
         </output>
       </div>
     </div>
   );
 }
 
-/** Works the sample time through the move, naming a day that travels with it. */
-function movedExample(from: string, to: string, now: Date): string {
-  const key = dayKey(now, from);
-  const instant = instantOn(key, ZONE_FIELD.sample, from);
-  const was = dayKey(instant, from);
-  const is = dayKey(instant, to);
-  const day = was === is ? "" : is < was ? " the day before" : " the next day";
+/**
+ * Works the sample task through the move, in both frames a reader needs.
+ *
+ * The household's own clock is what is being chosen, and the reader's is what
+ * the board will draw, so the two move opposite ways and naming only one of
+ * them reads as the question doing the reverse of what it says.
+ *
+ * @param readerZone The reader's own, or null where no cookie named one.
+ * @returns The household's line, then the reader's where it would say anything
+ * the first does not.
+ */
+function example(
+  from: string,
+  to: string,
+  readerZone: string | null,
+  keep: boolean,
+  now: Date,
+): string[] {
+  const sample = ZONE_FIELD.sample;
+  const day = dayKey(now, from);
+  const before = instantOn(day, sample, from);
+  // Keeping the clock time leaves the stored pair alone, so the moment moves by
+  // the gap; keeping the moment rewrites the pair and the moment stands still.
+  const after = keep ? instantOn(day, sample, to) : before;
 
-  return ZONE_FIELD.moved(timeOfDay(instant, to), day, gapWords(key, from, to));
+  const stored = timeOfDay(after, to);
+  const lines = [
+    ZONE_FIELD.there(zoneCity(to), stored, dayWords(day, dayKey(after, to)), stored !== sample),
+  ];
+
+  if (readerZone && readerZone !== to) {
+    const seen = timeOfDay(after, readerZone);
+    lines.push(
+      ZONE_FIELD.here(
+        seen,
+        dayWords(dayKey(before, readerZone), dayKey(after, readerZone)),
+        after.getTime() !== before.getTime(),
+      ),
+    );
+  }
+
+  return lines;
 }
 
-/**
- * How far the clock moves, which the two times alone do not say: the gap is one
- * hour between neighbours and twelve across the world, and it is not always whole
- * hours either.
- */
-function gapWords(key: string, from: string, to: string): string {
-  const sample = ZONE_FIELD.sample;
-  const minutes =
-    (instantOn(key, sample, from).getTime() - instantOn(key, sample, to).getTime()) / 60_000;
-  const size = Math.abs(minutes);
-  const hours = Math.floor(size / 60);
-  const rest = size % 60;
+/** Names a day the time travelled to, which the clock alone does not say. */
+function dayWords(was: string, is: string): string {
+  if (was === is) return "";
 
-  const spans = [
-    hours ? `${hours} ${hours === 1 ? "hour" : "hours"}` : "",
-    rest ? `${rest} minutes` : "",
-  ].filter(Boolean);
-
-  return `${spans.join(" ")} ${minutes > 0 ? "later" : "earlier"}`;
+  return is < was ? " the day before" : " the next day";
 }

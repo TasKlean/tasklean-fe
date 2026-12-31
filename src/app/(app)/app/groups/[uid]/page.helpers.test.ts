@@ -291,8 +291,8 @@ describe("openTaskFacts", () => {
   });
 
   it("holds the next round back where one is already recorded ahead", () => {
-    const task = openTask({ recurrenceType: "WEEKLY", nextDueDate: "2026-12-20T10:00:00" });
-    const page = rounds({ uid: "c1", dueDate: "2026-12-20T10:00:00" });
+    const task = openTask({ recurrenceType: "WEEKLY", dueDate: "2026-12-20", dueTime: "10:00" });
+    const page = rounds({ uid: "c1", dueDate: "2026-12-20" });
 
     const facts = openTaskFacts(task, page, "m1", "GROUP_ADMIN", NOW, ZONE);
 

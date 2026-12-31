@@ -15,7 +15,7 @@ import { FactRow } from "@/components/app/group/board/task-panel/task-view/fact-
 import { minutesLabel } from "@/components/app/group/board/task-panel/task-view/task-view.helpers";
 import type { TaskCompletion } from "@/lib/tasks/completions/completions.types";
 import { parseApiDateOrNull } from "@/lib/time/api-date/api-date";
-import { dayLabel, shortDate, timeOfDay } from "@/lib/time/day/day";
+import { dayLabel, isDayKey, shortDay, timeOfDay } from "@/lib/time/day/day";
 import { ImageLightbox } from "@/components/common/image-lightbox/image-lightbox";
 import { photoSrc, uploadedImageSrc } from "@/lib/uploads/image-src/image-src";
 
@@ -46,7 +46,9 @@ const NOT_SET = "Not recorded";
 /** Renders one round of a task. */
 export function RoundView({ round, now, timeZone }: Readonly<RoundViewProps>) {
   const recorded = parseApiDateOrNull(round.dateCompleted ?? round.dateCreated);
-  const due = parseApiDateOrNull(round.dueDate);
+  // The round it was, as the household's own calendar day: a round has no
+  // time of day, so there is no moment to read on the reader's clock.
+  const due = round.dueDate && isDayKey(round.dueDate) ? shortDay(round.dueDate) : null;
   const photo = photoSrc(round.photoSignedUrl, round.completionPhotoUid);
 
   return (
@@ -91,7 +93,7 @@ export function RoundView({ round, now, timeZone }: Readonly<RoundViewProps>) {
         </FactRow>
 
         <FactRow icon={<CalendarClock className={ICON} aria-hidden />} label="The round">
-          {due ? shortDate(due, timeZone) : "No due date"}
+          {due ?? "No due date"}
         </FactRow>
 
         <FactRow icon={<Timer className={ICON} aria-hidden />} label="Time taken">

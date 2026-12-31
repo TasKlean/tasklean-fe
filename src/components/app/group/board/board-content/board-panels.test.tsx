@@ -86,6 +86,7 @@ function panels(
       query={query}
       now={NOW}
       timeZone={ZONE}
+      groupZone={ZONE}
       {...overrides}
     />,
   );

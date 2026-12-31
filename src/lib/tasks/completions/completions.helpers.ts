@@ -8,8 +8,8 @@
 
 import type { TaskCompletion, TaskOutcome } from "@/lib/tasks/completions/completions.types";
 import type { Task } from "@/lib/tasks/tasks/tasks.types";
-import { parseApiDateOrNull } from "@/lib/time/api-date/api-date";
-import { dayKey, shiftDays, shortDate } from "@/lib/time/day/day";
+import { dueCalendar, readDue } from "@/lib/tasks/due/moment/moment";
+import { dayKey, isDayKey, shiftDays, shortDate, shortDay } from "@/lib/time/day/day";
 
 /**
  * Says what recording a round did, which is mostly where the task goes next.
@@ -18,19 +18,24 @@ import { dayKey, shiftDays, shortDate } from "@/lib/time/day/day";
  * @returns One sentence, led by what the round was and naming the next round
  * for a task that comes back, or saying it is finished for one that does not.
  */
-export function recordedLine(completion: TaskCompletion, now: Date, timeZone: string): string {
+export function recordedLine(
+  completion: TaskCompletion,
+  now: Date,
+  groupZone: string,
+  readerZone: string,
+): string {
   const did = completion.outcome === "SKIPPED" ? "Skipped." : "Marked done.";
-  const next = parseApiDateOrNull(completion.taskNextDueDate);
+  const reading = readDue(completion.taskDueDate, completion.taskDueTime, groupZone);
+  const on = dueCalendar(reading, now, groupZone, readerZone);
 
-  if (!next || completion.taskStatus === "COMPLETED") return `${did} This task is finished.`;
+  if (!on || completion.taskStatus === "COMPLETED") return `${did} This task is finished.`;
 
-  const key = dayKey(next, timeZone);
-  const today = dayKey(now, timeZone);
+  if (on.key === on.today) return `${did} It comes round again today.`;
+  if (on.key === shiftDays(on.today, 1)) return `${did} It comes round again tomorrow.`;
 
-  if (key === today) return `${did} It comes round again today.`;
-  if (key === shiftDays(today, 1)) return `${did} It comes round again tomorrow.`;
+  const named = on.at ? shortDate(on.at, readerZone) : shortDay(on.key);
 
-  return `${did} It comes round again on ${shortDate(next, timeZone)}.`;
+  return `${did} It comes round again on ${named}.`;
 }
 
 /**
@@ -54,12 +59,10 @@ export function canRecordRound(task: Task): boolean {
  * one early is a statement about a round that has not come. Judged by the day
  * rather than the instant, as the backend judges it.
  */
-export function canSkipRound(task: Task, now: Date, timeZone: string): boolean {
+export function canSkipRound(task: Task, now: Date, groupZone: string): boolean {
   if (!canRecordRound(task)) return false;
 
-  const due = parseApiDateOrNull(task.nextDueDate);
-
-  return !due || dayKey(due, timeZone) <= dayKey(now, timeZone);
+  return !task.dueDate || task.dueDate <= dayKey(now, groupZone);
 }
 
 /**
@@ -76,16 +79,16 @@ export function roundAlreadyDone(
   task: Task,
   rounds: readonly TaskCompletion[],
   now: Date,
-  timeZone: string,
+  groupZone: string,
 ): string | null {
-  const due = parseApiDateOrNull(task.nextDueDate);
-  const latest = parseApiDateOrNull(rounds[0]?.dueDate);
-  const today = dayKey(now, timeZone);
+  const due = task.dueDate;
+  const latest = rounds[0]?.dueDate;
+  const today = dayKey(now, groupZone);
 
   // Due today or overdue: the round in hand is the one a press would record.
-  if (!due || !latest || dayKey(due, timeZone) <= today) return null;
+  if (!due || !latest || !isDayKey(latest) || due <= today) return null;
 
-  return dayKey(latest, timeZone) >= today ? shortDate(latest, timeZone) : null;
+  return latest >= today ? shortDay(latest) : null;
 }
 
 /** Words what became of one round. */

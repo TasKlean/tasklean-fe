@@ -246,7 +246,8 @@ one-sided: absence is plausible, malformed presence is not.
 unless a zone marker is already there.
 
 **Writing takes no `Z`**, verified rather than assumed. The backend's DTOs are `LocalDateTime`
-(`TaskRequest.nextDueDate`, the only writable date-time field in the API) with no Jackson
+(the share's own window, now that a due date is a civil day and time rather than an instant) with
+no Jackson
 configuration anywhere, so Spring parses with `ISO_LOCAL_DATE_TIME`, which accepts no zone marker. A
 trailing `Z` would be a parse failure, not a harmless extra. `toApiDate` emits UTC wall time at
 second precision with nothing appended.
@@ -1574,10 +1575,28 @@ absence included, as yes.
 **The question is asked as a track, and answered by arithmetic.** A stacked pair of radios with a
 sentence each was tried first and read as a form nothing else in the app looks like, and its wording
 had to carry the whole consequence: "every task's time shifts by the difference" is true and tells
-a reader nothing they can picture. So the choice is two words on a track, the shape `PriorityPills`
-and the view picker already use, and the consequence is **computed** beside it from the two zones
-actually picked: `20:00` becomes `08:00`, and where the move crosses midnight it says so. That is
-the one thing prose could not do, because the answer depends on the pair.
+a reader nothing they can picture. So the choice is a track, the shape `PriorityPills` and the view
+picker already use, and the consequence is **computed** beside it from the two zones actually
+picked: `20:00` becomes `08:00`, and where the move crosses midnight it says so. That is the one
+thing prose could not do, because the answer depends on the pair.
+
+**The two words read backwards from the only seat that matters, and the fix was the example rather
+than the words.** A board draws a timed task on the reader's own clock, and keeping the household's
+clock time is exactly what moves the moment, so an admin whose own zone is not the one moving
+watches their board do the reverse of what they just chose. Measured on the real stack: a Ljubljana
+household moved to London with `Keep times` took a 22:00 task to 23:00 on the admin's own screen,
+and `Shift times` left it at 22:00. Both answers are correct, and a flatmate standing in London sees
+precisely what the words promised; the admin correcting a zone from home does not. `The clock time`
+and `The exact moment` were tried and dropped: they name the mechanism exactly and nobody speaks
+that way, where `Keep times` is what a person would say. So the words stayed and **the example says
+both frames**: what the household's clock will read, then `On your own clock it moves to 21:00`
+where the reader's zone differs from the new one. The other alternative was to draw timed tasks on
+the household's clock, which would have made one sentence enough, and it was rejected: a flatmate
+away from home is the case the conversion exists for.
+
+**Both lines come out of one instant.** `example()` works out the moment the task will be due at,
+once, and reads it in each zone, so the two sentences cannot contradict each other; naming the
+times also retired the gap in words, `1 hour earlier` saying less than `20:00` beside `21:00` does.
 
 **It is about due times, not about tasks already overdue**, which an earlier label got wrong. The
 shift reads `findDatedOpenInGroup(..., OPEN)` and drops anything without a `dueTime`, so it touches
@@ -3416,14 +3435,40 @@ eleventh on every save. That is the whole reason creating and editing are one co
 form missing a field is merely incomplete, where an edit form missing one is destructive. The two
 modes differ by which action runs and whether a `taskUid` rides along, and nothing else.
 
-**The due date is two fields for the reader and one instant on the wire.** A task due Tuesday needs
-no time, and asking for one makes everybody type a number they do not mean. So the form holds a day
-and an optional clock time, and an empty time means the end of that day, which is also what makes
-overdue read correctly: due Tuesday is overdue on Wednesday, not at Tuesday midnight. Turning that
-into the offset instant the endpoint wants needs the reader's zone, which only a cookie knows, so the
-action reads it and `taskWriteRequest` takes it as an argument like every other zone-aware call here.
-Reading it back blanks a 23:59 time, because nobody typed it and showing it would invite them to
-change a value that means "no time".
+**The due date is two fields for the reader and two on the wire, and only one of them is a
+moment.** A task due Tuesday needs no time, and asking for one makes everybody type a number they
+do not mean, so the form holds a day and an optional clock time. The endpoint now stores exactly
+that pair, on the household's own clock, which ended the 23:59 sentinel: an absent `dueTime` is the
+absence itself, and `TaskDue` on the backend is the one place that reads it as the end of the day.
+Our wording inherits that for free by trusting `overdue` rather than recomputing it.
+
+**A day with a time converts; a day without one does not.** "19:00 on the household's clock" names
+a moment, so it is drawn on the reader's own clock like every other timestamp and typed back the
+same way: a reader in Denver sees the household's 19:00 as 11:00 and saves their 11:00 as 19:00.
+"Sometime Tuesday" names no moment, so there is nothing to convert. Treating it as the 23:59
+deadline and converting that was tried on paper and measured: it lands on the same date for every
+reader behind the household and on the **next** date for anyone ahead of it, so Tokyo would draw
+the household's 20 Nov as the 21st. A date that is simply wrong is worse than a board using two
+calendars, so an untimed task keeps the household's day and is named against the household's today,
+which is also the calendar the endpoint judges it late on. `tasks/due/moment` is the one place both
+of those decisions live, so the board, the form, the round guards and the history cannot drift.
+
+**Both clocks are passed down, never read.** The board already awaits the group and guards on it,
+so the household's zone costs it nothing. A Server Action has no route params, so it reads the
+group for the zone instead, `getGroup` being `cache()`d; a read that answers with no zone falls
+back to the reader's own, which is what the board drew with before the household had a clock at
+all, since V46 backfills every group and an absent value is a broken response rather than an unset
+household.
+
+**A `LocalTime` may or may not carry its seconds.** Nothing pins whether Java writes `19:00` or
+`19:00:00`, and a picker matches on the string, so one with seconds would silently find no row.
+The quiet hours had already hit this and kept a private normaliser; `time/clock` is now the one
+copy, and it checks the ranges as well as the shape, the value reaching both a formatter and
+`instantOn`.
+
+**A time of day with no day to sit on is a 400 and the column forbids it.** Clearing the day clears
+the time with it, so the pair is never built rather than reported, and `taskSchema` carries a refine
+as the backstop for a form posted with no JavaScript.
 
 **A repeating task needs a date, settled in the schema.** The backend refuses that pair with a 400
 carrying no code, which is indistinguishable from any other malformed request, so the rule is a
@@ -4040,7 +4085,8 @@ the view that takes a photo, so the menu behind it holds the skip alone rather t
 **Skipping is refused for a round still ahead, where completing early is allowed.** The difference
 is honest: doing a task on Tuesday for a Friday round is work that happened, where writing Friday
 off on Tuesday is a statement about a round nobody could have missed yet. `canSkipRound` reads the
-task's own `nextDueDate` against the reader's today, so the row is simply not offered rather than
+task's own `dueDate` against the household's today, which is the calendar the endpoint compares on,
+so the row is simply not offered rather than
 leading to `TASK_ROUND_NOT_DUE` at the end of a typed reason. The backend judges the same thing in
 its own zone and stays the authority.
 
@@ -4348,7 +4394,7 @@ to take the task first to show itself.
 ### Undoing a round, and where a line goes when the press is gone
 
 `DELETE /api/task-completions/{uid}` takes the newest round back: the row goes inactive, the task's
-`nextDueDate` returns to that round's own due date, the status returns to `TODO`, and a repeating
+the due date returns to that round's own, the status returns to `TODO`, and a repeating
 task is handed back to its owner. **It also deletes the round's proof photo**, which is the part
 that does not come back, so the press asks first. One sentence, in both places and whatever the
 round carries: "Undo this round? This cannot be undone." A photo warning that only appeared
@@ -4475,9 +4521,8 @@ being the one place a due date has no bubble behind it. A row's 56px column cann
 a time, so it drops the one a reader already knows: a task due today shows `19:00` and the bubble
 says which day, while any other day keeps its digits and puts the hour in the bubble. A card has
 the width for both, so it reads `Today, 19:00`. **The time only exists where somebody typed one**:
-a date saved on its own is stored as 23:59, and `dueFields` is already the one place that reads
-that back as blank, so the board asks it rather than comparing the string again and the form and
-the board cannot disagree.
+a date saved on its own carries no `dueTime` at all, so the board reads the absence rather than
+comparing a sentinel, and the form and the board cannot disagree.
 
 **A card spells the date out where a row cannot.** The row has a 56px column, so its date is
 digits with the wording in the bubble; a card has the whole width of a line, and the pill the date

@@ -18,6 +18,8 @@ type ActivityTimelineProps = {
   now: Date;
   names: AuditNames;
   timeZone: string;
+  // The zone a recorded value is read in. See `ActivityRow`.
+  valueZone: string;
   // Whether a heading above each day says which one it is.
   grouped: boolean;
   onFlip: () => void;
@@ -41,6 +43,7 @@ export function ActivityTimeline({
   now,
   names,
   timeZone,
+  valueZone,
   grouped,
   onFlip,
   pinning,
@@ -68,6 +71,7 @@ export function ActivityTimeline({
                   viewerUid={viewerUid}
                   names={names}
                   timeZone={timeZone}
+                  valueZone={valueZone}
                   dated={false}
                   pinning={pinning}
                 />
@@ -93,6 +97,7 @@ export function ActivityTimeline({
                   viewerUid={viewerUid}
                   names={names}
                   timeZone={timeZone}
+                  valueZone={valueZone}
                   dated
                   pinning={pinning}
                 />

@@ -113,6 +113,7 @@ function renderFeed(
       filter={whole}
       names={names}
       timeZone="UTC"
+      valueZone="UTC"
       heading={<h2>Activity</h2>}
       menu={<p>Filters</p>}
       dates={<p>Any time</p>}

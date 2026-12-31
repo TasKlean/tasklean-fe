@@ -14,6 +14,7 @@
 import { revalidatePath } from "next/cache";
 import { actionFailureMessage } from "@/lib/api/action-failure/action-failure";
 import { pageFailureMessage } from "@/lib/api/page-failure/page-failure";
+import { getGroup } from "@/lib/groups/groups";
 import { labelNameTakenMessage } from "@/lib/labels/refusals/refusals";
 import { createTag } from "@/lib/labels/tags/tags";
 import {
@@ -162,7 +163,11 @@ export async function createTaskAction(
 
   try {
     const timeZone = await readTimeZone();
-    const task = await createTask({ groupUid, ...taskWriteRequest(parsed.values, timeZone) });
+    const groupZone = await groupClock(groupUid, timeZone);
+    const task = await createTask({
+      groupUid,
+      ...taskWriteRequest(parsed.values, timeZone, groupZone),
+    });
 
     revalidateBoard(groupUid);
     return { error: null, savedUid: task.uid ?? null };
@@ -172,6 +177,29 @@ export async function createTaskAction(
     if (fieldErrors) return { error: null, savedUid: null, fieldErrors, values };
 
     return { error: actionFailureMessage(error), savedUid: null, values };
+  }
+}
+
+/**
+ * The household's own clock, which a due date is stored on.
+ *
+ * An action never sees the route's params, so the group is read rather than
+ * threaded; `getGroup` is `cache()`d, so a save costs one read of it.
+ *
+ * @param groupUid The group the task belongs to.
+ * @param readerZone What to fall back to.
+ * @returns The household's zone, or the reader's own where the group would
+ * not load or carried none, which is what the board draws with: every group
+ * is backfilled, so an absent zone is a broken response rather than a
+ * household nobody has set.
+ */
+async function groupClock(groupUid: string, readerZone: string): Promise<string> {
+  try {
+    const group = await getGroup(groupUid);
+
+    return group.timeZone ?? readerZone;
+  } catch {
+    return readerZone;
   }
 }
 
@@ -197,7 +225,9 @@ export async function updateTaskAction(
 
   try {
     const timeZone = await readTimeZone();
-    await updateTask(taskUid, taskWriteRequest(parsed.values, timeZone));
+    const groupZone = await groupClock(groupUid, timeZone);
+
+    await updateTask(taskUid, taskWriteRequest(parsed.values, timeZone, groupZone));
 
     revalidateBoard(groupUid);
     return { error: null, savedUid: taskUid };
@@ -260,9 +290,10 @@ export async function completeTaskAction(
   try {
     const recorded = await completeTask(taskUid, parsed.values);
     const timeZone = await readTimeZone();
+    const groupZone = await groupClock(groupUid, timeZone);
 
     revalidateBoard(groupUid);
-    return { error: null, done: recordedLine(recorded, new Date(), timeZone) };
+    return { error: null, done: recordedLine(recorded, new Date(), groupZone, timeZone) };
   } catch (error) {
     return { error: completionRefusalMessage(error) ?? actionFailureMessage(error), done: null };
   }
@@ -294,9 +325,10 @@ export async function skipRoundAction(
   try {
     const recorded = await skipRound(taskUid, parsed.values);
     const timeZone = await readTimeZone();
+    const groupZone = await groupClock(groupUid, timeZone);
 
     revalidateBoard(groupUid);
-    return { error: null, done: recordedLine(recorded, new Date(), timeZone) };
+    return { error: null, done: recordedLine(recorded, new Date(), groupZone, timeZone) };
   } catch (error) {
     return { error: completionRefusalMessage(error) ?? actionFailureMessage(error), done: null };
   }

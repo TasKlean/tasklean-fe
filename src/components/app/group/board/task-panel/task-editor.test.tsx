@@ -71,7 +71,7 @@ function editor(overrides: Partial<Parameters<typeof TaskEditor>[0]> = {}) {
     <TaskEditor
       mode="create"
       groupUid="g1"
-      values={taskValues(null, ZONE)}
+      values={taskValues(null, ZONE, ZONE)}
       photoUid={null}
       categories={CATEGORIES}
       tags={TAGS}
@@ -165,6 +165,18 @@ describe("TaskEditor", () => {
     expect(posted(createTaskAction).priority).toBeUndefined();
   });
 
+  it("clears the time with the day, a time on its own being refused", async () => {
+    editor({
+      values: { ...taskValues(null, ZONE, ZONE), dueDate: "2026-01-15", dueTime: "09:00" },
+    });
+
+    expect(screen.getByRole("combobox", { name: /Due time/ })).toHaveTextContent("09:00");
+
+    await userEvent.clear(screen.getByLabelText("Due date", { selector: "input" }));
+
+    expect(screen.getByRole("combobox", { name: /Due time/ })).toHaveTextContent("No time");
+  });
+
   it("posts every field on a save, because the endpoint replaces the whole task", async () => {
     const values: TaskValues = {
       name: "Mop the floor",
@@ -204,7 +216,7 @@ describe("TaskEditor", () => {
   });
 
   it("refuses a repeating task with no date, which the endpoint answers 400 with no code", async () => {
-    editor({ values: { ...taskValues(null, ZONE), name: "Bins", recurrenceType: "WEEKLY" } });
+    editor({ values: { ...taskValues(null, ZONE, ZONE), name: "Bins", recurrenceType: "WEEKLY" } });
     await userEvent.click(screen.getAllByRole("button", { name: "Add task" })[1]);
 
     expect(createTaskAction).not.toHaveBeenCalled();
@@ -212,14 +224,18 @@ describe("TaskEditor", () => {
   });
 
   it("tells the panel which task it saved, so the facts can come back", async () => {
-    editor({ values: { ...taskValues(null, ZONE), name: "Bins" } });
+    editor({ values: { ...taskValues(null, ZONE, ZONE), name: "Bins" } });
     await userEvent.click(screen.getAllByRole("button", { name: "Add task" })[1]);
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith("t9"));
   });
 
   it("saves from the header too, the press sitting outside the form", async () => {
-    editor({ mode: "edit", taskUid: "t1", values: { ...taskValues(null, ZONE), name: "Bins" } });
+    editor({
+      mode: "edit",
+      taskUid: "t1",
+      values: { ...taskValues(null, ZONE, ZONE), name: "Bins" },
+    });
     await userEvent.click(screen.getAllByRole("button", { name: "Save changes" })[0]);
 
     await waitFor(() => expect(updateTaskAction).toHaveBeenCalled());
@@ -251,7 +267,7 @@ describe("TaskEditor", () => {
   });
 
   it("fills the owner from the round while nobody has named one", async () => {
-    editor({ values: { ...taskValues(null, ZONE), name: "Bins", recurrenceType: "WEEKLY" } });
+    editor({ values: { ...taskValues(null, ZONE, ZONE), name: "Bins", recurrenceType: "WEEKLY" } });
     await userEvent.click(screen.getByRole("combobox", { name: "Who this round is for" }));
     await userEvent.click(screen.getByRole("option", { name: "Dan Kos" }));
 
@@ -261,7 +277,7 @@ describe("TaskEditor", () => {
   });
 
   it("leaves an owner alone once one is picked, so a stand-in covers one round", async () => {
-    editor({ values: { ...taskValues(null, ZONE), name: "Bins", recurrenceType: "WEEKLY" } });
+    editor({ values: { ...taskValues(null, ZONE, ZONE), name: "Bins", recurrenceType: "WEEKLY" } });
 
     await userEvent.click(screen.getByRole("combobox", { name: "Whose task this normally is" }));
     await userEvent.click(screen.getByRole("option", { name: "Me (Maja Novak)" }));
@@ -275,7 +291,7 @@ describe("TaskEditor", () => {
   });
 
   it("attaches a tag the household already has without making another", async () => {
-    editor({ values: { ...taskValues(null, ZONE), name: "Bins" } });
+    editor({ values: { ...taskValues(null, ZONE, ZONE), name: "Bins" } });
     await userEvent.click(screen.getByRole("button", { name: "Add tag" }));
     await userEvent.click(screen.getByRole("button", { name: /weekly/ }));
     await userEvent.click(screen.getAllByRole("button", { name: "Add task" })[1]);
@@ -285,14 +301,14 @@ describe("TaskEditor", () => {
   });
 
   it("offers the group's own tags first, and focus lands on one", async () => {
-    editor({ values: { ...taskValues(null, ZONE), name: "Bins" } });
+    editor({ values: { ...taskValues(null, ZONE, ZONE), name: "Bins" } });
     await userEvent.click(screen.getByRole("button", { name: "Add tag" }));
 
     expect(screen.getByRole("button", { name: /weekly/ })).toHaveFocus();
   });
 
   it("stays open across adds, and a tag taken off comes back to the list", async () => {
-    editor({ values: { ...taskValues(null, ZONE), name: "Bins" } });
+    editor({ values: { ...taskValues(null, ZONE, ZONE), name: "Bins" } });
     await userEvent.click(screen.getByRole("button", { name: "Add tag" }));
     await userEvent.click(screen.getByRole("button", { name: "weekly" }));
 
@@ -305,7 +321,7 @@ describe("TaskEditor", () => {
   });
 
   it("makes a new tag with its colour before the task carries it", async () => {
-    editor({ values: { ...taskValues(null, ZONE), name: "Bins" } });
+    editor({ values: { ...taskValues(null, ZONE, ZONE), name: "Bins" } });
     await userEvent.click(screen.getByRole("button", { name: "Add tag" }));
     await userEvent.type(screen.getByLabelText("Tag name"), "downstairs");
     await userEvent.click(screen.getByRole("button", { name: "Create tag" }));
@@ -316,7 +332,7 @@ describe("TaskEditor", () => {
   });
 
   it("posts a stretch picked off the presses", async () => {
-    editor({ values: { ...taskValues(null, ZONE), name: "Bins" } });
+    editor({ values: { ...taskValues(null, ZONE, ZONE), name: "Bins" } });
     await userEvent.click(screen.getByRole("button", { name: "45m" }));
     await userEvent.click(screen.getAllByRole("button", { name: "Add task" })[1]);
 
@@ -329,7 +345,11 @@ describe("TaskEditor", () => {
       savedUid: null,
     });
 
-    editor({ mode: "edit", taskUid: "t1", values: { ...taskValues(null, ZONE), name: "Bins" } });
+    editor({
+      mode: "edit",
+      taskUid: "t1",
+      values: { ...taskValues(null, ZONE, ZONE), name: "Bins" },
+    });
     await userEvent.click(screen.getAllByRole("button", { name: "Save changes" })[1]);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("not yours to change");

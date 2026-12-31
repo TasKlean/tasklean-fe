@@ -34,6 +34,8 @@ type HistoryListProps = {
   undoneHref: string;
   now: Date;
   timeZone: string;
+  // The household's own clock, which a round's day is named against.
+  groupZone: string;
 };
 
 const SECTION = "gap-space-xs text-label-md text-muted-foreground flex items-center";
@@ -53,6 +55,7 @@ export function HistoryList({
   undoneHref,
   now,
   timeZone,
+  groupZone,
 }: Readonly<HistoryListProps>) {
   const [rounds, setRounds] = useState<TaskCompletion[]>(first.rounds);
   const [cursor, setCursor] = useState(first.nextCursor);
@@ -104,6 +107,7 @@ export function HistoryList({
               undoneHref={undoneHref}
               now={now}
               timeZone={timeZone}
+              groupZone={groupZone}
             />
           ) : null,
         )}

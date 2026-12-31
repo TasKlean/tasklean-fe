@@ -45,6 +45,8 @@ type BoardPanelsProps = {
   query: TaskQuery;
   now: Date;
   timeZone: string;
+  // The household's own clock, which a due date is stored on.
+  groupZone: string;
 };
 
 /** Renders the round, the open task or the form, whichever the URL asked for. */
@@ -66,6 +68,7 @@ export function BoardPanels({
   query,
   now,
   timeZone,
+  groupZone,
 }: Readonly<BoardPanelsProps>) {
   if (open && round) {
     return (
@@ -99,6 +102,7 @@ export function BoardPanels({
             undoable={facts.undoable}
             now={now}
             timeZone={timeZone}
+            groupZone={groupZone}
           />
         ) : null
       }
@@ -109,12 +113,14 @@ export function BoardPanels({
       startEditing={facts.editable && request.editing}
       groupUid={groupUid}
       taskUid={open?.uid}
-      values={taskValues(open ?? null, timeZone)}
+      values={taskValues(open ?? null, groupZone, timeZone)}
       photoUid={open?.photoUid ?? null}
       photoSignedUrl={open?.photoSignedUrl}
       categories={labels}
       tags={tags}
       members={members}
+      // The reader's own, not the household's: a day picked with a time on it
+      // converts forward, so the household's floor would block a valid choice.
       today={dayKey(now, timeZone)}
       byline={bylineLabel(open ?? null, now, timeZone)}
       canEdit={facts.editable}

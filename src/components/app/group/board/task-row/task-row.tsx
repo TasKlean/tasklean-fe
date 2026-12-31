@@ -54,6 +54,9 @@ type TaskRowProps = {
   canArchive: boolean;
   now: Date;
   timeZone: string;
+  // The household's own clock, which a due date is stored on: a day with a
+  // time on it converts to the reader's, a day without one does not.
+  groupZone: string;
 };
 
 /** Renders one task as a row on the board. */
@@ -69,8 +72,9 @@ export function TaskRow({
   canArchive,
   now,
   timeZone,
+  groupZone,
 }: Readonly<TaskRowProps>) {
-  const due = dueDigits(task, now, timeZone);
+  const due = dueDigits(task, now, groupZone, timeZone);
   const name = task.name ?? "this task";
   const marks = { recurrence: task.recurrenceType, photoProof: Boolean(task.requiresPhotoProof) };
 

@@ -12,20 +12,26 @@ import { fieldToken, plainToken, valueToken } from "@/lib/audit/tokens/tokens";
 import { roleLabel } from "@/lib/groups/labels/labels";
 import { isGroupRole } from "@/lib/groups/role/role";
 import { humanise, humanisedConstant } from "@/lib/text/humanise/humanise";
+import { clockTime } from "@/lib/time/clock/clock";
+import { dayName, isDayKey } from "@/lib/time/day/day";
 import { parseApiDateOrNull } from "@/lib/time/api-date/api-date";
 import { FALLBACK_TIME_ZONE } from "@/lib/time/zone/zone";
 
-type ValueKind = "role" | "date" | "flag" | "minutes";
+type ValueKind = "role" | "date" | "clock" | "flag" | "minutes";
 
 // How a field's value reads, for the few that are not plain text. Anything
 // absent here falls to `humanisedConstant`, which still words an enum nothing has
 // seen rather than printing the backend's constant at a reader.
 const VALUE_KINDS: Record<string, ValueKind> = {
   role: "role",
+  // What a task's due date was called before it became a day and a time of
+  // day: the trail is kept for good, so both names stay mapped.
   nextDueDate: "date",
-  // The round an entry is about, which the backend sends as a shown value
-  // rather than as a change: a round is a fact, not an edit.
+  // A task's due day, and the round an entry is about, which the backend sends
+  // as a shown value rather than as a change: a round is a fact, not an edit.
+  // Both arrive as a bare calendar day.
   dueDate: "date",
+  dueTime: "clock",
   requiresPhotoProof: "flag",
   estimatedTimeMinutes: "minutes",
 };
@@ -68,6 +74,13 @@ const FIELD_LABELS: Record<string, string> = {
  */
 export function auditDate(value: string, timeZone: string): string {
   try {
+    // A bare calendar day is not a moment. The task endpoints now record the
+    // day and the time of day apart, and `dueDate` kept its name through the
+    // change, so one field carries both shapes depending only on when the row
+    // was written. Converting a day would shift it by the reader's offset and
+    // read as the day before.
+    if (isDayKey(value)) return dayName(value);
+
     const at = parseApiDateOrNull(value);
     if (!at) return humanisedConstant(value);
 
@@ -108,6 +121,7 @@ function changeValue(
   if (kind === "minutes") return `${text} min`;
 
   if (kind === "date") return auditDate(text, timeZone);
+  if (kind === "clock") return clockTime(text) ?? text;
 
   return humanisedConstant(text);
 }

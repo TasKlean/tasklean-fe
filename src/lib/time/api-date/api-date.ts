@@ -59,9 +59,9 @@ export function toApiDate(date: Date): string {
 }
 
 /**
- * Formats a `Date` for the one field that binds to an `OffsetDateTime` rather
- * than a naive one: a task's `nextDueDate`, which the same task answers with
- * no marker at all. Sending it through `toApiDate` is a 400.
+ * Formats a `Date` for the fields that bind to an `OffsetDateTime` rather than
+ * a naive one: the share's own window, where most of ours answer with no
+ * marker at all. Sending one of those through `toApiDate` is a 400.
  *
  * @returns e.g. `"2026-09-28T10:00:00Z"`, always UTC, since the instant is
  * what the backend stores and the reader's offset would not survive the trip.

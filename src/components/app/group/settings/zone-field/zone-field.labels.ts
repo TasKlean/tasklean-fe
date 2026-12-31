@@ -9,7 +9,14 @@ export const ZONE_FIELD = {
   keep: "Keep times",
   shift: "Shift times",
   sample: "20:00",
-  kept: "A task with its due time set for 20:00 stays at 20:00 in the new time zone.",
-  moved: (to: string, day: string, gap: string) =>
-    `A task with its due time set for 20:00 moves to ${to}${day} in the new time zone (${gap}).`,
+  /** What the household's own clock will say, which is the thing being chosen. */
+  there: (city: string, time: string, day: string, moved: boolean) =>
+    moved
+      ? `A task due at 20:00 reads ${time}${day} in ${city}.`
+      : `A task due at 20:00 still reads 20:00 in ${city}.`,
+  /** What the reader will see, their own clock being what the board draws in. */
+  here: (time: string, day: string, moved: boolean) =>
+    moved
+      ? `On your own clock it moves to ${time}${day}.`
+      : `On your own clock it still reads 20:00.`,
 } as const;

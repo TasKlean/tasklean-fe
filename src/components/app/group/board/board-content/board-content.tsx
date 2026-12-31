@@ -65,6 +65,10 @@ export async function BoardContent({ uid, asked, view, timeZone }: Readonly<Boar
 
   const myMemberUid = group.myMemberUid ?? null;
 
+  // Every group is backfilled, so no zone means a broken response rather than
+  // a household nobody has set, and the reader's own is what the board had.
+  const groupZone = group.timeZone ?? timeZone;
+
   // One instant for the whole board, so every row agrees about what "today"
   // means and the browser hydrates to what the server drew.
   const now = new Date();
@@ -105,6 +109,7 @@ export async function BoardContent({ uid, asked, view, timeZone }: Readonly<Boar
               myRole={group.myRole}
               now={now}
               timeZone={timeZone}
+              groupZone={groupZone}
             />
 
             <TaskPager
@@ -133,6 +138,7 @@ export async function BoardContent({ uid, asked, view, timeZone }: Readonly<Boar
             query={query}
             now={now}
             timeZone={timeZone}
+            groupZone={groupZone}
           />
         </>
       )}

@@ -545,7 +545,8 @@ src/
     tasks/             tasks/ (the eight calls), tasks.types.ts,
                        completions/ (the three writes and the two reads, the
                        types, and the words a round reads in), due/ (how a due
-                       date reads),
+                       date reads, with moment/ for the day and the time of day
+                       against the one moment they stand for),
                        names/ (the names a trail's picker offers, deleted tasks
                        among them, which the board cannot answer), filter/ (URL <-> query <-> endpoint params,
                        the hrefs the board's controls hang off, what the URL
@@ -562,9 +563,12 @@ src/
                        date's two halves <-> one instant)
     text/              humanise/ (wording a backend constant nothing has words
                        for, which a trail's lines and a task's panel both read)
-    time/              api-date/ (API timestamps <-> Date), since/ (how long ago,
+    time/              api-date/ (API timestamps <-> Date), clock/ (a wire
+                       `LocalTime` as the pickers hold it, seconds or not),
+                       since/ (how long ago,
                        in words), day/ (a day's name, its key, the clock, the
-                       date in digits, a day key spelled out, and the instant a
+                       date in digits and spelled out, a calendar day in all
+                       three of those, and the instant a
                        wall time reads in one zone), half-hours/ (every half hour
                        of the day, as the wire writes them), zone/ (the zone
                        cookie's name and shape, and zone-cookie.ts, its read and
@@ -962,7 +966,7 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   gave.
 - **It sits after the group's name, not before it.** It was first while it was a hidden field,
   which cost nothing; a visible control there puts the clock in front of the thing being renamed.
-- **The browser's own zone is one press, which is what makes 418 bearable.** `Use my zone
+- **The reader's own zone is one press, which is what makes 418 bearable.** `Use my zone
   (Ljubljana (UTC+01:00))` sits under the picker and is drawn only where the field does not already
   hold it, so the common path is one press and the list is the exception. The value comes from the
   cookie through the page rather than from `Intl` in the component, so it renders on the server
@@ -977,10 +981,18 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   under the paint on `task-form.styles`' own `TRACK`, exactly as `PriorityPills` is, rather than a
   stacked radio list nothing else on a form uses. The segments carry two words each and **the
   consequence is worked out beside them instead**: `20:00` put through the two zones actually
-  picked, so a reader sees `becomes 08:00` rather than being told times shift by the difference.
-  It is an `<output>`, being computed from the segment above it, and it names the day where the
-  move takes one. The instant it is worked at comes down from the page like every other
+  picked. It is an `<output>`, being computed from the segment above it, and it names the day where
+  the move takes one. The instant it is worked at comes down from the page like every other
   zone-aware call.
+- **The example is in two frames, because the question and the board are.** `Keep times` is about
+  the household's clock, which is what the flag sets, and keeping that clock is exactly what moves
+  the moment; the board draws a timed task on the reader's own clock, so an admin whose own zone is
+  not the one moving watches their board do the reverse of what they picked. The words stay, being
+  the human ones, and **the box says both frames instead**: what the household's clock will read,
+  then `On your own clock it moves to 21:00` under it, drawn only where the reader's zone differs
+  from the new one. **Both lines are worked out from the instant the task will be due at**, one
+  `example()` and one `after`, so they can never disagree. The gap in words (`1 hour earlier`) went
+  with them: two concrete times say it better.
 - **It asks about due times, not about overdue tasks.** `keepMoments` reads
   `findDatedOpenInGroup(..., OPEN)` and then drops anything with no `dueTime`, so what moves is
   every open task carrying a time, whether or not it has gone by, and a task due on a day with no
@@ -1093,8 +1105,11 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   **Bins** task". It is **a value in a pill, not a name**, being a fact rather than something a
   reader can press, and **it is then kept out of the change card**, which would otherwise repeat it
   as "Due date set to". A one-off carries no field at all and reads as the task alone. The date is
-  drawn in the reader's zone through `auditDate`, which is the one place a trail draws one, so a
-  round, a changed due date and the board's own chip cannot disagree.
+  drawn through `auditDate`, which is the one place a trail draws one. **It reads the value's
+  shape, not its name**: a round's `dueDate` is a bare calendar day, which is printed from its own
+  numbers, where the same field written before the migration is a real instant and converts. A day
+  put through a zone reads as the one before it for every reader west of UTC, which is correct in
+  Ljubljana and so invisible to local testing.
 - **A row whose actor is its own subject says what happened, not who did it to whom.** Group creation
   and a join by code both write `MEMBER_ADDED` against the actor's own membership, so the map carries
   the membership's `userUid` and those rows read "joined the group". Checked before any name is used.
@@ -1382,7 +1397,7 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 - **A task may be finished early, once, and the press says so for the second one.** The backend
   takes a round against a due date still ahead, so nothing gates the first press on the date, and
   refuses the next until that round has passed. `roundAlreadyDone` is the one place that reads it,
-  off the task's own `nextDueDate` and the newest round the history page carries, and the press is
+  off the task's own `dueDate` and the newest round the history page carries, and the press is
   then a dead grey `Done for 14 Mar` like the one a task held elsewhere draws: a reader who filled
   in the minutes, a note and a photo should never meet `TASK_ROUND_ALREADY_AHEAD` at the end of it.
   **The backend stays the authority**, judging the same thing in its own zone, so the refusal is
@@ -1415,8 +1430,8 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   posts a note of up to 1000 characters and nothing else: the endpoint stores no minutes and asks
   for no photo, even on a task that demands one to be marked done. **A skip is refused for a round
   still ahead**, which completing one early is allowed for, so `canSkipRound` reads the task's own
-  `nextDueDate` against the reader's today and the chevron offers the row only where there is a
-  round to write off. A task asking for proof reaches the skip through that same chevron, which it
+  `dueDate` against the household's own today, which is the calendar the endpoint compares on, and
+  the chevron offers the row only where there is a round to write off. A task asking for proof reaches the skip through that same chevron, which it
   now grows: its one press cannot finish the round, so the menu holds the skip alone.
 - **Archiving confirms in place, in the task's footer and in both menus, and nothing undoes it.**
   The backend has no unarchive and a save carries no status, so the press is the one thing on this
@@ -1571,11 +1586,24 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
 - **A repeating task needs a date, and the schema is where that is settled.** The endpoint refuses
   the pair with a 400 carrying no code, so `taskSchema` carries an object-level refine reporting it
   on `dueDate`.
-- **The due date is two fields here and one instant on the wire.** A day and an optional clock
-  time, which `taskWriteRequest` turns into an offset instant in the reader's own zone, passed in
-  like every other zone-aware call. **An empty time means the end of that day**, so a task due
-  Tuesday is overdue on Wednesday rather than at Tuesday midnight, and `dueFields` reads 23:59 back
-  as a blank time because nobody typed it.
+- **A due date is a day and an optional time on the household's clock, and only one of the two is
+  a moment.** `dueDate` and `dueTime` are what the endpoint stores, so the form holds exactly what
+  the wire does. **A day with a time converts both ways**: it is an instant, so a reader in Denver
+  sees the household's 19:00 as their own 11:00 and saves their 11:00 back as 19:00, which
+  `tasks/due/moment` is the one place that does. **A day with no time converts nowhere**: "sometime
+  that day" has no moment, and the end of it lands on the next date for anybody ahead of the
+  household, measured, so the household's own day is drawn for everybody. The 23:59 sentinel is
+  gone: an absent `dueTime` is the absence itself, and the backend's own `TaskDue` is what reads it
+  as the end of the day. **A time with no day is a 400**, so clearing the day clears the time and
+  `taskSchema` carries a refine as the no-JavaScript backstop.
+- **Both clocks are passed down, never read.** `groupZone` and `timeZone` ride together from
+  `BoardContent`, which already awaits the group and guards on it. An action has no route params,
+  so it reads the group for the zone, `getGroup` being `cache()`d. A group that answers with no
+  zone falls back to the reader's own, which is what the board drew with before: V46 backfills
+  every household, so an absent one is a broken response rather than a household nobody has set.
+- **A `LocalTime` may or may not carry seconds**, nothing pinning whether Java writes `19:00` or
+  `19:00:00`, so `time/clock` narrows every one of them to the `HH:mm` our pickers hold. The quiet
+  hours needed the same thing and kept a private copy of it.
 - **The form's assignee posts a membership uid, where the filter's posts `me`.** A filter is a link
   anybody opens as themselves; an assignment names one person. People who have left are not offered
   at all, a task having nowhere to go to somebody who is gone. **Both pickers read the same
@@ -1586,8 +1614,11 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   stands aside for them: a bad uid otherwise read as "That task has been removed". A due date in
   the past is the same shape with a code, `TASK_DUE_DATE_PAST`, and lands on `dueDate`.
 - **The due date picker stops at today, and the schema has no say in it.** The endpoint refuses a
-  new task dated before the caller's own today, judged in the offset we send, so `DueFields` takes
-  a `min` the page works out as `dayKey(now, timeZone)` and hands down. **The floor is on both
+  new task dated before the **household's** own today, so `DueFields` takes a `min` the page works
+  out and hands down. **That floor is the reader's today, not the household's**, deliberately: a day
+  they pick with a time on it converts forward, so flooring at the household's would block a choice
+  the backend accepts, and the one case it lets through, an undated day already gone where the
+  household is, is routed onto the field as a refusal. **The floor is on both
   modes**: an edit may keep a date that has gone by, which the stored value still shows and still
   posts, but nothing may pick another past day. The rule cannot live in `taskSchema`, which knows
   neither today nor the task's stored date, so the refusal is routed to the field instead.
@@ -1713,9 +1744,9 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   nothing scrolls sideways.
 - **A task due today shows the hour instead of the date, where somebody typed one.** Today's date
   is the one thing a reader already knows, so the row's column reads `19:00` and the bubble says
-  which day. A task saved as a day alone is stored as 23:59, which `dueFields` is the one place
-  that reads back as no time at all, so the board and the form cannot disagree about whether a task
-  has one.
+  which day. A task saved as a day alone carries no `dueTime` at all, so the board and the form
+  cannot disagree about whether it has one, and a row names that day on the household's calendar
+  where a timed one is named on the reader's.
 - **The date is digits in a fixed slot, and the slot is kept on a task with no date**, so every
   name down a board starts on one line. It is the name's own size at `text-body-lg-strong`, so the
   date leads the row, and **it keeps the foreground colour whatever it says**: the tone
@@ -2956,7 +2987,9 @@ backend bugs. Reasoning in [the bible](PROJECT_BIBLE.md).
   that window: nothing downstream may cache longer than the credential lives.
 - **All timestamps are UTC with no zone marker** and parse as local if handled naively. Everything
   goes through `time/api-date/api-date.ts`: `parseApiDate` in, `toApiDate` out. **Writing back takes
-  no `Z`** (the backend parses `ISO_LOCAL_DATE_TIME`).
+  no `Z`** (the backend parses `ISO_LOCAL_DATE_TIME`). **A due date is not a timestamp**: `dueDate`
+  is a `LocalDate` and `dueTime` a `LocalTime`, both on the household's clock, so neither goes near
+  `parseApiDate` and a round's own `dueDate` is a bare day.
 - **`401` ends a session, `403` never does.** `401` -> one silent refresh, then clear and `/login`.
   `403` -> show a permission message, never log out, never retry. The exception is an endpoint
   checking a credential from the request body, where `401` is that credential's verdict.

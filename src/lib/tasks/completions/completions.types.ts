@@ -36,9 +36,13 @@ export type TaskCompletion = {
   // The task as it is now that the round is recorded: a repeating one is due
   // again, a one-off is COMPLETED.
   taskStatus?: TaskStatus;
-  taskNextDueDate?: string;
+  // When the task is next due, on the household's clock, as the task itself
+  // carries it: a day, and a time of day only where somebody chose one.
+  taskDueDate?: string;
+  taskDueTime?: string;
   outcome?: TaskOutcome;
-  // The round this was: the due date it was recorded against.
+  // The round this was, as the household's own day. A round has no time of
+  // day: it is the day it was recorded against, never a moment.
   dueDate?: string;
   dateCompleted?: string;
   dateCreated?: string;

@@ -193,9 +193,17 @@ describe("completeTaskAction", () => {
         return HttpResponse.json({
           success: true,
           message: null,
-          data: { uid: "c1", outcome: "DONE", taskNextDueDate: "2030-01-15T10:00:00" },
+          data: { uid: "c1", outcome: "DONE", taskDueDate: "2030-01-15", taskDueTime: "10:00" },
         });
       }),
+      // The line is dated on the household's clock, which the action reads.
+      http.get(`${BASE}/api/groups/g1`, () =>
+        HttpResponse.json({
+          success: true,
+          message: null,
+          data: { uid: "g1", name: "Flat 3B", timeZone: "Europe/Ljubljana" },
+        }),
+      ),
     );
 
     const state = await completeTaskAction(

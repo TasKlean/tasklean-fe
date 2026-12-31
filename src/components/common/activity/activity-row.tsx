@@ -23,6 +23,11 @@ type ActivityRowProps = {
   // The reader's zone, from the server, so the browser hydrates to the same
   // clock the server drew.
   timeZone: string;
+  // The zone a recorded value is read in, which is the household's: a due date
+  // written before the migration is a real instant, and the migration read
+  // those on the group's clock, so reading them anywhere else makes a row and
+  // the board disagree about the same task.
+  valueZone: string;
   // Set where no heading above the row says which day it belongs to, so the
   // date goes over the time instead.
   dated: boolean;
@@ -37,10 +42,11 @@ export function ActivityRow({
   viewerUid,
   names,
   timeZone,
+  valueZone,
   dated,
   pinning,
 }: Readonly<ActivityRowProps>) {
-  const line = auditLine(entry, viewerUid, names, timeZone);
+  const line = auditLine(entry, viewerUid, names, valueZone);
 
   return (
     <li className="group gap-space-sm flex">

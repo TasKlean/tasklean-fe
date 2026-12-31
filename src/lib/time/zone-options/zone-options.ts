@@ -38,16 +38,23 @@ function offsetOf(zone: string, at: Date): string {
 }
 
 /**
+ * Names the place a zone is for, with no offset beside it.
+ *
+ * The region is the group's heading, so it is dropped, and a stale canonical
+ * name is corrected: the browser still calls Kyiv `Kiev`.
+ */
+export function zoneCity(zone: string): string {
+  return ZONE_RENAMES[zone] ?? zone.split("/").slice(1).join(" / ").replaceAll("_", " ");
+}
+
+/**
  * Names a zone the way somebody looking for their own would recognise it.
  *
- * The region is the group's heading, so it is dropped from the row itself, and
- * a stale canonical name is corrected: the browser still calls Kyiv `Kiev`.
+ * @param at The instant the offset is read at, which only moves when the
+ * clocks do.
  */
 export function zoneLabel(zone: string, at: Date): string {
-  const renamed = ZONE_RENAMES[zone];
-  const city = renamed ?? zone.split("/").slice(1).join(" / ").replaceAll("_", " ");
-
-  return `${city} (${offsetOf(zone, at)})`;
+  return `${zoneCity(zone)} (${offsetOf(zone, at)})`;
 }
 
 /**

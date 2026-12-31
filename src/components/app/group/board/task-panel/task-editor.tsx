@@ -369,7 +369,9 @@ export function TaskEditor({
             time={fields.dueTime}
             min={today}
             error={(submitted ? errors.dueDate : undefined) ?? refused?.dueDate}
-            onDate={(dueDate) => set({ dueDate })}
+            // A time with no day is refused by the endpoint, so clearing the
+            // day clears the time rather than leaving a pair to report.
+            onDate={(dueDate) => set(dueDate ? { dueDate } : { dueDate, dueTime: "" })}
             onTime={(dueTime) => set({ dueTime })}
           />
 

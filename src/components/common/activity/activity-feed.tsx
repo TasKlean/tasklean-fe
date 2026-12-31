@@ -34,6 +34,8 @@ type ActivityFeedProps = {
   // The reader's own zone, read from the cookie on the server so the days and
   // the clock are theirs and the browser hydrates to the same page.
   timeZone: string;
+  // The zone a recorded value is read in. See `ActivityRow`.
+  valueZone: string;
   // The h2 and its line, rendered on the server.
   heading: ReactNode;
   // The controls that narrow the feed. Their own slot rather than one set of
@@ -62,6 +64,7 @@ export function ActivityFeed({
   filter,
   names,
   timeZone,
+  valueZone,
   heading,
   menu,
   dates,
@@ -137,6 +140,7 @@ export function ActivityFeed({
         now={now}
         names={held}
         timeZone={timeZone}
+        valueZone={valueZone}
         grouped={grouped}
         onFlip={() => setGrouped((was) => !was)}
         pinning={pinning}

@@ -184,6 +184,56 @@ export function isDayKey(value: string): boolean {
 }
 
 /**
+ * Formats a calendar day, which has no zone of its own.
+ *
+ * Read in UTC on purpose, as `dayName` is: a day is three numbers, so reading
+ * one in the reader's zone would shift it by their offset.
+ */
+function formatDay(key: string, options: Intl.DateTimeFormatOptions): string {
+  return formatIn(new Date(`${key}T00:00:00Z`), "UTC", options);
+}
+
+/**
+ * Dates a calendar day without its year, for a column too narrow to spell it.
+ *
+ * @param key The day, as `YYYY-MM-DD`.
+ * @returns The day and month.
+ */
+export function shortDay(key: string): string {
+  return formatDay(key, { day: "numeric", month: "short" });
+}
+
+/**
+ * Dates a calendar day with its month spelled out, for a line with room.
+ *
+ * @param key The day, as `YYYY-MM-DD`.
+ * @param todayKey What counts as this year, as the same kind of key.
+ * @returns The day and the month in full, and the year too where it is not
+ * the one being read in.
+ */
+export function longDay(key: string, todayKey: string): string {
+  const year: Intl.DateTimeFormatOptions =
+    key.slice(0, 4) === todayKey.slice(0, 4) ? {} : { year: "numeric" };
+
+  return formatDay(key, { day: "numeric", month: "long", ...year });
+}
+
+/**
+ * Dates a calendar day in digits, for a column with room for nothing else.
+ *
+ * @param key The day, as `YYYY-MM-DD`.
+ * @param todayKey What counts as this year, as the same kind of key.
+ * @returns Day and month, and the year too where it is not the one being read
+ * in: a yearly task due next January must not read as one due this month.
+ */
+export function numericDay(key: string, todayKey: string): string {
+  const [year, month, day] = key.split("-");
+  const here = `${Number(day)}/${Number(month)}`;
+
+  return year === todayKey.slice(0, 4) ? here : `${here}/${year.slice(2)}`;
+}
+
+/**
  * Spells a calendar day out, for a range a reader typed.
  *
  * @param key The day, as `YYYY-MM-DD`.

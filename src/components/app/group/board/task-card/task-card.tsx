@@ -57,6 +57,9 @@ type TaskCardProps = {
   canArchive: boolean;
   now: Date;
   timeZone: string;
+  // The household's own clock, which a due date is stored on: a day with a
+  // time on it converts to the reader's, a day without one does not.
+  groupZone: string;
 };
 
 // No `overflow-hidden`: a bubble is an absolute child and the card would clip
@@ -118,8 +121,9 @@ export function TaskCard({
   canArchive,
   now,
   timeZone,
+  groupZone,
 }: Readonly<TaskCardProps>) {
-  const due = dueSpelled(task, now, timeZone);
+  const due = dueSpelled(task, now, groupZone, timeZone);
   const photo = photoSrc(task.photoSignedUrl, task.photoUid);
   const tint = category?.color ?? DEFAULT_SWATCH;
   const minutes = task.estimatedTimeMinutes;

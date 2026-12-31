@@ -61,8 +61,8 @@ const BASE = {
   photoUid: null,
   timeZone: "Europe/Ljubljana",
   regions: REGIONS,
-  browserZone: "Europe/Ljubljana",
-  browserLabel: "Ljubljana (UTC+01:00)",
+  readerZone: "Europe/Ljubljana",
+  readerLabel: "Ljubljana (UTC+01:00)",
   now: new Date("2027-01-20T12:00:00Z"),
 };
 const PICKED = new File([new Uint8Array([1, 2])], "kitchen.jpg", { type: "image/jpeg" });

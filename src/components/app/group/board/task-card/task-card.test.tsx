@@ -29,6 +29,7 @@ function card(task: Task) {
       canArchive={false}
       now={NOW}
       timeZone="Europe/Ljubljana"
+      groupZone="Europe/Ljubljana"
     />,
   );
 }

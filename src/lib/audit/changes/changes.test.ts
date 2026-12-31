@@ -57,6 +57,36 @@ describe("changeLine value kinds", () => {
     expect(read(changeLine(change, "Pacific/Auckland"))).toBe("Due date set to 15 Mar 2026");
   });
 
+  it("never moves a bare calendar day, which is not a moment", () => {
+    // `dueDate` kept its name when the task endpoints split the day from the
+    // time, so one field carries both shapes. Converted, the 20th reads as the
+    // 19th for everybody west of UTC and as the 21st far enough east.
+    const change = { field: "dueDate", to: "2026-11-20" };
+
+    for (const zone of ["UTC", "America/Denver", "Pacific/Auckland", "Europe/Ljubljana"]) {
+      expect(read(changeLine(change, zone))).toBe("Due date set to 20 Nov 2026");
+    }
+  });
+
+  it("still converts a due date a past build recorded as a moment", () => {
+    const change = { field: "dueDate", to: "2026-11-20T23:30:00" };
+
+    expect(read(changeLine(change, "UTC"))).toBe("Due date set to 20 Nov 2026");
+    expect(read(changeLine(change, "Pacific/Auckland"))).toBe("Due date set to 21 Nov 2026");
+  });
+
+  it("words a time of day as the clock, with the seconds the wire may add dropped", () => {
+    expect(read(changeLine({ field: "dueTime", from: "19:00:00", to: "07:30" }))).toBe(
+      "Due time changed from 19:00 to 07:30",
+    );
+  });
+
+  it("leaves a time of day it cannot read as it was recorded", () => {
+    expect(read(changeLine({ field: "dueTime", to: "half past seven" }))).toBe(
+      "Due time set to half past seven",
+    );
+  });
+
   it("leaves a date it cannot parse as it was recorded", () => {
     expect(read(changeLine({ field: "nextDueDate", to: "not a date" }))).toBe(
       "Due date set to not a date",

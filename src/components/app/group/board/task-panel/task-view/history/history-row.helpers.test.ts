@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { roundLabel } from "@/components/app/group/board/task-panel/task-view/history/history-row.helpers";
 
-const ZONE = "Europe/Ljubljana";
-
 const SAID = "Today, 09:00";
 
 describe("roundLabel", () => {
@@ -16,8 +14,7 @@ describe("roundLabel", () => {
         completionPhotoUid: "up-1",
       },
       SAID,
-      new Date("2020-03-14T10:00:00Z"),
-      ZONE,
+      "14 Mar",
     );
 
     expect(name).toBe(
@@ -26,6 +23,6 @@ describe("roundLabel", () => {
   });
 
   it("leaves out what the round does not carry", () => {
-    expect(roundLabel({ outcome: "SKIPPED" }, SAID, null, ZONE)).toBe("Skipped, Today, 09:00");
+    expect(roundLabel({ outcome: "SKIPPED" }, SAID, null)).toBe("Skipped, Today, 09:00");
   });
 });

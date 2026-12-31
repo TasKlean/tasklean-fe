@@ -36,6 +36,9 @@ type TaskListProps = {
   myRole: string | undefined;
   now: Date;
   timeZone: string;
+  // The household's own clock, which a due date is stored on: a day with a
+  // time on it converts to the reader's, a day without one does not.
+  groupZone: string;
 };
 
 const LIST = "gap-space-sm flex flex-col";
@@ -58,6 +61,7 @@ export function TaskList({
   myRole,
   now,
   timeZone,
+  groupZone,
 }: Readonly<TaskListProps>) {
   if (tasks.length === 0) return <NoTasks narrowed={narrowed} path={path} />;
 
@@ -78,6 +82,7 @@ export function TaskList({
           canArchive: canArchiveTask(task, myMemberUid, myRole),
           now,
           timeZone,
+          groupZone,
         };
 
         return view === "cards" ? (
