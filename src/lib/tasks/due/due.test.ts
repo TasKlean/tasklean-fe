@@ -173,6 +173,23 @@ describe("dueDigits", () => {
     });
   });
 
+  it("says when the digits carry a year, the column being too narrow for one", () => {
+    expect(
+      dueDigits(task({ dueDate: "2025-12-30", overdue: true }), NOW, GROUP, READER),
+    ).toMatchObject({ text: "30/12/25", year: true });
+
+    expect(dueDigits(task({ dueDate: "2026-12-30" }), NOW, GROUP, READER)).toMatchObject({
+      text: "30/12",
+      year: false,
+    });
+  });
+
+  it("carries no year on a task due today, which is drawn as the hour", () => {
+    expect(
+      dueDigits(task({ dueDate: "2026-11-21", dueTime: "19:00" }), NOW, GROUP, READER),
+    ).toMatchObject({ text: "19:00", year: false });
+  });
+
   it("shows the time instead of the date for a task due today", () => {
     const digits = dueDigits(task({ dueDate: "2026-11-21", dueTime: "19:00" }), NOW, GROUP, READER);
 

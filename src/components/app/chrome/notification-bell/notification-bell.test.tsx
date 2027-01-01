@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotificationBell } from "@/components/app/chrome/notification-bell/notification-bell";
@@ -17,6 +17,23 @@ vi.mock("@/app/(app)/actions/actions", () => ({
 
 function page(items: unknown[] = [], unread = 0) {
   return { ok: true, page: { items, nextCursor: null, unread } };
+}
+
+function rowState() {
+  const list = screen.queryByRole("list");
+  if (!list) return "no list";
+
+  return within(list).queryByText("Unread.") ? "unread" : "read";
+}
+
+function assigned(isRead: boolean) {
+  return {
+    uid: "n1",
+    event: "TASK_ASSIGNED",
+    context: { groupUid: "g1", taskUid: "t1", actorName: "Dan", taskName: "Bins" },
+    isRead,
+    dateCreated: "2026-12-25T09:00:00",
+  };
 }
 
 function hide(hidden: boolean) {
@@ -76,6 +93,50 @@ describe("the press", () => {
 
     expect(bell).toHaveAttribute("aria-expanded", "true");
     expect(bell).toHaveAttribute("aria-controls", expect.any(String));
+  });
+
+  it("shows the page this open read, never the one the last open did", async () => {
+    pageAction.mockResolvedValueOnce(page([assigned(false)], 1));
+    render(<NotificationBell initialUnread={1} timeZone="Europe/Ljubljana" />);
+    const bell = screen.getByRole("button", { name: /Notifications/ });
+
+    await userEvent.click(bell);
+    await waitFor(() => expect(rowState()).toBe("unread"));
+
+    pageAction.mockResolvedValueOnce(page([assigned(true)], 0));
+    await userEvent.click(bell);
+    await userEvent.click(bell);
+
+    await waitFor(() => expect(rowState()).toBe("read"));
+  });
+
+  it("drops a read belonging to an open the reader has already closed", async () => {
+    render(<NotificationBell initialUnread={1} timeZone="Europe/Ljubljana" />);
+    const bell = screen.getByRole("button", { name: /Notifications/ });
+
+    const settle: ((value: unknown) => void)[] = [];
+    const held = () => new Promise((resolve) => settle.push(resolve));
+    pageAction.mockReturnValueOnce(held()).mockReturnValueOnce(held());
+
+    await userEvent.click(bell);
+    await userEvent.click(bell);
+    await userEvent.click(bell);
+
+    await act(async () => settle[0](page([assigned(false)], 1)));
+    await act(async () => settle[1](page([assigned(true)], 0)));
+
+    expect(rowState()).toBe("read");
+  });
+
+  it("stands a shape in while the page is read, and announces none of it", async () => {
+    pageAction.mockReturnValueOnce(new Promise(() => {}));
+    render(<NotificationBell initialUnread={1} timeZone="Europe/Ljubljana" />);
+
+    await userEvent.click(screen.getByRole("button", { name: /Notifications/ }));
+
+    expect(document.querySelectorAll("[aria-hidden] li")).toHaveLength(8);
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+    expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
   });
 
   it("reads nothing on the way out, which would spend the limit for nothing", async () => {

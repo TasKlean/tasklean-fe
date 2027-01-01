@@ -12,7 +12,7 @@
 
 import { Bell } from "lucide-react";
 import type { CSSProperties } from "react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { notificationPageAction, notificationSummaryAction } from "@/app/(app)/actions/actions";
 import { onPushSwallowed } from "@/lib/push/subscribe/subscribe";
 import {
@@ -22,6 +22,7 @@ import {
   TRIGGER,
 } from "@/components/app/chrome/notification-bell/notification-bell.styles";
 import { NotificationPanel } from "@/components/app/chrome/notification-bell/notification-panel";
+import { PanelSkeleton } from "@/components/app/chrome/notification-bell/panel-skeleton";
 import { FormNotice } from "@/components/common/form-notice";
 import { useDisclosure } from "@/hooks/use-disclosure/use-disclosure";
 import type { NotificationPage } from "@/lib/notifications/notifications.types";
@@ -49,6 +50,9 @@ export function NotificationBell({ initialUnread, timeZone }: Readonly<Notificat
   const [failure, setFailure] = useState<string | null>(null);
   const [panelTop, setPanelTop] = useState<number | null>(null);
   const { open, toggle, close, root, trigger } = useDisclosure();
+  // Which open a read belongs to, so one left over from an open the reader has
+  // already closed cannot land over the page this one asked for.
+  const reads = useRef(0);
   const panelId = useId();
 
   useEffect(() => {
@@ -97,10 +101,16 @@ export function NotificationBell({ initialUnread, timeZone }: Readonly<Notificat
     toggle();
     if (!opening) return;
 
-    // Re-read on every open rather than kept: a panel reopened ten minutes
-    // later should not show what was true when it was last shut.
+    // Dropped on the way in: the panel seeds its rows once, so a page kept
+    // across the close is one it mounts on and never replaces.
+    setPage(null);
     setFailure(null);
+    const mine = ++reads.current;
     const result = await notificationPageAction({ cursor: null });
+
+    // Closed and opened again while this was in flight, so it is the other
+    // open's answer now.
+    if (mine !== reads.current) return;
 
     if (!result.ok) {
       setFailure(result.message);
@@ -156,11 +166,7 @@ export function NotificationBell({ initialUnread, timeZone }: Readonly<Notificat
                 onLeave={close}
               />
             ) : (
-              !failure && (
-                <p className="text-body-md text-muted-foreground px-space-md py-space-lg text-center">
-                  Loading
-                </p>
-              )
+              !failure && <PanelSkeleton />
             )}
           </div>
 

@@ -178,6 +178,13 @@
   --text-body-sm--line-height: 1.25rem;
   --text-body-sm--font-weight: 400;
 
+  /* body-sm at the Semi-Bold body-lg-strong has, for a board row's due date
+   * once it carries a year: `30/12/26` is 62.3px at body-lg-strong and the
+   * column is 56, where this measures 50.6. Measured, in Plus Jakarta Sans. */
+  --text-body-sm-strong: 0.8125rem;
+  --text-body-sm-strong--line-height: 1.25rem;
+  --text-body-sm-strong--font-weight: 600;
+
   --text-label-lg: 0.875rem;
   --text-label-lg--line-height: 1.25rem;
   --text-label-lg--letter-spacing: 0.01em;

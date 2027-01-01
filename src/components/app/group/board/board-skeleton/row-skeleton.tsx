@@ -11,7 +11,7 @@ import {
   ROW_META,
   ROW_SIDE,
 } from "@/components/app/group/board/board.styles";
-import { BLOCK, PILL } from "@/components/app/group/board/board-skeleton/board-skeleton.styles";
+import { BLOCK, PILL } from "@/components/common/skeleton/skeleton.styles";
 
 /** Renders one standing-in row. */
 export function RowSkeleton() {

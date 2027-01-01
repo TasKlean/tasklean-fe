@@ -39,6 +39,9 @@ export type DueLabel = {
   // What the bubble over it says, and what a reader hears in place of digits
   // they cannot see: whatever the text itself does not say.
   title: string;
+  // Whether the date names a year, which only a row's fixed column cares
+  // about: `30/12/26` is wider than the slot at the size the rest are drawn at.
+  year: boolean;
 };
 
 // A due date already put on the calendar it is drawn on, with that calendar's
@@ -99,19 +102,26 @@ function frameDue(task: Task, now: Date, groupZone: string, readerZone: string):
 function labelFrom(frame: DueFrame, overdue: boolean): DueLabel {
   const title = frame.short;
   const when = frame.clock ? `${title}, ${frame.clock}` : title;
+  // The one condition every formatter here appends a year on, read once so a
+  // label and the digits beside it cannot disagree about carrying one.
+  const rest = { title, year: frame.key.slice(0, 4) !== frame.today.slice(0, 4) };
 
-  if (overdue) return { text: `Overdue (${when})`, tone: "overdue", title };
+  if (overdue) return { text: `Overdue (${when})`, tone: "overdue", ...rest };
 
   // Today needs no date in its brackets, the day being the word itself.
   if (frame.key === frame.today) {
-    return { text: frame.clock ? `Due today (${frame.clock})` : "Due today", tone: "soon", title };
+    return {
+      text: frame.clock ? `Due today (${frame.clock})` : "Due today",
+      tone: "soon",
+      ...rest,
+    };
   }
 
   if (frame.key === shiftDays(frame.today, 1)) {
-    return { text: `Due tomorrow (${when})`, tone: "soon", title };
+    return { text: `Due tomorrow (${when})`, tone: "soon", ...rest };
   }
 
-  return { text: `Due ${when}`, tone: "later", title };
+  return { text: `Due ${when}`, tone: "later", ...rest };
 }
 
 /**
@@ -166,6 +176,7 @@ export function dueSpelled(
       text: frame.clock ? `${near}, ${frame.clock}` : near,
       tone: label.tone,
       title: frame.long,
+      year: label.year,
     };
   }
 
@@ -173,7 +184,7 @@ export function dueSpelled(
   // where there is a time it does not say, or a state the colour alone does.
   const title = label.tone === "later" && !frame.clock ? AXIS : label.text;
 
-  return { text: frame.long, tone: label.tone, title };
+  return { text: frame.long, tone: label.tone, title, year: label.year };
 }
 
 /**
@@ -197,8 +208,8 @@ export function dueDigits(
   const label = labelFrom(frame, task.overdue === true);
 
   if (frame.clock && frame.key === frame.today) {
-    return { text: frame.clock, tone: label.tone, title: label.text };
+    return { text: frame.clock, tone: label.tone, title: label.text, year: label.year };
   }
 
-  return { text: frame.numeric, tone: label.tone, title: label.text };
+  return { text: frame.numeric, tone: label.tone, title: label.text, year: label.year };
 }

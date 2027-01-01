@@ -4,7 +4,7 @@
  * of placeholders is as tall as the grid of cards replacing it.
  */
 
-import { BLOCK, PILL } from "@/components/app/group/board/board-skeleton/board-skeleton.styles";
+import { BLOCK, PILL } from "@/components/common/skeleton/skeleton.styles";
 
 // The card's own frame, minus everything that answers to a pointer: a
 // placeholder has no hover, no focus ring and nothing to press.

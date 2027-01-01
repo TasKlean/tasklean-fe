@@ -2158,6 +2158,43 @@ value cannot be scoped to a breakpoint and `sm:top-full` has to win above it. It
 press handler, not an effect, so nothing is set during a render. Measured in Chrome at eight widths:
 the caret's centre lands on the panel's top edge, and on the bell's centre, at every one of them.
 
+#### A read marked read came back unread, and the page was held across the close
+
+`NotificationPanel` seeds its rows with `useState(first.items)`, which reads that prop **on mount
+and never again**, and the bell kept its page after the panel closed. So reopening mounted the panel
+on the last open's page: a row marked read came back unread, and only read on the open after that,
+which is the shape the bug was reported in.
+
+**The page is dropped on the way in, not the way out.** Clearing it when `open` turns false would be
+a `setState` in an effect, which React's own rules refuse, and there is no `onClose` to hang it on:
+Escape and a press outside both close inside `useDisclosure`. The press is the one path every close
+route comes back through, so the drop sits at the top of it, before the read it then makes.
+
+**That left the same bug by another route.** A close and a reopen inside one round trip leaves the
+earlier read still in flight, and it lands first, mounting the panel on a page nobody asked for. So
+a counter rides with each press and an answer whose own open is over is dropped. It took two
+attempts to pin: with the fresh answer settled first the panel mounts on it and the race is hidden,
+and with both settled in one `act` React batches the pair so the last simply wins. Each settle now
+gets its own render, and removing either guard fails exactly one test.
+
+#### The panel's place is its own shape, and `Suspense` has nothing to do here
+
+The panel said `Loading` in grey prose while its first page was read, which on a list of sentences
+is a blank box that then fills. It wears the panel's own heading row, filter track and `ROW` now, so
+the real list lands where the placeholder stood rather than arriving into a different box.
+
+**There is no boundary to hang this on.** The first page is read by a Server Action the press calls,
+not by a server render, so nothing suspends: it is a conditional placeholder, as the board's is.
+What `common/skeleton` buys is that the fill and the two shapes are written once, the board's own
+copy having been the only one until there were two.
+
+**Eight rows is arithmetic.** A real row is 61px, 24 and 16 of block either side of a 4px gap making
+the 44 a sentence and its meta line measure, plus the row's 8 of padding twice and its rule. The
+scroller's ceiling is 28rem, so eight rows is 488 and the box is already scrolling; seven is 427 and
+stops 21px short, which means no scrollbar during the placeholder and one the instant the page lands,
+shifting every row sideways by the slim gutter. The first attempt summed to 53px a row and claimed
+the ceiling it did not reach, which is why the number is stated with its working.
+
 ### A form action resets the DOM, and a controlled value does not come back
 
 React resets a form once its action answers. For an uncontrolled field that is the point. For a
@@ -4531,6 +4568,28 @@ thing a reader is looking for. `dueSpelled` is the same shape as `dueDigits`, so
 disagree about what is overdue, and the tone moved from a fill to the words themselves. The state
 is still said outright, in the bubble and in an `sr-only` word before the date: a colour nobody can
 see must not be the only thing carrying it.
+
+**New Year broke the one column nothing had measured against.** The digits are set at the name's
+own `body-lg-strong`, which is what makes the date lead the row, and every shape fits the 56px slot
+until a date carries a year: `1/1` is 22.3px, `30/12` 40.0, `9/1/27` 44.5, and `30/12/26` **62.3**,
+which pushed under the status pill beside it. It is not a rare shape either, an overdue December
+task carrying a year for the whole of January.
+
+Four ways out were weighed. **Widening the column** spends 8px off every task name on every row
+forever, at 360 included, to pay for a string that appears on some rows some of the year. **Dropping
+the year** makes a task due last December and one due next December identical at a glance, which is
+the thing the year was added to prevent. **A distance threshold**, dropping the year only within a
+few days of New Year, needs a number nobody can defend and makes a task exactly one year out read
+like a recent one. **Stacking the year under the day** costs no width at all, but it grows the row.
+
+So the date takes a step down instead, and the step is taken on **the date carrying a year** rather
+than on this one overflowing: keyed on the overflow, `9/1/27` would stay large beside `30/12/26` and
+the difference would read as a fault. `tabular-nums` is what makes that safe, `dd/mm/yy` being the
+exact widest the cell can ever hold, so the measured 50.6px is a ceiling rather than a typical case.
+`DueLabel.year` carries the answer, set once in `labelFrom` off the one condition every formatter
+here appends a year on, so the digits and the words beside them cannot disagree. The size itself
+needed a token the scale had not got: `body-sm-strong`, which is `body-sm`'s 13px at the Semi-Bold
+`body-lg-strong` already carries. Measured in Plus Jakarta Sans, at weight 500 and 600 alike.
 
 **The card's menu is a second component, and the duplication is the point.** One menu serving a
 row and a card had already grown a flag deciding where it is positioned, which look its press

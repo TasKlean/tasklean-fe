@@ -274,6 +274,8 @@ src/
                        code-input, two-factor-code-field, password-strength-meter,
                        submit-button, or-divider, greeting, copy-button,
                        qr-image, google-mark, busy-overlay, text-area,
+                       skeleton/ (the fill and the two shapes every placeholder
+                       is painted in),
                        switch-track, group-avatar, image-picker/ (+
                        image-cropper, the square a reader frames, and .styles),
                        image-lightbox (a press around any picture, that
@@ -329,8 +331,9 @@ src/
                        account's own settings; notification-row; row-menu, the
                        three dots and where else one row leads;
                        notification-line, the one place a name is set apart;
-                       row-fill, the tint that says a row is unread; and
-                       .styles)
+                       row-fill, the tint that says a row is unread;
+                       panel-skeleton, the shape it stands in while the first
+                       page is read; and .styles)
       groups/          group-card, group-section, group-filters (+ group-search,
                        show-menu, sort-menu, no-matches), add-group,
                        add-group-bar, no-groups, create-group-form,
@@ -1749,7 +1752,15 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   where a timed one is named on the reader's.
 - **The date is digits in a fixed slot, and the slot is kept on a task with no date**, so every
   name down a board starts on one line. It is the name's own size at `text-body-lg-strong`, so the
-  date leads the row, and **it keeps the foreground colour whatever it says**: the tone
+  date leads the row, **except that one carrying a year drops to `text-body-sm-strong`**: every
+  other shape fits, where `30/12/26` measures 62.3px against the column's 56 and pushed under the
+  status pill. `tabular-nums` makes `dd/mm/yy` the exact widest the cell can ever hold, so 50.6px
+  is a ceiling rather than a typical case, and the step is taken on **the date carrying a year**
+  rather than on this one overflowing, or `9/1/27` would stay large beside it and read as a fault.
+  `DueLabel.year` is what says so, set once in `labelFrom` off the condition every formatter here
+  appends a year on, and `DUE_SIZE` writes each state's size once. Measured, in the real font. It
+  is not a rare shape: every overdue December task carries a year for the whole of January.
+  **The digits keep the foreground colour whatever they say**: the tone
   `dueDigits` carries is drawn as a 2px rule under the digits instead, `bg-destructive` for overdue
   and `bg-warning` for due soon, with nothing at all under an ordinary date. The wording is in the
   bubble and in the text a reader hears, not in the colour. The digits read `11/3`, with the year
@@ -2096,7 +2107,14 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   refuse setState in an effect body, and a trail takes its first page as a prop for the same reason.
 - **Re-read on every open, and nothing at all on the way out.** A panel reopened ten minutes later
   must not show what was true when it was shut, and a press that closes it would otherwise spend the
-  endpoint's limit for nothing.
+  endpoint's limit for nothing. **The held page is dropped on the way in, not the way out**, because
+  Escape and a press outside close inside `useDisclosure` and the press is the one path every close
+  route comes back through; clearing it on `open` turning false would be a `setState` in an effect.
+  Without it the panel mounts on the last open's page and never takes the new one, `first` seeding
+  its rows once, so a row marked read came back unread on the next open and only read on the one
+  after. **An answer is also dropped where its own open is over**, a counter per press: a close and a
+  reopen inside one round trip leaves the earlier read to land first and mount the panel stale,
+  which is the same bug by another route. Both are pinned by a test that fails when either goes.
 - **A push the worker swallowed moves the badge at once.** The worker shows nothing while a window
   is in front of the reader, so it tells the page instead and the bell reads the summary rather than
   waiting for its next tick.
@@ -2144,6 +2162,14 @@ three upload modules that run in the browser (`uploads/uploads.types.ts`, `uploa
   `Notification settings for Flat 3B` and the icon `Account notification settings`. **A row whose
   group is unreachable draws no settings row at all**, the heading's own icon being that exact
   destination one line above it.
+- **The panel's place while it is read wears the panel's own shape**, `PanelSkeleton`, not a line of
+  prose: the heading row, the filter track and `ROW` itself, `aria-hidden` so eight standing-in rows
+  announce as nothing. **Eight is arithmetic, not a feel**: 24 and 16 of block either side of a 4px
+  gap come to the 44 a sentence and its meta line measure, which with the row's own padding and rule
+  is the real 61px, and eight of those is 488 against the scroller's 448 ceiling. Seven stops 21px
+  short, so the box would not yet be scrolling and every row would shift sideways by the slim gutter
+  the moment the page landed. There is no `Suspense` here: the read is an action the press makes,
+  not a server render. `common/skeleton` holds the fill both this and the board's draw from.
 - **Every link in the panel closes it.** The bell lives in the header and survives the navigation,
   so a link that did not close would leave the panel sitting over the screen it just opened.
 - **The line is ours, keyed on the event, and mirrors the notification service's own push

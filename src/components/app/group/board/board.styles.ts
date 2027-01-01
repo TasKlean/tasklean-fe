@@ -39,8 +39,14 @@ export const DUE_TONE: Record<DueTone, string> = {
 // The date at the head of a row, which reads in the name's own colour whatever
 // it says: the warning is a rule under it instead, so a column of dates reads
 // as dates and the ones that matter are marked rather than recoloured.
-export const DUE_DIGITS =
-  "text-body-lg-strong text-foreground tabular-nums inline-flex flex-col items-center gap-0.5";
+export const DUE_DIGITS = "text-foreground tabular-nums inline-flex flex-col items-center gap-0.5";
+
+// A date carrying a year is the one string wider than the column: `30/12/26`
+// measures 62.3px against `ROW_DUE`'s 56, where a step down is 50.6. Measured.
+export const DUE_SIZE = {
+  plain: "text-body-lg-strong",
+  dated: "text-body-sm-strong",
+} as const;
 
 export const DUE_MARK = "h-0.5 w-full rounded-full";
 

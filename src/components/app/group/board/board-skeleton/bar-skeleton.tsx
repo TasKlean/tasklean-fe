@@ -4,7 +4,7 @@
  * the controls arriving do not move the list under them.
  */
 
-import { BLOCK, PILL } from "@/components/app/group/board/board-skeleton/board-skeleton.styles";
+import { BLOCK, PILL } from "@/components/common/skeleton/skeleton.styles";
 
 /** Renders the standing-in bar. */
 export function BarSkeleton() {
